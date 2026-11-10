@@ -210,10 +210,10 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
   const emergency: string[] = [];
   for (const v of nearbyVitals) {
     const when = new Date(v.at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
-    if (v.sys != null && v.sys < 90) observed.push(`PA sistólica ${v.sys} mmHg às ${when}.`);
+    const parts = [v.sys != null && v.dia != null ? `PA ${v.sys}/${v.dia} mmHg` : "", v.hr != null ? `FC ${v.hr} bpm` : "", v.rr != null ? `FR ${v.rr} irpm` : "", v.spo2 != null ? `SpO₂ ${v.spo2}%` : "", v.temperature != null ? `${v.temperature} °C` : ""].filter(Boolean);
+    const flags = [v.sys != null && v.sys < 90 ? "sistólica abaixo de 90" : "", v.hr != null && v.hr < 50 ? "FC abaixo de 50" : "", v.hr != null && v.hr > 120 ? "FC acima de 120" : ""].filter(Boolean);
+    if (parts.length) observed.push(`Medido às ${when}: ${parts.join(", ")}${v.position && v.position !== "nao_informado" ? ` (${v.position.replace("_", " ")})` : ""}${flags.length ? ` — ${flags.join("; ")}` : ""}.`);
     if (v.sys != null && v.dia != null && (v.sys >= 180 || v.dia >= 120)) emergency.push(`PA ${v.sys}/${v.dia} mmHg às ${when}: valor em faixa que exige avaliação imediata.`);
-    if (v.hr != null && v.hr < 50) observed.push(`FC ${v.hr} bpm às ${when}.`);
-    if (v.hr != null && v.hr > 120) observed.push(`FC ${v.hr} bpm às ${when}.`);
     if (v.spo2 != null && Number(v.spo2) < 92) emergency.push(`SpO₂ ${v.spo2}% às ${when}.`);
   }
   for (const s of nearbySymptoms) {

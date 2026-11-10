@@ -21,7 +21,7 @@ const fmtTick = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-d
 
 function CurvesPage() {
   const { ws, data, isLoading } = useApp();
-  const [hours, setHours] = useState(48);
+  const [hours, setHours] = useState(24);
   const [endIso, setEndIso] = useState("");
   const [subFilter, setSubFilter] = useState<string[]>([]);
   const [mode, setMode] = useState<"pk" | "pd" | "ambos">("ambos");

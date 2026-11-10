@@ -30,7 +30,7 @@ export function AssessmentView({ res }: { res: AssessmentResult }) {
       <Section title="Resumo" actions={<SeverityBadge severity={res.maxSeverity} />} description={`Referência: ${fmtDateTime(new Date(res.referenceTime).toISOString())} · motor ${res.engineVersion}`}>
         <div className="grid gap-4 md:grid-cols-2">
           <div><p className="eyebrow mb-1">Risco potencial (regras e mecanismos)</p>{res.potentialRisks.length ? <ul className="list-disc space-y-0.5 pl-5 text-sm">{res.potentialRisks.map((x) => <li key={x}>{x}</li>)}</ul> : <p className="text-sm text-muted-foreground">Nenhum risco documentado nas regras cadastradas.</p>}</div>
-          <div><p className="eyebrow mb-1">Achados observados (registros reais)</p>{res.observed.length ? <ul className="list-disc space-y-0.5 pl-5 text-sm">{res.observed.map((x) => <li key={x}>{x}</li>)}</ul> : <p className="text-sm text-muted-foreground">Nenhum sinal vital ou sintoma registrado na janela.</p>}</div>
+          <div><p className="eyebrow mb-1">Achados observados (registros reais — associação temporal, não causalidade)</p>{res.observed.length ? <ul className="list-disc space-y-0.5 pl-5 text-sm">{res.observed.map((x) => <li key={x}>{x}</li>)}</ul> : <p className="text-sm text-muted-foreground">Nenhum sinal vital ou sintoma registrado na janela.</p>}</div>
         </div>
         {res.nonNeutralization.length > 0 && <div className="mt-3 rounded-md border border-sev-severe/40 bg-sev-severe/5 p-3"><p className="eyebrow mb-1">Efeitos opostos não neutralizam toxicidade</p><ul className="list-disc space-y-0.5 pl-5 text-sm">{res.nonNeutralization.map((x) => <li key={x}>{x}</li>)}</ul></div>}
       </Section>
@@ -43,7 +43,9 @@ export function AssessmentView({ res }: { res: AssessmentResult }) {
             {p.doseFlags.length > 0 && <p className="text-xs text-sev-moderate">{p.doseFlags.join(" · ")}</p>}
             {p.repeatedIn24h > 1 && <p className="text-xs">{p.repeatedIn24h} administrações em 24 h (acúmulo possível)</p>}
             {p.tolerance.length > 0 && <p className="text-xs">Tolerância: {p.tolerance.join("; ")}</p>}
-            {p.effects.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{p.effects.slice(0, 8).map((e) => <Badge key={e.name} variant="secondary" className="font-data text-[10px]">{e.name} {e.intensity}</Badge>)}</div>}
+            {p.effects.some((e) => e.intensity > 0)
+              ? <div className="mt-1 flex flex-wrap gap-1">{p.effects.filter((e) => e.intensity > 0).slice(0, 8).map((e) => <Badge key={e.name} variant="secondary" className="font-data text-[10px]">{e.name} {e.intensity}</Badge>)}</div>
+              : p.effects.length > 0 && <p className="mt-1 text-[11px] text-muted-foreground">{p.effects.length} efeito(s) documentado(s) sem intensidade 0–100 na ficha.</p>}
           </div>
         ))}</div>
       </Section>

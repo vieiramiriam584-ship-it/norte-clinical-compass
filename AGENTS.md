@@ -38,3 +38,5 @@ use the editor.
 - Interaction severity comes only from stored rules; 3+-substance interactions exist only as explicit rules, never as sums of pairs; opposing effects are never presented as neutralization.
 - AI calls run only in `createServerFn` handlers (`src/lib/ai/*.functions.ts`) via the Lovable AI Gateway; every AI-extracted value is re-checked against the source text before display and nothing is saved without user confirmation.
 - tsconfig omits `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess` and `noPropertyAccessFromIndexSignature` to match the inherited codebase the engines were written against.
+- Import child tables that have no `legacy_id` column must be listed in `src/lib/migration/tables.ts`; `src/test/import-tables.test.ts` checks the list against the generated schema because requesting a missing column aborts the import.
+- Each imported substance or rule is all-or-nothing: if its children fail, the parent row is deleted so a re-import retries it completely.

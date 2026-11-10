@@ -39,7 +39,7 @@ export function AuditTrail({ recordId, relatedKey, limit = 300 }: { recordId?: s
                 {r.changed_fields.slice(0, 12).map((f) => <li key={f} className="font-data"><span className="text-muted-foreground">{f}:</span> {short(o[f])} → <span className="text-primary">{short(n[f])}</span></li>)}
               </ul>
             )}
-            {r.action !== "update" && <p className="mt-1 truncate text-xs text-muted-foreground">{short(n["name"] ?? n["substance_name"] ?? n["effect_name"] ?? n["title"] ?? o["name"] ?? o["substance_name"] ?? o["title"] ?? "")}</p>}
+            {r.action !== "update" && <p className="mt-1 truncate text-xs text-muted-foreground">{short(n["name"] ?? n["substance_name"] ?? n["effect_name"] ?? n["title"] ?? n["alias"] ?? n["value"] ?? o["name"] ?? o["substance_name"] ?? o["title"] ?? "")}</p>}
           </li>
         );
       })}

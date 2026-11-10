@@ -91,4 +91,16 @@ describe("motor contextual de interações", () => {
     expect(r.pairs[0]!.opposing).toContain("bradicardia × taquicardia");
     expect(r.nonNeutralization.join(" ")).toMatch(/não demonstram neutralização/);
   });
+  it("sinais vitais normais na janela aparecem como achados observados (não só valores alterados)", () => {
+    const ws = referenceWorkspace();
+    const a = dose(ws, "clonidina", at(0));
+    const b = dose(ws, "clonazepam", at(120));
+    ws.vitals.push({ id: "v-1", at: at(150), sys: 100, dia: 65, hr: 58, rr: null, spo2: null, temperature: null, glucose: null, position: "sentado", symptoms: [], notes: "" } as never);
+    ws.vitals.push({ id: "v-2", at: at(60 * 30), sys: 120, dia: 80, hr: 70, rr: null, spo2: null, temperature: null, glucose: null, position: "sentado", symptoms: [], notes: "" } as never);
+    const r = assessCombination(ws, toAppData(ws), { doseIds: [a, b], referenceTime: Date.parse(at(180)) });
+    expect(r.nearbyVitals.map((v) => v.id)).toEqual(["v-1"]);
+    expect(r.observed).toHaveLength(1);
+    expect(r.observed[0]).toContain("PA 100/65 mmHg");
+    expect(r.observed[0]).toContain("FC 58 bpm");
+  });
 });

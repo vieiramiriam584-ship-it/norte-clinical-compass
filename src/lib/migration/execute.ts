@@ -1,4 +1,5 @@
 // Execução idempotente da importação (cliente autenticado; RLS garante o isolamento).
+import { TABLES_WITHOUT_LEGACY_ID } from "./tables";
 // Regras: preserva IDs de origem (legacy_id), proprietário (legacy_owner_id), nunca sobrescreve
 // registro mais recente nem registro editado localmente, não duplica em reimportações.
 import { supabase } from "@/integrations/supabase/client";
@@ -61,8 +62,9 @@ function aliasIndex(subs: Array<{ id: string; name: string; generic: string; syn
 
 async function insertMany<T extends TableName>(table: T, rows: Insert<T>[]): Promise<Array<{ id: string; legacy_id?: string | null }>> {
   const out: Array<{ id: string; legacy_id?: string | null }> = [];
+  const cols = TABLES_WITHOUT_LEGACY_ID.has(table) ? "id" : "id, legacy_id";
   for (let i = 0; i < rows.length; i += 200) {
-    const { data, error } = await supabase.from(table).insert(rows.slice(i, i + 200) as never).select("id, legacy_id" as never);
+    const { data, error } = await supabase.from(table).insert(rows.slice(i, i + 200) as never).select(cols as never);
     if (error) throw new Error(`${table}: ${error.message}`);
     out.push(...((data ?? []) as unknown as Array<{ id: string; legacy_id?: string | null }>));
   }
@@ -121,16 +123,22 @@ export async function executeImport(bundle: CanonBundle, opts: ImportOptions, on
       }
       const { data, error } = await supabase.from("substances").insert(substanceInsert(item.value, c(item.meta), item.meta.raw)).select("id").single();
       if (error || !data) throw error ?? new Error("sem retorno");
+      const ch = substanceChildren(item.value, data.id, ss, batchId);
+      try {
+        await insertMany("substance_formulations", ch.formulations);
+        await insertMany("evidence_sources", ch.sources);
+        await insertMany("pk_curve_profiles", ch.curves);
+        await insertMany("substance_effects", ch.effects);
+        await insertMany("pharmacodynamic_targets", ch.targets);
+        await insertMany("pharmacokinetic_parameters", ch.params);
+        await insertMany("substance_aliases", ch.aliases);
+      } catch (childErr) {
+        // Desfaz a ficha parcial para que uma nova importação tente novamente por completo.
+        await supabase.from("substances").delete().eq("id", data.id);
+        throw childErr;
+      }
       subMap.set(item.meta.legacyId, data.id);
       createdSubs.push({ item, id: data.id });
-      const ch = substanceChildren(item.value, data.id, ss, batchId);
-      await insertMany("substance_formulations", ch.formulations);
-      await insertMany("evidence_sources", ch.sources);
-      await insertMany("pk_curve_profiles", ch.curves);
-      await insertMany("substance_effects", ch.effects);
-      await insertMany("pharmacodynamic_targets", ch.targets);
-      await insertMany("pharmacokinetic_parameters", ch.params);
-      await insertMany("substance_aliases", ch.aliases);
       rS.inserted++;
     } catch (e) { rS.errors.push(`${item.value.name}: ${(e as Error).message}`); }
   }
@@ -155,7 +163,8 @@ export async function executeImport(bundle: CanonBundle, opts: ImportOptions, on
       const parts: Insert<"interaction_participants">[] = [{ rule_id: data.id, kind: "substance", substance_id: ownerId, value: "", position: 0 }];
       if (other && other !== ownerId) parts.push({ rule_id: data.id, kind: "substance", substance_id: other, value: it.with, position: 1 });
       else rR.unlinked++;
-      await insertMany("interaction_participants", parts);
+      try { await insertMany("interaction_participants", parts); }
+      catch (pe) { await supabase.from("interaction_rules").delete().eq("id", data.id); throw pe; }
       rR.inserted++;
     } catch (e) { rR.errors.push(`${it.with}: ${(e as Error).message}`); }
   }
@@ -172,7 +181,8 @@ export async function executeImport(bundle: CanonBundle, opts: ImportOptions, on
         if (!sid) rR.unlinked++;
         return { rule_id: data.id, kind: "substance", substance_id: sid ?? null, value: p.value, position: i };
       });
-      await insertMany("interaction_participants", parts);
+      try { await insertMany("interaction_participants", parts); }
+      catch (pe) { await supabase.from("interaction_rules").delete().eq("id", data.id); throw pe; }
       rR.inserted++;
     } catch (e) { rR.errors.push(`${item.value.with || item.meta.legacyId}: ${(e as Error).message}`); }
   }

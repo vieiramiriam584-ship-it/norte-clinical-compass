@@ -145,7 +145,7 @@ function IntelligencePage() {
                 )}
                 {i.kind === "vital" && (
                   <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-8">
-                    {(["sys", "dia", "hr", "rr", "spo2", "temperature", "glucose"] as const).map((k) => <Input key={k} className="h-8 text-xs" placeholder={k} value={i[k] ?? ""} onChange={(e) => set(i.id, { [k]: e.target.value === "" ? null : Number(e.target.value.replace(",", ".")) })} />)}
+                    {([["sys", "PAS"], ["dia", "PAD"], ["hr", "FC"], ["rr", "FR"], ["spo2", "SpO₂"], ["temperature", "Temp. °C"], ["glucose", "Glicemia"]] as const).map(([k, label]) => <Input key={k} aria-label={label} className="h-8 text-xs" placeholder={label} value={i[k] ?? ""} onChange={(e) => set(i.id, { [k]: e.target.value === "" ? null : Number(e.target.value.replace(",", ".")) })} />)}
                     <select className="h-8 rounded border border-input bg-card px-1 text-xs" value={i.position} onChange={(e) => set(i.id, { position: e.target.value })}>{POSITIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select>
                   </div>
                 )}
