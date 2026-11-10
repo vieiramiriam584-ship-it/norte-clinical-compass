@@ -10,33 +10,246 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
+import { Route as AuthRouteImport } from './routes/auth'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as AuthenticatedComparadorRouteImport } from './routes/_authenticated/comparador'
+import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
+import { Route as AuthenticatedCurvasRouteImport } from './routes/_authenticated/curvas'
+import { Route as AuthenticatedDiarioRouteImport } from './routes/_authenticated/diario'
+import { Route as AuthenticatedExposicoesRouteImport } from './routes/_authenticated/exposicoes'
+import { Route as AuthenticatedFontesRouteImport } from './routes/_authenticated/fontes'
+import { Route as AuthenticatedInteligenciaRouteImport } from './routes/_authenticated/inteligencia'
+import { Route as AuthenticatedInteracoesRouteImport } from './routes/_authenticated/interacoes'
+import { Route as AuthenticatedLinhaDoTempoRouteImport } from './routes/_authenticated/linha-do-tempo'
+import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
+import { Route as AuthenticatedPerfilClinicoRouteImport } from './routes/_authenticated/perfil-clinico'
+import { Route as AuthenticatedSinaisVitaisRouteImport } from './routes/_authenticated/sinais-vitais'
+import { Route as AuthenticatedSubstanciasIndexRouteImport } from './routes/_authenticated/substancias.index'
+import { Route as AuthenticatedSubstanciasIdRouteImport } from './routes/_authenticated/substancias.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
+  id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedComparadorRoute = AuthenticatedComparadorRouteImport.update({
+  id: '/comparador',
+  path: '/comparador',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedConfiguracoesRoute =
+  AuthenticatedConfiguracoesRouteImport.update({
+    id: '/configuracoes',
+    path: '/configuracoes',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedCurvasRoute = AuthenticatedCurvasRouteImport.update({
+  id: '/curvas',
+  path: '/curvas',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedDiarioRoute = AuthenticatedDiarioRouteImport.update({
+  id: '/diario',
+  path: '/diario',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedExposicoesRoute = AuthenticatedExposicoesRouteImport.update({
+  id: '/exposicoes',
+  path: '/exposicoes',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedFontesRoute = AuthenticatedFontesRouteImport.update({
+  id: '/fontes',
+  path: '/fontes',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedInteligenciaRoute =
+  AuthenticatedInteligenciaRouteImport.update({
+    id: '/inteligencia',
+    path: '/inteligencia',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedInteracoesRoute = AuthenticatedInteracoesRouteImport.update({
+  id: '/interacoes',
+  path: '/interacoes',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedLinhaDoTempoRoute =
+  AuthenticatedLinhaDoTempoRouteImport.update({
+    id: '/linha-do-tempo',
+    path: '/linha-do-tempo',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedPainelRoute = AuthenticatedPainelRouteImport.update({
+  id: '/painel',
+  path: '/painel',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedPerfilClinicoRoute =
+  AuthenticatedPerfilClinicoRouteImport.update({
+    id: '/perfil-clinico',
+    path: '/perfil-clinico',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSinaisVitaisRoute =
+  AuthenticatedSinaisVitaisRouteImport.update({
+    id: '/sinais-vitais',
+    path: '/sinais-vitais',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSubstanciasIndexRoute =
+  AuthenticatedSubstanciasIndexRouteImport.update({
+    id: '/substancias/',
+    path: '/substancias/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSubstanciasIdRoute =
+  AuthenticatedSubstanciasIdRouteImport.update({
+    id: '/substancias/$id',
+    path: '/substancias/$id',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/comparador': typeof AuthenticatedComparadorRoute
+  '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/curvas': typeof AuthenticatedCurvasRoute
+  '/diario': typeof AuthenticatedDiarioRoute
+  '/exposicoes': typeof AuthenticatedExposicoesRoute
+  '/fontes': typeof AuthenticatedFontesRoute
+  '/inteligencia': typeof AuthenticatedInteligenciaRoute
+  '/interacoes': typeof AuthenticatedInteracoesRoute
+  '/linha-do-tempo': typeof AuthenticatedLinhaDoTempoRoute
+  '/painel': typeof AuthenticatedPainelRoute
+  '/perfil-clinico': typeof AuthenticatedPerfilClinicoRoute
+  '/sinais-vitais': typeof AuthenticatedSinaisVitaisRoute
+  '/substancias/$id': typeof AuthenticatedSubstanciasIdRoute
+  '/substancias/': typeof AuthenticatedSubstanciasIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/comparador': typeof AuthenticatedComparadorRoute
+  '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/curvas': typeof AuthenticatedCurvasRoute
+  '/diario': typeof AuthenticatedDiarioRoute
+  '/exposicoes': typeof AuthenticatedExposicoesRoute
+  '/fontes': typeof AuthenticatedFontesRoute
+  '/inteligencia': typeof AuthenticatedInteligenciaRoute
+  '/interacoes': typeof AuthenticatedInteracoesRoute
+  '/linha-do-tempo': typeof AuthenticatedLinhaDoTempoRoute
+  '/painel': typeof AuthenticatedPainelRoute
+  '/perfil-clinico': typeof AuthenticatedPerfilClinicoRoute
+  '/sinais-vitais': typeof AuthenticatedSinaisVitaisRoute
+  '/substancias/$id': typeof AuthenticatedSubstanciasIdRoute
+  '/substancias': typeof AuthenticatedSubstanciasIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
+  '/auth': typeof AuthRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/_authenticated/comparador': typeof AuthenticatedComparadorRoute
+  '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/_authenticated/curvas': typeof AuthenticatedCurvasRoute
+  '/_authenticated/diario': typeof AuthenticatedDiarioRoute
+  '/_authenticated/exposicoes': typeof AuthenticatedExposicoesRoute
+  '/_authenticated/fontes': typeof AuthenticatedFontesRoute
+  '/_authenticated/inteligencia': typeof AuthenticatedInteligenciaRoute
+  '/_authenticated/interacoes': typeof AuthenticatedInteracoesRoute
+  '/_authenticated/linha-do-tempo': typeof AuthenticatedLinhaDoTempoRoute
+  '/_authenticated/painel': typeof AuthenticatedPainelRoute
+  '/_authenticated/perfil-clinico': typeof AuthenticatedPerfilClinicoRoute
+  '/_authenticated/sinais-vitais': typeof AuthenticatedSinaisVitaisRoute
+  '/_authenticated/substancias/$id': typeof AuthenticatedSubstanciasIdRoute
+  '/_authenticated/substancias/': typeof AuthenticatedSubstanciasIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/auth'
+    | '/reset-password'
+    | '/comparador'
+    | '/configuracoes'
+    | '/curvas'
+    | '/diario'
+    | '/exposicoes'
+    | '/fontes'
+    | '/inteligencia'
+    | '/interacoes'
+    | '/linha-do-tempo'
+    | '/painel'
+    | '/perfil-clinico'
+    | '/sinais-vitais'
+    | '/substancias/$id'
+    | '/substancias/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/auth'
+    | '/reset-password'
+    | '/comparador'
+    | '/configuracoes'
+    | '/curvas'
+    | '/diario'
+    | '/exposicoes'
+    | '/fontes'
+    | '/inteligencia'
+    | '/interacoes'
+    | '/linha-do-tempo'
+    | '/painel'
+    | '/perfil-clinico'
+    | '/sinais-vitais'
+    | '/substancias/$id'
+    | '/substancias'
+  id:
+    | '__root__'
+    | '/'
+    | '/_authenticated'
+    | '/auth'
+    | '/reset-password'
+    | '/_authenticated/comparador'
+    | '/_authenticated/configuracoes'
+    | '/_authenticated/curvas'
+    | '/_authenticated/diario'
+    | '/_authenticated/exposicoes'
+    | '/_authenticated/fontes'
+    | '/_authenticated/inteligencia'
+    | '/_authenticated/interacoes'
+    | '/_authenticated/linha-do-tempo'
+    | '/_authenticated/painel'
+    | '/_authenticated/perfil-clinico'
+    | '/_authenticated/sinais-vitais'
+    | '/_authenticated/substancias/$id'
+    | '/_authenticated/substancias/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
+  AuthRoute: typeof AuthRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +261,170 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated': {
+      id: '/_authenticated'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/comparador': {
+      id: '/_authenticated/comparador'
+      path: '/comparador'
+      fullPath: '/comparador'
+      preLoaderRoute: typeof AuthenticatedComparadorRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/configuracoes': {
+      id: '/_authenticated/configuracoes'
+      path: '/configuracoes'
+      fullPath: '/configuracoes'
+      preLoaderRoute: typeof AuthenticatedConfiguracoesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/curvas': {
+      id: '/_authenticated/curvas'
+      path: '/curvas'
+      fullPath: '/curvas'
+      preLoaderRoute: typeof AuthenticatedCurvasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/diario': {
+      id: '/_authenticated/diario'
+      path: '/diario'
+      fullPath: '/diario'
+      preLoaderRoute: typeof AuthenticatedDiarioRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/exposicoes': {
+      id: '/_authenticated/exposicoes'
+      path: '/exposicoes'
+      fullPath: '/exposicoes'
+      preLoaderRoute: typeof AuthenticatedExposicoesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/fontes': {
+      id: '/_authenticated/fontes'
+      path: '/fontes'
+      fullPath: '/fontes'
+      preLoaderRoute: typeof AuthenticatedFontesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/inteligencia': {
+      id: '/_authenticated/inteligencia'
+      path: '/inteligencia'
+      fullPath: '/inteligencia'
+      preLoaderRoute: typeof AuthenticatedInteligenciaRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/interacoes': {
+      id: '/_authenticated/interacoes'
+      path: '/interacoes'
+      fullPath: '/interacoes'
+      preLoaderRoute: typeof AuthenticatedInteracoesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/linha-do-tempo': {
+      id: '/_authenticated/linha-do-tempo'
+      path: '/linha-do-tempo'
+      fullPath: '/linha-do-tempo'
+      preLoaderRoute: typeof AuthenticatedLinhaDoTempoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/painel': {
+      id: '/_authenticated/painel'
+      path: '/painel'
+      fullPath: '/painel'
+      preLoaderRoute: typeof AuthenticatedPainelRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/perfil-clinico': {
+      id: '/_authenticated/perfil-clinico'
+      path: '/perfil-clinico'
+      fullPath: '/perfil-clinico'
+      preLoaderRoute: typeof AuthenticatedPerfilClinicoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/sinais-vitais': {
+      id: '/_authenticated/sinais-vitais'
+      path: '/sinais-vitais'
+      fullPath: '/sinais-vitais'
+      preLoaderRoute: typeof AuthenticatedSinaisVitaisRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/substancias/': {
+      id: '/_authenticated/substancias/'
+      path: '/substancias'
+      fullPath: '/substancias/'
+      preLoaderRoute: typeof AuthenticatedSubstanciasIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/substancias/$id': {
+      id: '/_authenticated/substancias/$id'
+      path: '/substancias/$id'
+      fullPath: '/substancias/$id'
+      preLoaderRoute: typeof AuthenticatedSubstanciasIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
+interface AuthenticatedRouteRouteChildren {
+  AuthenticatedComparadorRoute: typeof AuthenticatedComparadorRoute
+  AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
+  AuthenticatedCurvasRoute: typeof AuthenticatedCurvasRoute
+  AuthenticatedDiarioRoute: typeof AuthenticatedDiarioRoute
+  AuthenticatedExposicoesRoute: typeof AuthenticatedExposicoesRoute
+  AuthenticatedFontesRoute: typeof AuthenticatedFontesRoute
+  AuthenticatedInteligenciaRoute: typeof AuthenticatedInteligenciaRoute
+  AuthenticatedInteracoesRoute: typeof AuthenticatedInteracoesRoute
+  AuthenticatedLinhaDoTempoRoute: typeof AuthenticatedLinhaDoTempoRoute
+  AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
+  AuthenticatedPerfilClinicoRoute: typeof AuthenticatedPerfilClinicoRoute
+  AuthenticatedSinaisVitaisRoute: typeof AuthenticatedSinaisVitaisRoute
+  AuthenticatedSubstanciasIdRoute: typeof AuthenticatedSubstanciasIdRoute
+  AuthenticatedSubstanciasIndexRoute: typeof AuthenticatedSubstanciasIndexRoute
+}
+
+const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedComparadorRoute: AuthenticatedComparadorRoute,
+  AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
+  AuthenticatedCurvasRoute: AuthenticatedCurvasRoute,
+  AuthenticatedDiarioRoute: AuthenticatedDiarioRoute,
+  AuthenticatedExposicoesRoute: AuthenticatedExposicoesRoute,
+  AuthenticatedFontesRoute: AuthenticatedFontesRoute,
+  AuthenticatedInteligenciaRoute: AuthenticatedInteligenciaRoute,
+  AuthenticatedInteracoesRoute: AuthenticatedInteracoesRoute,
+  AuthenticatedLinhaDoTempoRoute: AuthenticatedLinhaDoTempoRoute,
+  AuthenticatedPainelRoute: AuthenticatedPainelRoute,
+  AuthenticatedPerfilClinicoRoute: AuthenticatedPerfilClinicoRoute,
+  AuthenticatedSinaisVitaisRoute: AuthenticatedSinaisVitaisRoute,
+  AuthenticatedSubstanciasIdRoute: AuthenticatedSubstanciasIdRoute,
+  AuthenticatedSubstanciasIndexRoute: AuthenticatedSubstanciasIndexRoute,
+}
+
+const AuthenticatedRouteRouteWithChildren =
+  AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
+  AuthRoute: AuthRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,0 +1,85 @@
+// Interpretação de texto livre com IA (apoio às regras locais). Retorna apenas o que está no texto;
+// o cliente ainda verifica cada valor contra o texto original antes de exibir.
+import { createServerFn } from "@tanstack/react-start";
+import { streamText, Output, NoObjectGeneratedError } from "ai";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { createGatewayProvider, DEFAULT_TEXT_MODEL } from "./gateway.server";
+
+const itemSchema = z.object({
+  kind: z.enum(["dose", "vital", "symptom"]),
+  evidence_span: z.string(),
+  time_text: z.string().nullable(),
+  hour: z.number().nullable(),
+  minute: z.number().nullable(),
+  relative_day: z.enum(["hoje", "ontem", "anteontem", "data_explicita", "nao_informado"]),
+  substance_text: z.string().nullable(),
+  amount: z.string().nullable(),
+  unit: z.string().nullable(),
+  route: z.string().nullable(),
+  formulation: z.string().nullable(),
+  sys: z.number().nullable(),
+  dia: z.number().nullable(),
+  hr: z.number().nullable(),
+  rr: z.number().nullable(),
+  spo2: z.number().nullable(),
+  temperature: z.number().nullable(),
+  glucose: z.number().nullable(),
+  position: z.enum(["deitado", "sentado", "em_pe", "nao_informado"]),
+  symptom: z.string().nullable(),
+  negated: z.boolean(),
+  uncertain: z.boolean(),
+});
+const resultSchema = z.object({ items: z.array(itemSchema) });
+export type AiExtractedItem = z.infer<typeof itemSchema>;
+
+const INSTRUCTIONS = `Você extrai dados clínicos de um relato em português para revisão humana.
+Regras obrigatórias:
+- Extraia SOMENTE o que está escrito. Nunca invente quantidades, unidades, horários, vias, formulações, sintomas ou valores.
+- Campos não mencionados devem ser null (ou "nao_informado").
+- "evidence_span" deve ser o trecho literal do texto que sustenta o item.
+- Preserve negativas: "sem tontura" → symptom "tontura", negated true.
+- Marque uncertain=true quando houver "talvez", "acho", "cerca de", "aproximadamente" ou dúvida.
+- Um item "dose" por substância mencionada como exposição/administração; substance_text é o nome como escrito.
+- Um item "vital" por conjunto de medidas no mesmo horário (PA sistólica/diastólica, FC, FR, SpO2, temperatura, glicemia, posição).
+- Um item "symptom" por sintoma.
+- Não faça interpretação clínica, recomendação ou diagnóstico.`;
+
+export const interpretWithAI = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { text: string; knownSubstances: string[] }) =>
+    z.object({ text: z.string().min(1).max(4000), knownSubstances: z.array(z.string().max(120)).max(400) }).parse(input))
+  .handler(async ({ data }) => {
+    const apiKey = process.env["LOVABLE_API_KEY"];
+    if (!apiKey) return { ok: false as const, error: "Serviço de IA não configurado.", items: [] as AiExtractedItem[] };
+    const provider = createGatewayProvider(apiKey);
+    try {
+      const result = streamText({
+        model: provider.responses(DEFAULT_TEXT_MODEL),
+        instructions: INSTRUCTIONS,
+        messages: [{
+          role: "user",
+          content: `Substâncias cadastradas (use apenas para reconhecer nomes; não as acrescente se não forem citadas): ${data.knownSubstances.join("; ") || "nenhuma"}\n\nTexto:\n"""${data.text}"""`,
+        }],
+        output: Output.object({ schema: resultSchema }),
+        providerOptions: {
+          openai: { forceReasoning: true, reasoningEffort: "low", reasoningSummary: "auto", store: false, include: ["reasoning.encrypted_content"] },
+        },
+        maxRetries: 0,
+      });
+      const out = await result.output;
+      return { ok: true as const, error: null, items: out.items.slice(0, 60) };
+    } catch (error) {
+      if (NoObjectGeneratedError.isInstance(error)) {
+        try {
+          const parsed = resultSchema.safeParse(JSON.parse(error.text ?? ""));
+          if (parsed.success) return { ok: true as const, error: null, items: parsed.data.items.slice(0, 60) };
+        } catch { /* sem recuperação */ }
+        return { ok: false as const, error: "A IA não retornou um resultado estruturado válido.", items: [] as AiExtractedItem[] };
+      }
+      const status = (error as { statusCode?: number }).statusCode;
+      const message = status === 402 ? "Créditos de IA esgotados no workspace." : status === 429 ? "Muitas solicitações à IA; tente novamente em instantes." : status === 403 ? "Acesso à IA negado para este workspace." : "Falha ao consultar a IA.";
+      console.error("interpretWithAI", status, (error as Error).message);
+      return { ok: false as const, error: message, items: [] as AiExtractedItem[] };
+    }
+  });

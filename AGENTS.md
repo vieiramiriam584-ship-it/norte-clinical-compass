@@ -28,3 +28,13 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Architecture rules (Norte Clinical Sync)
+
+- All clinical data lives in normalized Lovable Cloud tables with per-user RLS (`auth.uid() = user_id`) plus the `enforce_fk_ownership` trigger; never add a table without both — they are the only isolation between owners.
+- Screens read one shared React Query cache (`useApp()` from `src/lib/db/use-app.ts`, key `["workspace"]`) and write through `src/lib/db/workspace.ts` helpers, then invalidate it; this keeps every module consistent without per-page fetching.
+- Pharmacology engines stay pure and browser-safe (`src/lib/pharma/*` inherited, `src/lib/engine/*` new); `src/lib/db/adapter.ts` converts rows to the legacy `AppData` shape so inherited engines and their tests keep working.
+- Imports are idempotent via `(user_id, source_system, legacy_id)` unique indexes; importers never overwrite rows that are newer or edited locally, and never auto-seed demo/fictitious data.
+- Interaction severity comes only from stored rules; 3+-substance interactions exist only as explicit rules, never as sums of pairs; opposing effects are never presented as neutralization.
+- AI calls run only in `createServerFn` handlers (`src/lib/ai/*.functions.ts`) via the Lovable AI Gateway; every AI-extracted value is re-checked against the source text before display and nothing is saved without user confirmation.
+- tsconfig omits `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess` and `noPropertyAccessFromIndexSignature` to match the inherited codebase the engines were written against.

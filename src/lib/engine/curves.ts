@@ -1,0 +1,187 @@
+// Motor de curvas PK/PD conectado aos registros reais.
+// PK: exposição RELATIVA modelada (0–1 normalizada pelo pico do perfil), nunca concentração individual.
+// PD: modelo descritivo de fases por efeito (onset → come-up → pico subjetivo → platô → offset),
+//     escalado pela intensidade de referência 0–100 cadastrada; não deriva da concentração.
+import type { AppData, CurveProfile, DoseLog, Substance } from "@/lib/pharma/types";
+import { matchCurveProfile, relativeCurveAt, estimateCurve } from "@/lib/pharma/curve-engine";
+import { validateCurveProfile } from "@/lib/pharma/pharmacology-validation";
+import type { EffectRow, PdProfileRow, Workspace } from "@/lib/db/workspace";
+
+const MIN = 60_000;
+const mid = (a: number | null | undefined, b: number | null | undefined) =>
+  a == null && b == null ? null : a == null ? Number(b) : b == null ? Number(a) : (Number(a) + Number(b)) / 2;
+
+export interface PkSeries {
+  key: string; label: string; doseIds: string[]; substanceId: string; profile: CurveProfile;
+  startMs: number; summed: boolean; modelLabel: string; notes: string[];
+}
+export interface PkUnavailable { doseId: string; substanceName: string; at: string; reason: string }
+
+export function curveUnavailableReason(log: DoseLog, substance: Substance | undefined): string {
+  if (!substance) return "Registro não vinculado a uma ficha de substância.";
+  if (!(substance.curveProfiles ?? []).length) return "A ficha não possui perfil de curva cadastrado.";
+  if (!log.route) return "Via não informada no registro.";
+  if (!log.formulation) return "Formulação não informada no registro.";
+  const p = matchCurveProfile(substance, log);
+  if (!p) return "Nenhum perfil único compatível com a via/formulação/liberação registradas.";
+  const errs = validateCurveProfile(p);
+  if (errs.length) return "Perfil inválido: " + errs.join(" ");
+  if (p.tmaxMin == null || p.halfLifeMin == null) return "Perfil sem Tmax e meia-vida documentados.";
+  return "";
+}
+
+export function buildPkSeries(data: AppData, doseIds: string[], nowMs = Date.now()) {
+  const series: PkSeries[] = [];
+  const unavailable: PkUnavailable[] = [];
+  const groups = new Map<string, { substance: Substance; profile: CurveProfile; logs: DoseLog[] }>();
+  for (const id of doseIds) {
+    const log = data.logs.find((l) => l.id === id);
+    if (!log) continue;
+    const substance = data.substances.find((s) => s.id === log.substanceId);
+    const reason = curveUnavailableReason(log, substance);
+    const est = !reason && substance ? estimateCurve(substance, log, nowMs) : null;
+    if (reason || !est || !substance) {
+      unavailable.push({ doseId: log.id, substanceName: log.substanceName, at: log.at, reason: reason || "Registro no futuro ou sem estimativa possível." });
+      continue;
+    }
+    const canSum = Boolean(est.profile.superpositionValidated);
+    const key = canSum ? `${substance.id}:${est.profile.id}` : `dose:${log.id}`;
+    const g = groups.get(key) ?? { substance, profile: est.profile, logs: [] };
+    g.logs.push(log);
+    groups.set(key, g);
+  }
+  for (const [key, g] of groups) {
+    const startMs = Math.min(...g.logs.map((l) => Date.parse(l.at)));
+    const summed = g.logs.length > 1;
+    const notes = [
+      g.profile.model === "first_order" ? "Bateman normalizado (primeira ordem)." : "Proxy temporal: subida suave até Tmax e declínio pela meia-vida.",
+      summed ? "Superposição aplicada: o perfil declara proporcionalidade validada e fonte do modelo." : "Cada administração é exibida como evento independente (sem soma).",
+      g.profile.limitations,
+    ].filter(Boolean);
+    series.push({
+      key, label: `${g.substance.name} · ${g.profile.label}${summed ? ` (${g.logs.length} adm.)` : ` · ${new Date(g.logs[0]!.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`}`,
+      doseIds: g.logs.map((l) => l.id), substanceId: g.substance.id, profile: g.profile, startMs, summed,
+      modelLabel: g.profile.model === "first_order" ? "Primeira ordem" : "Proxy temporal", notes,
+    });
+  }
+  return { series, unavailable };
+}
+
+export function pkValueAt(s: PkSeries, data: AppData, tMs: number, variant: "central" | "low" | "high" = "central") {
+  let v = 0;
+  for (const id of s.doseIds) {
+    const log = data.logs.find((l) => l.id === id)!;
+    const elapsed = (tMs - Date.parse(log.at)) / MIN;
+    if (elapsed < 0) continue;
+    v += relativeCurveAt(s.profile, elapsed, 1, variant);
+  }
+  return v;
+}
+
+// ---------- PD ----------
+export interface PdModel {
+  key: string; doseId: string; substanceId: string; substanceName: string; effect: string; category: string;
+  intensity: number; startMs: number;
+  onset: number; comeUpEnd: number; peakEnd: number; offsetEnd: number; residualEnd: number | null; // minutos
+  kind: "perfil_pd" | "modelo_de_fases"; source: string; notes: string[];
+}
+export interface PdUnavailable { doseId: string; effect: string; substanceName: string; reason: string }
+
+function phasesFromCurve(p: CurveProfile) {
+  const onset = mid(p.effectOnsetMin, p.effectOnsetMax);
+  const comeUp = mid(p.comeUpDurationMin, p.comeUpDurationMax);
+  const peak = mid(p.peakDurationMin, p.peakDurationMax);
+  const offset = mid(p.offsetDurationMin, p.offsetDurationMax);
+  const after = mid(p.afterEffectsMin, p.afterEffectsMax);
+  if (onset == null || comeUp == null || peak == null || offset == null) return null;
+  return { onset, comeUpEnd: onset + comeUp, peakEnd: onset + comeUp + peak, offsetEnd: onset + comeUp + peak + offset, residualEnd: after == null ? null : onset + comeUp + peak + offset + after };
+}
+
+export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], effectFilter?: string[]) {
+  const models: PdModel[] = [];
+  const unavailable: PdUnavailable[] = [];
+  for (const id of doseIds) {
+    const log = data.logs.find((l) => l.id === id);
+    if (!log) continue;
+    const substance = data.substances.find((s) => s.id === log.substanceId);
+    if (!substance) { unavailable.push({ doseId: id, effect: "—", substanceName: log.substanceName, reason: "Registro não vinculado a uma ficha." }); continue; }
+    const refEffects: EffectRow[] = ws.effects.filter((e) => e.substance_id === substance.id && !e.dose_entry_id && e.information_type === "referencia");
+    const pdProfiles: PdProfileRow[] = ws.pdProfiles.filter((p) => p.substance_id === substance.id);
+    const profile = matchCurveProfile(substance, log);
+    const names = new Set([...refEffects.map((e) => e.effect_name), ...pdProfiles.map((p) => p.effect_name)]);
+    for (const effect of names) {
+      if (effectFilter?.length && !effectFilter.includes(effect)) continue;
+      const pd = pdProfiles.find((p) => p.effect_name === effect && (!p.curve_profile_id || p.curve_profile_id === profile?.id));
+      const ref = refEffects.find((e) => e.effect_name === effect);
+      const intensity = pd?.peak_intensity ?? ref?.intensity ?? 0;
+      if (!intensity) { unavailable.push({ doseId: id, effect, substanceName: substance.name, reason: "Intensidade de referência não documentada (0)." }); continue; }
+      let phases: ReturnType<typeof phasesFromCurve> = null;
+      let kind: PdModel["kind"] = "modelo_de_fases";
+      let source = "";
+      if (pd && pd.onset_min != null && pd.peak_start_min != null && pd.peak_end_min != null && pd.offset_end_min != null) {
+        phases = { onset: Number(pd.onset_min), comeUpEnd: Number(pd.peak_start_min), peakEnd: Number(pd.peak_end_min), offsetEnd: Number(pd.offset_end_min), residualEnd: pd.residual_end_min == null ? null : Number(pd.residual_end_min) };
+        kind = "perfil_pd"; source = pd.source_text;
+      } else if (profile) {
+        phases = phasesFromCurve(profile);
+        source = profile.effectTimelineSource || profile.source;
+      }
+      if (!phases) {
+        unavailable.push({ doseId: id, effect, substanceName: substance.name, reason: profile ? "Perfil sem fases subjetivas (início, subida, pico, declínio) documentadas." : "Sem perfil compatível com via/formulação para obter as fases." });
+        continue;
+      }
+      models.push({
+        key: `pd:${id}:${effect}`, doseId: id, substanceId: substance.id, substanceName: substance.name, effect, category: ref?.category ?? pd?.category ?? "",
+        intensity, startMs: Date.parse(log.at), ...phases, kind, source,
+        notes: [
+          kind === "perfil_pd" ? "Fases PD específicas do efeito." : "Fases subjetivas do perfil aplicadas ao efeito (mesma cronologia para todos os efeitos da ficha).",
+          "Intensidade = referência 0–100 da ficha; não é resposta individual nem probabilidade.",
+          pd?.tolerance_note ? `Tolerância: ${pd.tolerance_note}` : "",
+          pd?.hysteresis_note ? `Atraso PD: ${pd.hysteresis_note}` : "",
+        ].filter(Boolean),
+      });
+    }
+  }
+  return { models, unavailable };
+}
+
+export function pdValueAt(m: PdModel, tMs: number): number {
+  const t = (tMs - m.startMs) / MIN;
+  if (t < m.onset) return 0;
+  if (t < m.comeUpEnd) { const x = (t - m.onset) / Math.max(1, m.comeUpEnd - m.onset); return m.intensity * (x * x * (3 - 2 * x)); }
+  if (t <= m.peakEnd) return m.intensity;
+  if (t <= m.offsetEnd) { const x = (t - m.peakEnd) / Math.max(1, m.offsetEnd - m.peakEnd); return m.intensity * (1 - x * x * (3 - 2 * x)); }
+  return 0;
+}
+
+export interface PhaseMarkers {
+  doseId: string; label: string; administeredMs: number;
+  onsetMs: number | null; comeUpEndMs: number | null; plasmaPeakStartMs: number | null; plasmaPeakEndMs: number | null;
+  subjectivePeakStartMs: number | null; subjectivePeakEndMs: number | null; offsetEndMs: number | null; afterEffectsEndMs: number | null; tailEndMs: number | null;
+}
+
+/** Fases temporais separadas: pico plasmático (Tmax) ≠ pico subjetivo. */
+export function phaseMarkers(data: AppData, doseId: string): PhaseMarkers | null {
+  const log = data.logs.find((l) => l.id === doseId);
+  if (!log) return null;
+  const s = data.substances.find((x) => x.id === log.substanceId);
+  const p = s ? matchCurveProfile(s, log) : null;
+  const at = Date.parse(log.at);
+  const m = (v: number | null) => (v == null ? null : at + v * MIN);
+  const ph = p ? phasesFromCurve(p) : null;
+  const onset = p ? mid(p.effectOnsetMin, p.effectOnsetMax) : null;
+  return {
+    doseId, label: `${log.substanceName} ${log.amount} ${log.unit}`.trim(), administeredMs: at,
+    onsetMs: m(onset), comeUpEndMs: m(ph?.comeUpEnd ?? null),
+    plasmaPeakStartMs: m(p?.tmaxMin ?? null), plasmaPeakEndMs: m(p?.tmaxMax ?? null),
+    subjectivePeakStartMs: m(ph?.comeUpEnd ?? null), subjectivePeakEndMs: m(ph?.peakEnd ?? null),
+    offsetEndMs: m(ph?.offsetEnd ?? null), afterEffectsEndMs: m(ph?.residualEnd ?? null),
+    tailEndMs: p && p.tmaxMax != null && p.halfLifeMax != null ? m(p.tmaxMax + p.halfLifeMax * 4) : null,
+  };
+}
+
+export function sampleTimes(startMs: number, endMs: number, points = 240): number[] {
+  const step = Math.max(MIN, (endMs - startMs) / points);
+  const out: number[] = [];
+  for (let t = startMs; t <= endMs; t += step) out.push(Math.round(t));
+  return out;
+}
