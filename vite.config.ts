@@ -15,4 +15,35 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  vite: {
+    // Pre-bundle libraries used by lazily loaded screens so the preview does not
+    // re-optimize and force a full reload (blank page) the first time a user enters.
+    optimizeDeps: {
+      include: [
+        "recharts",
+        "sonner",
+        "lucide-react",
+        "zod",
+        "@tanstack/react-query",
+        "@radix-ui/react-checkbox",
+        "@radix-ui/react-switch",
+        "@radix-ui/react-slider",
+        "@radix-ui/react-tabs",
+        "@radix-ui/react-select",
+        "@radix-ui/react-dialog",
+        "@radix-ui/react-alert-dialog",
+        "@radix-ui/react-popover",
+        "@radix-ui/react-tooltip",
+        "@radix-ui/react-label",
+        "@radix-ui/react-slot",
+        "@radix-ui/react-scroll-area",
+        "@radix-ui/react-separator",
+        "@radix-ui/react-progress",
+        "@radix-ui/react-dropdown-menu",
+        "@radix-ui/react-collapsible",
+        "@radix-ui/react-accordion",
+        "@radix-ui/react-radio-group",
+      ],
+    },
+  },
 });
