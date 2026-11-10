@@ -1,7 +1,213 @@
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { PageHeader, LoadingBlock } from "@/components/kit";
+import { toast } from "sonner";
+import { Pencil, Play, Plus, Save, Search, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ConfirmButton, Disclaimer, EmptyState, LoadingBlock, PageHeader, Section, SeverityBadge } from "@/components/kit";
+import { RowDialog, type FieldSpec } from "@/components/forms";
+import { AssessmentView } from "@/components/interactions/AssessmentView";
+import { useApp } from "@/lib/db/use-app";
+import { deleteRow, insertRow, useMutate, type RuleRow, type Workspace } from "@/lib/db/workspace";
+import { assessCombination, ENGINE_VERSION, type AssessmentInput, type AssessmentResult } from "@/lib/engine/interactions";
+import { EVIDENCE_QUALITY, INTERACTION_TYPES, normalize, REVIEW_STATUS, SEVERITIES } from "@/lib/domain";
+import { fmtDateTime, fromLocalInput, toLocalInput } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/interacoes")({
-  head: () => ({ meta: [{ title: "Interações — Norte Clinical Sync" }] }),
-  component: () => (<div><PageHeader title="Interações" /><LoadingBlock label="Módulo em construção" /></div>),
+  head: () => ({ meta: [{ title: "Interações — Norte Clinical Sync" }, { name: "description", content: "Motor contextual de interações farmacológicas com regras editáveis e rastreáveis." }] }),
+  component: InteractionsPage,
 });
+
+const RULE_SPECS: FieldSpec[] = [
+  { key: "title", label: "Título", wide: true }, { key: "with_label", label: "Com (rótulo livre / classe)" },
+  { key: "type", label: "Tipo principal", type: "select", options: INTERACTION_TYPES, allowCustom: true },
+  { key: "interaction_types", label: "Tipos adicionais", type: "multi", options: INTERACTION_TYPES },
+  { key: "domain", label: "Domínio" }, { key: "severity", label: "Gravidade", type: "select", options: SEVERITIES.map((s) => ({ value: s.value, label: s.label })) },
+  { key: "evidence", label: "Evidência" }, { key: "evidence_quality", label: "Qualidade da evidência", type: "select", options: EVIDENCE_QUALITY },
+  { key: "review_status", label: "Status de revisão", type: "select", options: REVIEW_STATUS.map((r) => ({ value: r.value, label: r.label })) },
+  { key: "reviewed_at", label: "Revisado em", type: "date" },
+  { key: "mechanism", label: "Mecanismo", type: "textarea", wide: true },
+  { key: "dose_relation", label: "Relação com dose", type: "textarea" }, { key: "time_relation", label: "Relação com tempo", type: "textarea" },
+  { key: "route_formulation_relation", label: "Relação com via/formulação", type: "textarea" }, { key: "possible_benefits", label: "Possíveis efeitos/benefícios", type: "textarea" },
+  { key: "possible_harms", label: "Possíveis danos", type: "textarea" }, { key: "cardiovascular_effects", label: "Efeitos cardiovasculares", type: "textarea" },
+  { key: "respiratory_effects", label: "Efeitos respiratórios", type: "textarea" }, { key: "neurological_effects", label: "Efeitos neurológicos", type: "textarea" },
+  { key: "other_effects", label: "Outros efeitos", type: "textarea" }, { key: "clinical_relevance", label: "Relevância clínica", type: "textarea" },
+  { key: "modifying_factors", label: "Fatores modificadores", type: "textarea" }, { key: "assessment_conduct", label: "Conduta de avaliação", type: "textarea" },
+  { key: "non_neutralization_note", label: "Nota de não neutralização", type: "textarea", hint: "Ex.: redução de FC não exclui vasoconstrição/isquemia." },
+  { key: "caution", label: "Cautela", type: "textarea" }, { key: "evidence_summary", label: "Resumo da evidência", type: "textarea" },
+  { key: "source", label: "Fonte", wide: true }, { key: "limitations", label: "Limitações", type: "textarea", wide: true },
+];
+
+function InteractionsPage() {
+  const { ws, isLoading } = useApp();
+  if (isLoading) return <LoadingBlock />;
+  return (
+    <div>
+      <PageHeader eyebrow="Motor contextual" title="Interações" description="Avalie combinações reais ou hipotéticas considerando horários, exposição residual, efeitos 0–100, tolerância, perfil clínico, sinais vitais e sintomas." />
+      <Disclaimer>Ferramenta informativa de documentação e pesquisa — não prescreve nem substitui avaliação profissional. A gravidade só é atribuída a partir de regras com evidência cadastrada.</Disclaimer>
+      <Tabs defaultValue="avaliar" className="mt-4">
+        <TabsList className="mb-4"><TabsTrigger value="avaliar">Avaliar combinação</TabsTrigger><TabsTrigger value="regras">Regras ({ws.rules.length})</TabsTrigger><TabsTrigger value="salvas">Avaliações salvas ({ws.assessments.length})</TabsTrigger></TabsList>
+        <TabsContent value="avaliar"><Assess ws={ws} /></TabsContent>
+        <TabsContent value="regras"><Rules ws={ws} /></TabsContent>
+        <TabsContent value="salvas"><Saved ws={ws} /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function Assess({ ws }: { ws: Workspace }) {
+  const { data } = useApp();
+  const mutate = useMutate();
+  const [doseIds, setDoseIds] = useState<string[]>([]);
+  const [hyp, setHyp] = useState<NonNullable<AssessmentInput["hypothetical"]>>([]);
+  const [ref, setRef] = useState("");
+  const [res, setRes] = useState<AssessmentResult | null>(null);
+  const [days, setDays] = useState(3);
+  const recent = ws.doses.filter((d) => !d.archived && d.substance_id && Date.now() - Date.parse(d.at) <= days * 86400_000).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const run = () => {
+    if (doseIds.length + hyp.length < 2) { toast.error("Selecione pelo menos duas exposições (reais ou hipotéticas)."); return; }
+    try { setRes(assessCombination(ws, data, { doseIds, hypothetical: hyp, referenceTime: ref ? Date.parse(ref) : undefined })); } catch (e) { toast.error((e as Error).message); }
+  };
+  const save = async () => {
+    if (!res) return;
+    try {
+      await mutate(() => insertRow("interaction_assessments", {
+        title: res.participants.map((p) => p.substance.name).join(" + "), assessed_at: new Date().toISOString(), reference_time: new Date(res.referenceTime).toISOString(),
+        dose_entry_ids: doseIds, substance_ids: [...new Set(res.participants.map((p) => p.substance.id))], max_severity: res.maxSeverity,
+        findings: JSON.parse(JSON.stringify({ pairs: res.pairs, groups: res.groups, potentialRisks: res.potentialRisks, observed: res.observed, nonNeutralization: res.nonNeutralization, emergency: res.emergency, limitations: res.limitations, contextFactors: res.contextFactors })),
+        snapshot: JSON.parse(JSON.stringify({ hypothetical: hyp, participants: res.participants.map((p) => ({ name: p.substance.name, at: p.log.at, dose: p.doseText, phase: p.phase, residual: p.residual })) })),
+        engine_version: ENGINE_VERSION, status: "em_revisao",
+      }));
+      toast.success("Avaliação salva na linha do tempo.");
+    } catch (e) { toast.error((e as Error).message); }
+  };
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Section title="Exposições registradas" actions={<select className="h-8 rounded border border-input bg-card px-2 text-xs" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[1, 3, 7, 30, 365].map((d) => <option key={d} value={d}>últimos {d} d</option>)}</select>}>
+          {recent.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma exposição vinculada a ficha no período.</p> : (
+            <ul className="max-h-72 space-y-1 overflow-y-auto">{recent.map((d) => (
+              <li key={d.id}><label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted">
+                <input type="checkbox" checked={doseIds.includes(d.id)} onChange={() => setDoseIds(doseIds.includes(d.id) ? doseIds.filter((x) => x !== d.id) : [...doseIds, d.id])} />
+                <span className="font-data w-28 text-xs text-muted-foreground">{fmtDateTime(d.at)}</span><span className="font-medium">{d.substance_name}</span><span className="text-xs">{d.is_unknown_dose ? "qtd. desconhecida" : `${d.amount} ${d.unit}`} · {d.route}</span>
+              </label></li>
+            ))}</ul>
+          )}
+        </Section>
+        <Section title="Exposições hipotéticas" description="Para avaliar antes de registrar; não são salvas no diário."
+          actions={<Button size="sm" variant="outline" onClick={() => setHyp([...hyp, { substanceId: ws.substances[0]?.id ?? "", at: new Date().toISOString(), amount: "", unit: "mg", route: "Oral", formulation: "" }])}><Plus />Adicionar</Button>}>
+          {hyp.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma.</p> : hyp.map((h, i) => (
+            <div key={i} className="mb-2 grid grid-cols-2 gap-1.5 rounded border border-border p-2 sm:grid-cols-[1.4fr_1.4fr_0.7fr_0.7fr_auto]">
+              <select className="h-8 rounded border border-input bg-card px-1 text-xs" value={h.substanceId} onChange={(e) => setHyp(hyp.map((x, j) => (j === i ? { ...x, substanceId: e.target.value } : x)))}>{ws.substances.filter((s) => !s.archived).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+              <Input type="datetime-local" className="h-8 text-xs" value={toLocalInput(h.at)} onChange={(e) => e.target.value && setHyp(hyp.map((x, j) => (j === i ? { ...x, at: fromLocalInput(e.target.value) } : x)))} />
+              <Input className="h-8 text-xs" placeholder="qtd." value={h.amount} onChange={(e) => setHyp(hyp.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
+              <Input className="h-8 text-xs" placeholder="unid." value={h.unit} onChange={(e) => setHyp(hyp.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))} />
+              <Button size="icon" variant="ghost" className="h-8" onClick={() => setHyp(hyp.filter((_, j) => j !== i))}><Trash2 /></Button>
+              <Input className="col-span-2 h-8 text-xs sm:col-span-2" placeholder="via" value={h.route} onChange={(e) => setHyp(hyp.map((x, j) => (j === i ? { ...x, route: e.target.value } : x)))} />
+              <Input className="col-span-2 h-8 text-xs sm:col-span-3" placeholder="formulação (para curva)" value={h.formulation} onChange={(e) => setHyp(hyp.map((x, j) => (j === i ? { ...x, formulation: e.target.value } : x)))} />
+            </div>
+          ))}
+        </Section>
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <div><p className="eyebrow mb-1">Momento de referência</p><Input type="datetime-local" className="w-56" value={ref} onChange={(e) => setRef(e.target.value)} /></div>
+        <Button onClick={run}><Play />Avaliar</Button>
+        {res && <Button variant="outline" onClick={save}><Save />Salvar avaliação</Button>}
+        <span className="text-xs text-muted-foreground">Sem momento informado, usa o horário atual.</span>
+      </div>
+      {res && <AssessmentView res={res} />}
+    </div>
+  );
+}
+
+function Participants({ rule, ws }: { rule: RuleRow; ws: Workspace }) {
+  const mutate = useMutate();
+  const parts = ws.participants.filter((p) => p.rule_id === rule.id).sort((a, b) => a.position - b.position);
+  const [sub, setSub] = useState("");
+  const [cls, setCls] = useState("");
+  const add = async (kind: "substance" | "class") => {
+    const s = ws.substances.find((x) => x.id === sub);
+    const value = kind === "substance" ? s?.name ?? "" : cls.trim();
+    if (!value) return;
+    try { await mutate(() => insertRow("interaction_participants", { rule_id: rule.id, kind, value, substance_id: kind === "substance" ? sub : null, position: parts.length })); setCls(""); } catch (e) { toast.error((e as Error).message); }
+  };
+  return (
+    <div className="mt-2 rounded-md bg-muted/50 p-2">
+      <p className="eyebrow mb-1">Participantes ({parts.length})</p>
+      <div className="flex flex-wrap gap-1">{parts.map((p) => (
+        <Badge key={p.id} variant={p.kind === "substance" ? "default" : "outline"} className="gap-1">{p.kind === "class" ? "classe: " : ""}{p.value}
+          <button aria-label="Remover" onClick={() => mutate(() => deleteRow("interaction_participants", p.id)).catch((e) => toast.error(e.message))}>×</button></Badge>
+      ))}</div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <select className="h-8 rounded border border-input bg-card px-1 text-xs" value={sub} onChange={(e) => setSub(e.target.value)}><option value="">Substância…</option>{ws.substances.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        <Button size="sm" variant="outline" onClick={() => add("substance")}>+ substância</Button>
+        <Input className="h-8 w-40 text-xs" placeholder="classe" value={cls} onChange={(e) => setCls(e.target.value)} />
+        <Button size="sm" variant="outline" onClick={() => add("class")}>+ classe</Button>
+      </div>
+      {parts.length < 2 && !rule.owner_substance_id && <p className="mt-1 text-xs text-sev-moderate">A regra precisa de pelo menos dois participantes para ser usada pelo motor.</p>}
+      {parts.length >= 3 && <p className="mt-1 text-xs">Regra de grupo: só se aplica quando todos os participantes estão presentes.</p>}
+    </div>
+  );
+}
+
+function Rules({ ws }: { ws: Workspace }) {
+  const mutate = useMutate();
+  const [q, setQ] = useState("");
+  const [sev, setSev] = useState("");
+  const [rev, setRev] = useState("");
+  const nameOf = (id: string | null) => ws.substances.find((s) => s.id === id)?.name ?? "";
+  const list = useMemo(() => ws.rules.filter((r) => !r.archived && (!sev || r.severity === sev) && (!rev || r.review_status === rev))
+    .filter((r) => { const parts = ws.participants.filter((p) => p.rule_id === r.id).map((p) => p.value).join(" "); return !q || normalize(`${r.title} ${r.with_label} ${r.mechanism} ${r.type} ${parts} ${nameOf(r.owner_substance_id)}`).includes(normalize(q)); }),
+  [ws, q, sev, rev]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <div className="relative min-w-60 flex-1"><Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="Buscar regras" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <select className="h-9 rounded-md border border-input bg-card px-2 text-sm" value={sev} onChange={(e) => setSev(e.target.value)}><option value="">Toda gravidade</option>{SEVERITIES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select>
+        <select className="h-9 rounded-md border border-input bg-card px-2 text-sm" value={rev} onChange={(e) => setRev(e.target.value)}><option value="">Todo status</option>{REVIEW_STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select>
+        <RowDialog table="interaction_rules" title="Nova regra de interação" specs={RULE_SPECS} defaults={{ severity: "evidencia_insuficiente", review_status: "rascunho", type: "Farmacodinâmica", evidence_quality: "não identificada" }}
+          validate={(v) => (v["title"] || v["with_label"] ? [] : ["Informe um título."])} trigger={<Button><Plus />Nova regra</Button>} />
+      </div>
+      {list.length === 0 ? <EmptyState title="Nenhuma regra." description="Ausência de regra não significa ausência de interação." /> : list.map((r) => {
+        const parts = ws.participants.filter((p) => p.rule_id === r.id).map((p) => p.value);
+        return (
+          <div key={r.id} className="card-lab p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div><p className="font-serif text-lg font-semibold">{r.title || (parts.length >= 2 ? parts.join(" + ") : `${nameOf(r.owner_substance_id)} + ${r.with_label}`)}</p>
+                <p className="text-xs text-muted-foreground">{[r.type, ...r.interaction_types].filter(Boolean).join(" · ")} · {REVIEW_STATUS.find((s) => s.value === r.review_status)?.label}{r.reviewed_at ? ` em ${new Date(r.reviewed_at).toLocaleDateString("pt-BR")}` : ""}{r.legacy_id ? ` · origem ${r.source_system}` : ""}</p></div>
+              <div className="flex items-center gap-1"><SeverityBadge severity={r.severity} />
+                <RowDialog table="interaction_rules" title="Editar regra" specs={RULE_SPECS} row={r as never} reasonField trigger={<Button size="icon" variant="ghost" aria-label="Editar"><Pencil /></Button>} />
+                <ConfirmButton variant="ghost" size="icon" title="Excluir regra?" onConfirm={async () => { try { await mutate(() => deleteRow("interaction_rules", r.id)); } catch (e) { toast.error((e as Error).message); } }}><Trash2 /></ConfirmButton></div>
+            </div>
+            {r.mechanism && <p className="mt-1 text-sm">{r.mechanism}</p>}
+            {r.non_neutralization_note && <p className="mt-1 text-sm"><strong>Não neutralização:</strong> {r.non_neutralization_note}</p>}
+            <p className="mt-1 text-xs text-muted-foreground">{r.source ? `Fonte: ${r.source}` : <span className="text-sev-moderate">Sem fonte registrada</span>}</p>
+            <Participants rule={r} ws={ws} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Saved({ ws }: { ws: Workspace }) {
+  const mutate = useMutate();
+  const list = [...ws.assessments].sort((a, b) => Date.parse(b.assessed_at) - Date.parse(a.assessed_at));
+  if (!list.length) return <EmptyState title="Nenhuma avaliação salva." />;
+  return (
+    <div className="space-y-2">{list.map((a) => {
+      const f = (a.findings ?? {}) as { potentialRisks?: string[]; nonNeutralization?: string[]; observed?: string[] };
+      return (
+        <div key={a.id} className="card-lab p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{a.title}</p><div className="flex items-center gap-1"><SeverityBadge severity={a.max_severity} /><Badge variant="outline">{a.status}</Badge>
+            <ConfirmButton variant="ghost" size="icon" title="Excluir avaliação?" onConfirm={async () => { try { await mutate(() => deleteRow("interaction_assessments", a.id)); } catch (e) { toast.error((e as Error).message); } }}><Trash2 /></ConfirmButton></div></div>
+          <p className="font-data text-xs text-muted-foreground">avaliada {fmtDateTime(a.assessed_at)} · referência {fmtDateTime(a.reference_time)} · {a.engine_version}</p>
+          {f.potentialRisks?.length ? <ul className="mt-1 list-disc pl-5 text-sm">{f.potentialRisks.slice(0, 5).map((x) => <li key={x}>{x}</li>)}</ul> : null}
+          {f.nonNeutralization?.length ? <p className="mt-1 text-xs">{f.nonNeutralization.join(" ")}</p> : null}
+        </div>
+      );
+    })}</div>
+  );
+}

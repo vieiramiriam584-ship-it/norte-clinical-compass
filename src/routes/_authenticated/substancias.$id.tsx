@@ -1,7 +1,170 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { PageHeader, LoadingBlock } from "@/components/kit";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { Archive, ArchiveRestore, Copy, Download, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EmptyState, LoadingBlock, PageHeader, QualityBadge, Section, SeverityBadge, ConfirmButton } from "@/components/kit";
+import { ChildTable, type FieldSpec } from "@/components/forms";
+import { AuditTrail } from "@/components/AuditTrail";
+import { ProfileTab, PdProfileFields, SafetyTab } from "@/components/substances/ProfileTab";
+import { EffectsEditor } from "@/components/substances/EffectsTab";
+import { CurvesTab } from "@/components/substances/CurvesTab";
+import { AdvancedTab } from "@/components/substances/AdvancedTab";
+import { duplicateSubstance, exportSubstances } from "@/components/substances/clone";
+import { useApp } from "@/lib/db/use-app";
+import { deleteRow, updateRow, useMutate } from "@/lib/db/workspace";
+import {
+  AFFINITY_METRICS, CONFIDENCE, normalize, PD_ACTIONS, PK_PARAMETERS, pkParamLabel, RELEASE_TYPES, REVIEW_STATUS, ROUTES,
+  SOURCE_NATURES, sourceNatureLabel, TARGET_TYPES,
+} from "@/lib/domain";
+import { download } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/substancias/$id")({
   head: () => ({ meta: [{ title: "Ficha da substância — Norte Clinical Sync" }] }),
-  component: () => (<div><PageHeader title="Ficha da substância" /><LoadingBlock label="Módulo em construção" /></div>),
+  component: SubstancePage,
 });
+
+const COMMUNITY = /psychonautwiki|drugs-?community|tripsit|erowid|reddit|bluelight/i;
+const sourceSpecs: FieldSpec[] = [
+  { key: "title", label: "Título", wide: true }, { key: "authors", label: "Autores" }, { key: "organization", label: "Organização" },
+  { key: "url", label: "URL", wide: true }, { key: "doi", label: "DOI" }, { key: "pmid", label: "PMID" }, { key: "year", label: "Ano", type: "number" },
+  { key: "journal", label: "Periódico" }, { key: "study_type", label: "Tipo de estudo" },
+  { key: "data_nature", label: "Natureza", type: "select", options: SOURCE_NATURES.map((s) => ({ value: s.value, label: s.label })) },
+  { key: "population", label: "População" }, { key: "formulation", label: "Formulação" }, { key: "route", label: "Via" },
+  { key: "evidence_level", label: "Nível de evidência", type: "select", options: [...CONFIDENCE] },
+  { key: "status", label: "Status", type: "select", options: [{ value: "verificado", label: "Verificado" }, { value: "parcial", label: "Parcial" }, { value: "nao_verificado", label: "Não verificado" }] },
+  { key: "accessed_at", label: "Data de acesso", type: "date" }, { key: "limitations", label: "Limitações", type: "textarea" }, { key: "notes", label: "Notas", type: "textarea" },
+];
+
+function SubstancePage() {
+  const { id } = Route.useParams();
+  const { ws, isLoading } = useApp();
+  const mutate = useMutate();
+  const navigate = useNavigate();
+  const s = ws.substances.find((x) => x.id === id);
+  if (isLoading) return <LoadingBlock />;
+  if (!s) return <EmptyState title="Ficha não encontrada." action={<Button asChild variant="outline"><Link to="/substancias">Voltar às substâncias</Link></Button>} />;
+
+  const sources = ws.sources.filter((x) => x.substance_id === id);
+  const formulations = ws.formulations.filter((x) => x.substance_id === id);
+  const srcOpts = sources.map((x) => ({ value: x.id, label: x.title.slice(0, 60) }));
+  const fOpts = formulations.map((x) => ({ value: x.id, label: x.label || x.presentation }));
+  const refEffects = ws.effects.filter((e) => e.substance_id === id && !e.dose_entry_id);
+  const ruleIds = new Set([...ws.rules.filter((r) => r.owner_substance_id === id).map((r) => r.id), ...ws.participants.filter((p) => p.substance_id === id).map((p) => p.rule_id)]);
+  const rules = ws.rules.filter((r) => ruleIds.has(r.id));
+  const nameOf = (sid: string | null) => ws.substances.find((x) => x.id === sid)?.name;
+
+  const pkSpecs: FieldSpec[] = [
+    { key: "parameter", label: "Parâmetro", type: "select", options: PK_PARAMETERS.map((p) => ({ value: p.key, label: p.label })), allowCustom: true },
+    { key: "category", label: "Grupo", type: "select", options: [...new Set(PK_PARAMETERS.map((p) => p.category))], allowCustom: true },
+    { key: "value_numeric", label: "Valor numérico", type: "number" }, { key: "value_text", label: "Valor descritivo", type: "textarea" },
+    { key: "unit", label: "Unidade" }, { key: "range_min", label: "Mínimo", type: "number" }, { key: "range_max", label: "Máximo", type: "number" },
+    { key: "formulation_id", label: "Formulação", type: "select", options: fOpts }, { key: "formulation_label", label: "Formulação (texto)" },
+    { key: "route", label: "Via", type: "select", options: ROUTES, allowCustom: true }, { key: "population", label: "População estudada" },
+    { key: "confidence", label: "Confiança", type: "select", options: [...CONFIDENCE] },
+    { key: "data_nature", label: "Natureza dos dados", type: "select", options: SOURCE_NATURES.map((x) => ({ value: x.value, label: x.label })) },
+    { key: "evidence_source_id", label: "Fonte cadastrada", type: "select", options: srcOpts }, { key: "source_text", label: "Referência (texto)" },
+    { key: "limitations", label: "Limitações", type: "textarea" }, { key: "notes", label: "Notas", type: "textarea" },
+  ];
+  const tSpecs: FieldSpec[] = [
+    { key: "target", label: "Alvo" }, { key: "target_type", label: "Tipo", type: "select", options: TARGET_TYPES }, { key: "system", label: "Sistema" },
+    { key: "action", label: "Ação", type: "select", options: PD_ACTIONS, allowCustom: true },
+    { key: "role", label: "Papel", type: "select", options: [{ value: "primario", label: "Primário" }, { value: "secundario", label: "Secundário" }, { value: "nao_definido", label: "Não definido" }] },
+    { key: "affinity_metric", label: "Métrica de afinidade", type: "select", options: AFFINITY_METRICS }, { key: "affinity_value", label: "Valor", type: "number" },
+    { key: "affinity_unit", label: "Unidade (ex.: nM)" }, { key: "potency_text", label: "Potência" }, { key: "efficacy_text", label: "Eficácia" },
+    { key: "selectivity", label: "Seletividade" }, { key: "species", label: "Espécie / sistema experimental" },
+    { key: "experimental_context", label: "Contexto experimental", type: "textarea" }, { key: "functional_notes", label: "Notas funcionais", type: "textarea" },
+    { key: "confidence", label: "Confiança", type: "select", options: [...CONFIDENCE] }, { key: "evidence_source_id", label: "Fonte cadastrada", type: "select", options: srcOpts }, { key: "source_text", label: "Referência (texto)" },
+  ];
+  const fSpecs: FieldSpec[] = [
+    { key: "label", label: "Rótulo" }, { key: "release_type", label: "Liberação", type: "select", options: RELEASE_TYPES, allowCustom: true },
+    { key: "route", label: "Via", type: "select", options: ROUTES, allowCustom: true }, { key: "presentation", label: "Apresentação" }, { key: "strength", label: "Concentração/teor" },
+    { key: "release_mechanism", label: "Mecanismo de liberação", type: "textarea" }, { key: "absorption_notes", label: "Absorção", type: "textarea" },
+    { key: "food_effect", label: "Efeito de alimentos" }, { key: "manipulation_cautions", label: "Cautelas de manipulação" },
+    { key: "evidence_source_id", label: "Fonte", type: "select", options: srcOpts }, { key: "source_text", label: "Referência (texto)" }, { key: "notes", label: "Notas", type: "textarea" },
+  ];
+  const aliasSpecs: FieldSpec[] = [
+    { key: "alias", label: "Alias" },
+    { key: "kind", label: "Tipo", type: "select", options: ["sinonimo", "comercial", "generico", "abreviacao", "giria"] },
+  ];
+
+  const legacyPk = Array.isArray(s.pk_events) ? (s.pk_events as Array<Record<string, unknown>>).filter((e) => e["min"] != null || e["max"] != null || e["notes"]) : [];
+
+  return (
+    <div>
+      <PageHeader eyebrow={s.drug_class || "Ficha farmacológica"} title={s.name}
+        description={<span className="flex flex-wrap items-center gap-2"><QualityBadge status={s.quality_status} />{s.archived && <Badge variant="outline">Arquivada</Badge>}{s.generic && <span>{s.generic}</span>}{s.legacy_id && <span className="font-data text-[11px]">origem {s.source_system} · {s.legacy_id}</span>}</span>}
+        actions={<>
+          <Button variant="outline" size="sm" onClick={() => mutate(() => updateRow("substances", id, { archived: !s.archived, change_reason: s.archived ? "Reativada" : "Arquivada" })).catch((e) => toast.error(e.message))}>{s.archived ? <><ArchiveRestore />Reativar</> : <><Archive />Arquivar</>}</Button>
+          <Button variant="outline" size="sm" onClick={async () => { try { const nid = await mutate(() => duplicateSubstance(ws, id)); navigate({ to: "/substancias/$id", params: { id: nid } }); } catch (e) { toast.error((e as Error).message); } }}><Copy />Duplicar</Button>
+          <Button variant="outline" size="sm" onClick={() => download(`${normalize(s.name).replace(/\W+/g, "-")}.json`, JSON.stringify(exportSubstances(ws, [id]), null, 2), "application/json")}><Download />Exportar</Button>
+          <ConfirmButton title="Excluir esta ficha?" description="Os filhos (efeitos, curvas, parâmetros) serão excluídos. Doses registradas mantêm o nome digitado, mas perdem o vínculo com a ficha. Prefira arquivar."
+            onConfirm={async () => { try { await mutate(() => deleteRow("substances", id)); navigate({ to: "/substancias" }); } catch (e) { toast.error((e as Error).message); } }}><Trash2 />Excluir</ConfirmButton>
+        </>} />
+      <Tabs defaultValue="perfil">
+        <div className="-mx-1 mb-4 overflow-x-auto px-1"><TabsList className="w-max">
+          {[["perfil", "Perfil"], ["formulacoes", "Formulações"], ["pk", "Farmacocinética"], ["pd", "Farmacodinâmica"], ["efeitos", "Efeitos 0–100"], ["adversos", "Adversos 0–100"], ["curvas", "Curvas"], ["seguranca", "Segurança"], ["interacoes", "Interações"], ["fontes", "Fontes"], ["avancado", "Avançado"], ["historico", "Histórico"]].map(([v, l]) => <TabsTrigger key={v} value={v!}>{l}</TabsTrigger>)}
+        </TabsList></div>
+        <TabsContent value="perfil" className="space-y-4">
+          <ProfileTab s={s} />
+          <Section title="Aliases de busca"><ChildTable table="substance_aliases" title="Aliases" rows={ws.aliases.filter((a) => a.substance_id === id) as never} specs={aliasSpecs}
+            defaults={{ substance_id: id, kind: "sinonimo" }} validate={(v) => { v["normalized"] = normalize(String(v["alias"] ?? "")); return v["alias"] ? [] : ["Informe o alias."]; }}
+            columns={[{ key: "alias", label: "Alias" }, { key: "kind", label: "Tipo" }]} /></Section>
+        </TabsContent>
+        <TabsContent value="formulacoes"><Section title="Formulações e apresentações" description="Uma molécula pode ter várias formulações; o perfil de uma não vale automaticamente para as demais.">
+          <ChildTable table="substance_formulations" title="Formulações" rows={formulations as never} specs={fSpecs} defaults={{ substance_id: id }}
+            columns={[{ key: "label", label: "Rótulo" }, { key: "release_type", label: "Liberação" }, { key: "route", label: "Via" }, { key: "presentation", label: "Apresentação" }, { key: "strength", label: "Teor" }]} />
+        </Section></TabsContent>
+        <TabsContent value="pk" className="space-y-4">
+          <Section title="Parâmetros farmacocinéticos" description="Nenhum valor é preenchido automaticamente. Valores numéricos sem fonte ficam sinalizados.">
+            <ChildTable table="pharmacokinetic_parameters" title="Parâmetros" rows={ws.pkParams.filter((p) => p.substance_id === id) as never} specs={pkSpecs}
+              defaults={{ substance_id: id, confidence: "desconhecida", data_nature: "nao_classificado" }}
+              validate={(v) => { const p = PK_PARAMETERS.find((x) => x.key === v["parameter"]); if (p && !v["category"]) v["category"] = p.category; if (p && !v["unit"]) v["unit"] = p.unit; return v["parameter"] ? [] : ["Escolha o parâmetro."]; }}
+              columns={[{ key: "parameter", label: "Parâmetro", render: (r) => pkParamLabel(String(r["parameter"])) }, { key: "category", label: "Grupo" },
+                { key: "value", label: "Valor", render: (r) => <span className="font-data">{r["value_numeric"] != null ? `${r["value_numeric"]} ${r["unit"]}` : String(r["value_text"] || "—").slice(0, 80)}{r["range_min"] != null ? ` (${r["range_min"]}–${r["range_max"]})` : ""}</span> },
+                { key: "route", label: "Via" }, { key: "confidence", label: "Confiança" },
+                { key: "src", label: "Fonte", render: (r) => r["evidence_source_id"] || r["source_text"] ? "✓" : r["value_numeric"] != null ? <Badge variant="outline" className="border-sev-moderate text-sev-moderate">sem fonte</Badge> : "—" }]} />
+          </Section>
+          {legacyPk.length > 0 && <Section title="Eventos temporais do registro original" description="Preservados da ficha original (unidades conforme registradas).">
+            <table className="w-full text-sm"><tbody>{legacyPk.map((e, i) => <tr key={i} className="border-t border-border"><td className="py-1">{String(e["label"])}</td><td className="font-data">{String(e["min"] ?? "—")}–{String(e["max"] ?? "—")} {String(e["unit"] ?? "")}</td><td className="text-xs text-muted-foreground">{String(e["notes"] ?? "")} {String(e["ref"] ?? "")}</td></tr>)}</tbody></table>
+          </Section>}
+        </TabsContent>
+        <TabsContent value="pd" className="space-y-4">
+          <Section title="Alvos farmacodinâmicos" description="Afinidade, potência e eficácia são grandezas distintas; métricas experimentais não são convertidas em intensidade subjetiva.">
+            <ChildTable table="pharmacodynamic_targets" title="Alvos" rows={ws.pdTargets.filter((t) => t.substance_id === id) as never} specs={tSpecs} defaults={{ substance_id: id, target_type: "receptor", role: "nao_definido", confidence: "desconhecida" }}
+              validate={(v) => (v["target"] ? [] : ["Informe o alvo."])}
+              columns={[{ key: "target", label: "Alvo" }, { key: "target_type", label: "Tipo" }, { key: "action", label: "Ação" }, { key: "role", label: "Papel" },
+                { key: "aff", label: "Afinidade", render: (r) => <span className="font-data">{r["affinity_value"] != null ? `${r["affinity_metric"]} ${r["affinity_value"]} ${r["affinity_unit"]}` : "—"}</span> },
+                { key: "efficacy_text", label: "Eficácia" }, { key: "source_text", label: "Fonte" }]} />
+          </Section>
+          <PdProfileFields s={s} />
+        </TabsContent>
+        <TabsContent value="efeitos"><EffectsEditor title="Efeitos — perfil e respostas" rows={refEffects.filter((e) => e.panel !== "adverso")} target={{ substance_id: id }} /></TabsContent>
+        <TabsContent value="adversos"><EffectsEditor adverse title="Efeitos adversos" description="Mesma escala 0–100. Um efeito pode ser terapêutico em um contexto e adverso em outro." rows={refEffects.filter((e) => e.panel === "adverso")} target={{ substance_id: id }} /></TabsContent>
+        <TabsContent value="curvas"><CurvesTab substanceId={id} curves={ws.curves.filter((c) => c.substance_id === id)} pdProfiles={ws.pdProfiles.filter((p) => p.substance_id === id)} formulations={formulations} sources={sources} />
+          <p className="mt-2 text-sm"><Link to="/curvas" className="text-primary hover:underline">Ver curvas com seus registros →</Link></p></TabsContent>
+        <TabsContent value="seguranca"><SafetyTab s={s} /></TabsContent>
+        <TabsContent value="interacoes"><Section title="Regras de interação" actions={<Button size="sm" asChild><Link to="/interacoes">Gerenciar / nova regra</Link></Button>}>
+          {rules.length === 0 ? <EmptyState title="Nenhuma regra envolve esta substância." description="Ausência de regra não significa ausência de interação." /> : (
+            <ul className="divide-y divide-border">{rules.map((r) => {
+              const parts = ws.participants.filter((p) => p.rule_id === r.id).map((p) => nameOf(p.substance_id) ?? p.value);
+              return <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <div><p className="font-medium">{parts.length >= 2 ? parts.join(" + ") : `${s.name} + ${r.with_label}`}</p><p className="text-xs text-muted-foreground">{r.type} · {REVIEW_STATUS.find((x) => x.value === r.review_status)?.label}</p></div>
+                <SeverityBadge severity={r.severity} /></li>;
+            })}</ul>
+          )}
+        </Section></TabsContent>
+        <TabsContent value="fontes"><Section title="Fontes científicas" description="Priorize ANVISA, FDA, EMA, DailyMed, PubMed. Fontes comunitárias são referência secundária.">
+          <ChildTable table="evidence_sources" title="Fontes" rows={sources as never} specs={sourceSpecs} defaults={{ substance_id: id, status: "nao_verificado", data_nature: "nao_classificado", evidence_level: "desconhecida" }}
+            validate={(v) => (v["title"] || v["url"] ? [] : ["Informe título ou URL."])}
+            columns={[{ key: "title", label: "Título", render: (r) => <span>{String(r["title"])}{COMMUNITY.test(String(r["url"])) && <Badge variant="outline" className="ml-1 text-[10px]">secundária</Badge>}</span> },
+              { key: "data_nature", label: "Natureza", render: (r) => sourceNatureLabel(String(r["data_nature"])) }, { key: "year", label: "Ano" }, { key: "status", label: "Status" },
+              { key: "url", label: "Link", render: (r) => (r["url"] ? <a className="text-primary hover:underline" href={String(r["url"])} target="_blank" rel="noreferrer">abrir</a> : "—") }]} />
+        </Section></TabsContent>
+        <TabsContent value="avancado"><AdvancedTab s={s} /></TabsContent>
+        <TabsContent value="historico"><Section title="Histórico de alterações"><AuditTrail relatedKey={{ field: "substance_id", value: id }} /></Section></TabsContent>
+      </Tabs>
+    </div>
+  );
+}

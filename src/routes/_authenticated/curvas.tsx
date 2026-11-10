@@ -1,7 +1,235 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { PageHeader, LoadingBlock } from "@/components/kit";
+import { useMemo, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Area, Brush, CartesianGrid, ComposedChart, Legend, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
+import { ZoomIn, ZoomOut } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Disclaimer, EmptyState, LoadingBlock, PageHeader, Section } from "@/components/kit";
+import { useApp } from "@/lib/db/use-app";
+import { buildPdModels, buildPkSeries, pdValueAt, phaseMarkers, pkValueAt, sampleTimes, type PkSeries } from "@/lib/engine/curves";
+import { fmtDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/curvas")({
-  head: () => ({ meta: [{ title: "Curvas PK/PD — Norte Clinical Sync" }] }),
-  component: () => (<div><PageHeader title="Curvas PK/PD" /><LoadingBlock label="Módulo em construção" /></div>),
+  head: () => ({ meta: [{ title: "Curvas PK/PD — Norte Clinical Sync" }, { name: "description", content: "Exposição relativa modelada e evolução de efeitos ligadas aos registros reais." }] }),
+  component: CurvesPage,
 });
+
+const H = 3_600_000;
+const PALETTE = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--pk)", "var(--pd)"];
+const fmtTick = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function CurvesPage() {
+  const { ws, data, isLoading } = useApp();
+  const [hours, setHours] = useState(48);
+  const [endIso, setEndIso] = useState("");
+  const [subFilter, setSubFilter] = useState<string[]>([]);
+  const [mode, setMode] = useState<"pk" | "pd" | "ambos">("ambos");
+  const [effects, setEffects] = useState<string[]>([]);
+  const [hiddenSeries, setHiddenSeries] = useState<string[]>([]);
+  const [showVitals, setShowVitals] = useState(true);
+  const [phaseDose, setPhaseDose] = useState("");
+  const [sessA, setSessA] = useState("");
+  const [sessB, setSessB] = useState("");
+
+  const latest = ws.doses.length ? Math.max(...ws.doses.map((d) => Date.parse(d.at))) : Date.now();
+  const endMs = endIso ? Date.parse(endIso) : Math.max(Date.now(), latest + 6 * H);
+  const startMs = endMs - hours * H;
+
+  const doses = useMemo(() => ws.doses.filter((d) => !d.archived && !d.hidden_in_timeline)
+    .filter((d) => { const t = Date.parse(d.at); return t <= endMs && t >= startMs - 72 * H; })
+    .filter((d) => !subFilter.length || (d.substance_id && subFilter.includes(d.substance_id)))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)), [ws.doses, startMs, endMs, subFilter]);
+  const ids = doses.map((d) => d.id);
+  const pk = useMemo(() => buildPkSeries(data, ids, endMs), [data, ids.join(","), endMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const allEffects = useMemo(() => [...new Set(buildPdModels(ws, data, ids).models.map((m) => m.effect))].sort(), [ws, data, ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pd = useMemo(() => buildPdModels(ws, data, ids, effects.length ? effects : undefined), [ws, data, ids.join(","), effects]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const times = useMemo(() => sampleTimes(startMs, endMs, 300), [startMs, endMs]);
+  const visiblePk = pk.series.filter((s) => !hiddenSeries.includes(s.key));
+  const visiblePd = pd.models.filter((m) => !hiddenSeries.includes(m.key));
+  const rows = useMemo(() => times.map((t) => {
+    const r: Record<string, number | number[]> = { t };
+    for (const s of visiblePk) { r[s.key] = +pkValueAt(s, data, t).toFixed(4); r[`${s.key}:band`] = [+pkValueAt(s, data, t, "low").toFixed(4), +pkValueAt(s, data, t, "high").toFixed(4)]; }
+    for (const m of visiblePd) r[m.key] = +pdValueAt(m, t).toFixed(1);
+    return r;
+  }), [times, visiblePk, visiblePd, data]);
+
+  const vitals = ws.vitals.filter((v) => { const t = Date.parse(v.at); return t >= startMs && t <= endMs; }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const symptoms = ws.symptoms.filter((s) => { const t = Date.parse(s.at); return t >= startMs && t <= endMs && !s.negated; });
+  const visibleDoses = doses.filter((d) => Date.parse(d.at) >= startMs);
+  const colorOf = (i: number) => PALETTE[i % PALETTE.length];
+  const markers = phaseDose ? phaseMarkers(data, phaseDose) : null;
+  const sessions = [...new Set(ws.doses.map((d) => d.session_id).filter(Boolean) as string[])];
+
+  const toggle = (key: string) => setHiddenSeries(hiddenSeries.includes(key) ? hiddenSeries.filter((k) => k !== key) : [...hiddenSeries, key]);
+  const xAxis = <XAxis dataKey="t" type="number" scale="time" domain={[startMs, endMs]} tickFormatter={fmtTick} tick={{ fontSize: 10 }} minTickGap={40} />;
+  const doseLines = visibleDoses.map((d) => <ReferenceLine key={d.id} x={Date.parse(d.at)} stroke="var(--foreground)" strokeOpacity={0.5} strokeDasharray="2 3" label={{ value: "▼", position: "top", fontSize: 10, fill: "var(--foreground)" }} />);
+  const symLines = symptoms.map((s) => <ReferenceLine key={s.id} x={Date.parse(s.at)} stroke="var(--sev-moderate)" strokeOpacity={0.6} />);
+
+  if (isLoading) return <LoadingBlock />;
+  return (
+    <div>
+      <PageHeader eyebrow="Motor PK/PD" title="Curvas" description="Curvas calculadas a partir das exposições registradas e dos perfis documentados nas fichas. PK = exposição relativa modelada; PD = evolução por efeito (0–100)." />
+      <Disclaimer>Nenhuma curva é concentração plasmática individual. Substâncias diferentes nunca são somadas; administrações repetidas só são sobrepostas quando o perfil declara superposição validada.</Disclaimer>
+
+      <Section className="mt-4" title="Controles">
+        <div className="flex flex-wrap items-end gap-3">
+          <div><p className="eyebrow mb-1">Janela</p><div className="flex gap-1">{[12, 24, 48, 72, 168, 720].map((h) => <Button key={h} size="sm" variant={hours === h ? "default" : "outline"} onClick={() => setHours(h)}>{h < 48 ? `${h} h` : `${h / 24} d`}</Button>)}</div></div>
+          <div className="flex gap-1"><Button size="icon" variant="outline" aria-label="Aproximar" onClick={() => setHours(Math.max(2, Math.round(hours / 2)))}><ZoomIn /></Button><Button size="icon" variant="outline" aria-label="Afastar" onClick={() => setHours(Math.min(24 * 90, hours * 2))}><ZoomOut /></Button></div>
+          <div><p className="eyebrow mb-1">Fim da janela</p><div className="flex gap-1"><Input type="datetime-local" className="h-8 w-52" value={endIso} onChange={(e) => setEndIso(e.target.value)} />
+            <Button size="sm" variant="outline" onClick={() => setEndIso(new Date(endMs - (hours * H) / 2 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16))}>◀</Button>
+            <Button size="sm" variant="outline" onClick={() => setEndIso(new Date(endMs + (hours * H) / 2 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16))}>▶</Button>
+            <Button size="sm" variant="ghost" onClick={() => setEndIso("")}>Agora</Button></div></div>
+          <div><p className="eyebrow mb-1">Exibir</p><div className="flex gap-1">{(["pk", "pd", "ambos"] as const).map((m) => <Button key={m} size="sm" variant={mode === m ? "default" : "outline"} onClick={() => setMode(m)}>{m === "ambos" ? "PK + PD" : m.toUpperCase()}</Button>)}</div></div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showVitals} onChange={(e) => setShowVitals(e.target.checked)} />Sinais vitais</label>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          <span className="eyebrow mr-1 self-center">Substâncias</span>
+          {ws.substances.filter((s) => ws.doses.some((d) => d.substance_id === s.id)).map((s) => (
+            <button key={s.id} onClick={() => setSubFilter(subFilter.includes(s.id) ? subFilter.filter((x) => x !== s.id) : [...subFilter, s.id])} className={`rounded-full border px-2 py-0.5 text-xs ${subFilter.includes(s.id) ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>{s.name}</button>
+          ))}
+        </div>
+        {allEffects.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">
+          <span className="eyebrow mr-1 self-center">Efeitos PD</span>
+          {allEffects.map((e) => <button key={e} onClick={() => setEffects(effects.includes(e) ? effects.filter((x) => x !== e) : [...effects, e])} className={`rounded-full border px-2 py-0.5 text-xs ${effects.includes(e) ? "border-pd bg-pd text-primary-foreground" : "border-border"}`}>{e}</button>)}
+        </div>}
+      </Section>
+
+      {ws.doses.length === 0 ? <EmptyState title="Nenhuma exposição registrada." action={<Button asChild variant="outline"><Link to="/exposicoes">Registrar exposição</Link></Button>} /> : <>
+        {(mode === "pk" || mode === "ambos") && (
+          <Section className="mt-4" title="Exposição relativa modelada (PK)" description="Eixo Y: fração do pico do perfil (adimensional). Faixa sombreada = intervalo entre os limites mínimo e máximo publicados de Tmax e meia-vida.">
+            {visiblePk.length === 0 && !pk.series.length ? <p className="text-sm text-muted-foreground">Nenhuma exposição na janela possui perfil PK compatível. Veja os motivos abaixo.</p> : (
+              <div className="h-80"><ResponsiveContainer>
+                <ComposedChart data={rows} syncId="pkpd" margin={{ left: 0, right: 16, top: 16, bottom: 0 }}>
+                  <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />{xAxis}
+                  <YAxis tick={{ fontSize: 10 }} label={{ value: "relativa", angle: -90, position: "insideLeft", fontSize: 10 }} />
+                  <Tooltip labelFormatter={(l) => fmtDateTime(new Date(Number(l)).toISOString())} formatter={(v: number | number[], n: string) => (Array.isArray(v) ? [`${v[0]}–${v[1]}`, `${n} (faixa)`] : [v, n])} />
+                  {visiblePk.map((s) => { const i = pk.series.indexOf(s); return [
+                    <Area key={`${s.key}b`} dataKey={`${s.key}:band`} stroke="none" fill={colorOf(i)} fillOpacity={0.12} isAnimationActive={false} name={`${s.label} (incerteza)`} legendType="none" />,
+                    <Line key={s.key} dataKey={s.key} stroke={colorOf(i)} strokeWidth={2} dot={false} isAnimationActive={false} name={s.label} />,
+                  ]; })}
+                  {doseLines}{symLines}
+                  {markers?.plasmaPeakStartMs && markers.plasmaPeakEndMs && <ReferenceArea x1={markers.plasmaPeakStartMs} x2={markers.plasmaPeakEndMs} fill="var(--pk)" fillOpacity={0.1} label={{ value: "Tmax", fontSize: 10 }} />}
+                  <Brush dataKey="t" height={18} tickFormatter={fmtTick} stroke="var(--primary)" />
+                </ComposedChart>
+              </ResponsiveContainer></div>
+            )}
+            <SeriesLegend series={pk.series} hidden={hiddenSeries} toggle={toggle} colorOf={colorOf} />
+          </Section>
+        )}
+        {(mode === "pd" || mode === "ambos") && (
+          <Section className="mt-4" title="Evolução de efeitos (PD)" description="Eixo Y: intensidade relativa 0–100 do efeito de referência. Cada efeito tem sua cronologia; não acompanha proporcionalmente a curva PK.">
+            {visiblePd.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum efeito modelável na janela. Cadastre efeitos 0–100 e as fases subjetivas na ficha.</p> : (
+              <div className="h-80"><ResponsiveContainer>
+                <LineChart data={rows} syncId="pkpd" margin={{ left: 0, right: 16, top: 16, bottom: 0 }}>
+                  <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />{xAxis}
+                  <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} />
+                  <Tooltip labelFormatter={(l) => fmtDateTime(new Date(Number(l)).toISOString())} />
+                  {visiblePd.map((m, i) => <Line key={m.key} dataKey={m.key} name={`${m.effect} · ${m.substanceName}`} stroke={colorOf(i)} strokeWidth={1.8} strokeDasharray={m.kind === "perfil_pd" ? undefined : "5 3"} dot={false} isAnimationActive={false} />)}
+                  {doseLines}{symLines}
+                  {markers?.subjectivePeakStartMs && markers.subjectivePeakEndMs && <ReferenceArea x1={markers.subjectivePeakStartMs} x2={markers.subjectivePeakEndMs} fill="var(--pd)" fillOpacity={0.1} label={{ value: "pico subjetivo", fontSize: 10 }} />}
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                </LineChart>
+              </ResponsiveContainer></div>
+            )}
+            <p className="mt-1 text-xs text-muted-foreground">Linha contínua: perfil PD específico do efeito. Tracejada: fases subjetivas gerais da ficha aplicadas ao efeito.</p>
+          </Section>
+        )}
+        {showVitals && (
+          <Section className="mt-4" title="Sinais vitais no mesmo período" description="Associação temporal apenas — coincidência de horário não estabelece causalidade.">
+            {vitals.length === 0 ? <p className="text-sm text-muted-foreground">Sem medições na janela.</p> : (
+              <div className="h-56"><ResponsiveContainer>
+                <ComposedChart data={vitals.map((v) => ({ t: Date.parse(v.at), sys: v.sys, dia: v.dia, hr: v.hr }))} syncId="pkpd" margin={{ left: 0, right: 16, top: 8, bottom: 0 }}>
+                  <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />{xAxis}
+                  <YAxis tick={{ fontSize: 10 }} label={{ value: "mmHg / bpm", angle: -90, position: "insideLeft", fontSize: 10 }} />
+                  <Tooltip labelFormatter={(l) => fmtDateTime(new Date(Number(l)).toISOString())} />
+                  <Line dataKey="sys" name="PAS (mmHg)" stroke="var(--vital-bp)" connectNulls dot />
+                  <Line dataKey="dia" name="PAD (mmHg)" stroke="var(--vital-bp)" strokeDasharray="4 2" connectNulls dot />
+                  <Scatter dataKey="hr" name="FC (bpm)" fill="var(--vital-hr)" />
+                  {doseLines}
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                </ComposedChart>
+              </ResponsiveContainer></div>
+            )}
+          </Section>
+        )}
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <Section title="Fases temporais de uma administração" description="Pico plasmático (Tmax) e pico subjetivo são marcados separadamente.">
+            <select className="mb-3 h-9 w-full rounded-md border border-input bg-card px-2 text-sm" value={phaseDose} onChange={(e) => setPhaseDose(e.target.value)}>
+              <option value="">Escolha uma exposição</option>{doses.map((d) => <option key={d.id} value={d.id}>{fmtDateTime(d.at)} · {d.substance_name} {d.amount} {d.unit}</option>)}
+            </select>
+            {markers && (
+              <table className="w-full text-sm"><tbody>
+                {([["Administração", markers.administeredMs], ["Início (onset)", markers.onsetMs], ["Fim da subida (come-up)", markers.comeUpEndMs], ["Pico plasmático (Tmax) — início", markers.plasmaPeakStartMs], ["Pico plasmático (Tmax) — fim", markers.plasmaPeakEndMs], ["Pico subjetivo — início", markers.subjectivePeakStartMs], ["Platô / pico subjetivo — fim", markers.subjectivePeakEndMs], ["Fim do declínio (offset)", markers.offsetEndMs], ["Fim dos efeitos residuais", markers.afterEffectsEndMs], ["Cauda residual PK (~4 t½)", markers.tailEndMs]] as Array<[string, number | null]>).map(([l, v]) => (
+                  <tr key={l} className="border-t border-border"><td className="py-1 pr-2 text-muted-foreground">{l}</td><td className="font-data">{v ? fmtDateTime(new Date(v).toISOString()) : "não documentado"}</td></tr>
+                ))}
+              </tbody></table>
+            )}
+          </Section>
+          <Section title="Por que algumas exposições não têm curva">
+            {pk.unavailable.length + pd.unavailable.length === 0 ? <p className="text-sm text-muted-foreground">Todas as exposições da janela possuem curvas.</p> : (
+              <ul className="max-h-72 space-y-1.5 overflow-y-auto text-sm">
+                {pk.unavailable.map((u) => <li key={`pk${u.doseId}`}><Badge variant="outline" className="mr-1 text-[10px]">PK</Badge><span className="font-medium">{u.substanceName}</span> <span className="font-data text-xs text-muted-foreground">{fmtDateTime(u.at)}</span> — {u.reason}</li>)}
+                {pd.unavailable.slice(0, 40).map((u, i) => <li key={`pd${i}`}><Badge variant="outline" className="mr-1 text-[10px]">PD</Badge><span className="font-medium">{u.substanceName}</span> · {u.effect} — {u.reason}</li>)}
+              </ul>
+            )}
+          </Section>
+        </div>
+
+        <Section className="mt-4" title="Comparação de sessões" description="Exposição relativa alinhada pelo início de cada sessão (horas desde a primeira administração).">
+          {sessions.length < 2 ? <p className="text-sm text-muted-foreground">Agrupe exposições em sessões (campo "Sessão" no registro) para comparar.</p> : <>
+            <div className="mb-2 flex flex-wrap gap-2">
+              <select className="h-9 rounded-md border border-input bg-card px-2 text-sm" value={sessA} onChange={(e) => setSessA(e.target.value)}><option value="">Sessão A</option>{sessions.map((s) => <option key={s}>{s}</option>)}</select>
+              <select className="h-9 rounded-md border border-input bg-card px-2 text-sm" value={sessB} onChange={(e) => setSessB(e.target.value)}><option value="">Sessão B</option>{sessions.map((s) => <option key={s}>{s}</option>)}</select>
+            </div>
+            {sessA && sessB && <SessionCompare a={sessA} b={sessB} />}
+          </>}
+        </Section>
+      </>}
+    </div>
+  );
+}
+
+function SeriesLegend({ series, hidden, toggle, colorOf }: { series: PkSeries[]; hidden: string[]; toggle: (k: string) => void; colorOf: (i: number) => string | undefined }) {
+  return (
+    <ul className="mt-2 space-y-1 text-xs">
+      {series.map((s, i) => (
+        <li key={s.key} className="flex flex-wrap items-center gap-2">
+          <button onClick={() => toggle(s.key)} className={`flex items-center gap-1.5 ${hidden.includes(s.key) ? "opacity-40" : ""}`}><span className="inline-block h-2 w-4 rounded" style={{ background: colorOf(i) }} />{s.label}</button>
+          <Badge variant="outline" className="text-[10px]">{s.modelLabel}</Badge>
+          <span className="text-muted-foreground">{s.notes.join(" ")}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function SessionCompare({ a, b }: { a: string; b: string }) {
+  const { ws, data } = useApp();
+  const build = (sess: string) => {
+    const ds = ws.doses.filter((d) => d.session_id === sess && !d.archived);
+    const start = Math.min(...ds.map((d) => Date.parse(d.at)));
+    return { start, ...buildPkSeries(data, ds.map((d) => d.id), start + 72 * H) };
+  };
+  const A = build(a); const B = build(b);
+  const span = 24;
+  const rows = Array.from({ length: 145 }, (_, i) => {
+    const h = (span * i) / 144;
+    const r: Record<string, number> = { h: +h.toFixed(2) };
+    A.series.forEach((s) => { r[`A:${s.key}`] = +pkValueAt(s, data, A.start + h * H).toFixed(3); });
+    B.series.forEach((s) => { r[`B:${s.key}`] = +pkValueAt(s, data, B.start + h * H).toFixed(3); });
+    return r;
+  });
+  return (
+    <div className="h-72"><ResponsiveContainer>
+      <LineChart data={rows} margin={{ left: 0, right: 16, top: 8, bottom: 0 }}>
+        <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
+        <XAxis dataKey="h" unit=" h" tick={{ fontSize: 10 }} /><YAxis tick={{ fontSize: 10 }} /><Tooltip /><Legend wrapperStyle={{ fontSize: 11 }} />
+        {A.series.map((s, i) => <Line key={`A${s.key}`} dataKey={`A:${s.key}`} name={`A · ${s.label}`} stroke={PALETTE[i % PALETTE.length]} dot={false} />)}
+        {B.series.map((s, i) => <Line key={`B${s.key}`} dataKey={`B:${s.key}`} name={`B · ${s.label}`} stroke={PALETTE[i % PALETTE.length]} strokeDasharray="5 3" dot={false} />)}
+      </LineChart>
+    </ResponsiveContainer></div>
+  );
+}

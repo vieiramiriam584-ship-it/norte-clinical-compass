@@ -70,6 +70,8 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-pk: var(--pk);
   --color-pd: var(--pd);
+  --color-vital-bp: var(--vital-bp);
+  --color-vital-hr: var(--vital-hr);
   --color-paper: var(--paper);
   --color-ink: var(--ink);
   --color-grid: var(--grid);
@@ -110,6 +112,11 @@
 
   --pk: oklch(0.48 0.1 210);
   --pd: oklch(0.6 0.15 40);
+  --vital-bp: oklch(0.5 0.15 20);
+  --vital-hr: oklch(0.52 0.13 300);
+  --vital-rr: oklch(0.55 0.11 150);
+  --vital-spo2: oklch(0.5 0.12 240);
+  --vital-temp: oklch(0.65 0.15 60);
 
   --sev-info: oklch(0.6 0.06 220);
   --sev-attention: oklch(0.72 0.13 85);
