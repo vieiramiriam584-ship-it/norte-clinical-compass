@@ -133,23 +133,23 @@ async function linkAndComplete(ws: Workspace, sub: SubstanceRow, lib: LibrarySub
   const { error } = await supabase.from("substances").update(patch as never).eq("id", sub.id);
   if (error) throw new Error(`substances: ${error.message}`);
   const ch = substanceChildren(p, sub.id, LIBRARY_SOURCE, null as never);
+  ch.sources.forEach((x) => { x.import_batch_id = null; });
   const hasCurves = ws.curves.some((c) => c.substance_id === sub.id);
   const hasPk = ws.pkParams.some((c) => c.substance_id === sub.id);
   const hasRefEffects = ws.effects.some((e) => e.substance_id === sub.id && e.information_type === "referencia");
   const urls = new Set(ws.sources.filter((s) => s.substance_id === sub.id).map((s) => normalize(s.url || s.title)));
   const aliases = new Set(ws.aliases.filter((a) => a.substance_id === sub.id).map((a) => a.normalized));
-  const ins = async <T extends "pk_curve_profiles" | "pharmacokinetic_parameters" | "substance_effects" | "evidence_sources" | "substance_aliases" | "pharmacodynamic_targets">(t: T, rows: unknown[]) => {
+  const ins = async (t: "pk_curve_profiles" | "pharmacokinetic_parameters" | "substance_effects" | "evidence_sources" | "substance_aliases" | "pharmacodynamic_targets", rows: unknown[]) => {
     if (!rows.length) return;
-    const { error: e } = await supabase.from(t).insert(rows.map((r) => ({ ...(r as object), import_batch_id: undefined })) as never);
+    const { error: e } = await supabase.from(t).insert(rows as never);
     if (e) throw new Error(`${t}: ${e.message}`);
   };
-  const strip = <R extends Record<string, unknown>>(rows: R[]) => rows.map(({ import_batch_id: _b, legacy_id: _l, ...r }) => r);
-  if (!hasCurves) await ins("pk_curve_profiles", strip(ch.curves as never));
-  if (!hasPk) await ins("pharmacokinetic_parameters", strip(ch.params as never));
-  if (!hasRefEffects) await ins("substance_effects", strip(ch.effects as never));
-  if (!ws.pdTargets.some((t) => t.substance_id === sub.id)) await ins("pharmacodynamic_targets", strip(ch.targets as never));
-  await ins("evidence_sources", strip((ch.sources as Array<{ url: string; title: string }>).filter((s) => !urls.has(normalize(s.url || s.title))) as never));
-  await ins("substance_aliases", (ch.aliases as Array<{ normalized: string }>).filter((a) => !aliases.has(a.normalized)));
+  if (!hasCurves) await ins("pk_curve_profiles", ch.curves);
+  if (!hasPk) await ins("pharmacokinetic_parameters", ch.params);
+  if (!hasRefEffects) await ins("substance_effects", ch.effects);
+  if (!ws.pdTargets.some((t) => t.substance_id === sub.id)) await ins("pharmacodynamic_targets", ch.targets);
+  await ins("evidence_sources", ch.sources.filter((s) => !urls.has(normalize(s.url || s.title || ""))));
+  await ins("substance_aliases", ch.aliases.filter((a) => !aliases.has(a.normalized)));
 }
 
 /** Aprovação: garante a ficha pessoal, marca como aprovada e importa interações da biblioteca aplicáveis. */
