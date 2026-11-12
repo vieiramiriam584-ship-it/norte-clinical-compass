@@ -31,6 +31,8 @@ export type OrthostaticRow = Row<"orthostatic_measurements">;
 export type AssessmentRow = Row<"interaction_assessments">;
 export type ImportBatchRow = Row<"import_batches">;
 export type AuditRow = Row<"audit_logs">;
+export type CheckinRow = Row<"checkins">;
+export type LibraryReviewRow = Row<"library_reviews">;
 
 export interface Workspace {
   substances: SubstanceRow[];
@@ -53,12 +55,14 @@ export interface Workspace {
   sources: SourceRow[];
   profile: ProfileRow | null;
   batches: ImportBatchRow[];
+  checkins: CheckinRow[];
+  libraryReviews: LibraryReviewRow[];
 }
 
 export const EMPTY_WORKSPACE: Workspace = {
   substances: [], aliases: [], formulations: [], pkParams: [], pdTargets: [], effects: [], curves: [], pdProfiles: [],
   doses: [], vitals: [], orthostatics: [], symptoms: [], tolerance: [], journal: [], rules: [], participants: [],
-  assessments: [], sources: [], profile: null, batches: [],
+  assessments: [], sources: [], profile: null, batches: [], checkins: [], libraryReviews: [],
 };
 
 const PAGE = 1000;
@@ -83,6 +87,7 @@ export async function fetchWorkspace(): Promise<Workspace> {
   const [
     substances, aliases, formulations, pkParams, pdTargets, effects, curves, pdProfiles, doses, vitals,
     orthostatics, symptoms, tolerance, journal, rules, participants, assessments, sources, profiles, batches,
+    checkins, libraryReviews,
   ] = await Promise.all([
     fetchAll("substances"), fetchAll("substance_aliases"), fetchAll("substance_formulations"),
     fetchAll("pharmacokinetic_parameters"), fetchAll("pharmacodynamic_targets"), fetchAll("substance_effects"),
@@ -90,12 +95,12 @@ export async function fetchWorkspace(): Promise<Workspace> {
     fetchAll("vital_signs", "at"), fetchAll("orthostatic_measurements", "started_at"), fetchAll("symptom_records", "at"),
     fetchAll("tolerance_records"), fetchAll("journal_entries", "at"), fetchAll("interaction_rules"),
     fetchAll("interaction_participants"), fetchAll("interaction_assessments"), fetchAll("evidence_sources"),
-    fetchAll("clinical_profiles"), fetchAll("import_batches"),
+    fetchAll("clinical_profiles"), fetchAll("import_batches"), fetchAll("checkins", "at"), fetchAll("library_reviews"),
   ]);
   return {
     substances, aliases, formulations, pkParams, pdTargets, effects, curves, pdProfiles,
     doses, vitals, orthostatics, symptoms, tolerance, journal, rules, participants, assessments, sources,
-    profile: profiles[0] ?? null, batches,
+    profile: profiles[0] ?? null, batches, checkins, libraryReviews,
   };
 }
 

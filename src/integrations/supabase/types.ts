@@ -56,6 +56,85 @@ export type Database = {
         }
         Relationships: []
       }
+      checkins: {
+        Row: {
+          at: string
+          certainty: string
+          change_reason: string | null
+          created_at: string
+          dose_entry_id: string | null
+          id: string
+          kind: string
+          notes: string
+          overall: string
+          related_dose_ids: string[]
+          scores: Json
+          sleep: Json
+          timezone: string
+          updated_at: string
+          user_id: string
+          vital_sign_id: string | null
+        }
+        Insert: {
+          at?: string
+          certainty?: string
+          change_reason?: string | null
+          created_at?: string
+          dose_entry_id?: string | null
+          id?: string
+          kind?: string
+          notes?: string
+          overall?: string
+          related_dose_ids?: string[]
+          scores?: Json
+          sleep?: Json
+          timezone?: string
+          updated_at?: string
+          user_id: string
+          vital_sign_id?: string | null
+        }
+        Update: {
+          at?: string
+          certainty?: string
+          change_reason?: string | null
+          created_at?: string
+          dose_entry_id?: string | null
+          id?: string
+          kind?: string
+          notes?: string
+          overall?: string
+          related_dose_ids?: string[]
+          scores?: Json
+          sleep?: Json
+          timezone?: string
+          updated_at?: string
+          user_id?: string
+          vital_sign_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "checkins_dose_entry_id_fkey"
+            columns: ["dose_entry_id"]
+            isOneToOne: false
+            referencedRelation: "dose_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checkins_dose_entry_id_fkey"
+            columns: ["dose_entry_id"]
+            isOneToOne: false
+            referencedRelation: "exposure_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checkins_vital_sign_id_fkey"
+            columns: ["vital_sign_id"]
+            isOneToOne: false
+            referencedRelation: "vital_signs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       clinical_profiles: {
         Row: {
           age: number | null
@@ -621,6 +700,7 @@ export type Database = {
         Row: {
           archived: boolean
           assessment_conduct: string
+          canonical_key: string | null
           cardiovascular_effects: string
           caution: string
           change_reason: string | null
@@ -640,6 +720,7 @@ export type Database = {
           legacy_updated_at: string | null
           limitations: string
           mechanism: string
+          merged_into_id: string | null
           modifying_factors: string
           neurological_effects: string
           non_neutralization_note: string
@@ -665,6 +746,7 @@ export type Database = {
         Insert: {
           archived?: boolean
           assessment_conduct?: string
+          canonical_key?: string | null
           cardiovascular_effects?: string
           caution?: string
           change_reason?: string | null
@@ -684,6 +766,7 @@ export type Database = {
           legacy_updated_at?: string | null
           limitations?: string
           mechanism?: string
+          merged_into_id?: string | null
           modifying_factors?: string
           neurological_effects?: string
           non_neutralization_note?: string
@@ -709,6 +792,7 @@ export type Database = {
         Update: {
           archived?: boolean
           assessment_conduct?: string
+          canonical_key?: string | null
           cardiovascular_effects?: string
           caution?: string
           change_reason?: string | null
@@ -728,6 +812,7 @@ export type Database = {
           legacy_updated_at?: string | null
           limitations?: string
           mechanism?: string
+          merged_into_id?: string | null
           modifying_factors?: string
           neurological_effects?: string
           non_neutralization_note?: string
@@ -756,6 +841,13 @@ export type Database = {
             columns: ["import_batch_id"]
             isOneToOne: false
             referencedRelation: "import_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interaction_rules_merged_into_id_fkey"
+            columns: ["merged_into_id"]
+            isOneToOne: false
+            referencedRelation: "interaction_rules"
             referencedColumns: ["id"]
           },
           {
@@ -852,6 +944,153 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      library_interactions: {
+        Row: {
+          canonical_key: string
+          created_at: string
+          id: string
+          participant_slugs: string[]
+          payload: Json
+          severity: string
+          title: string
+          version: number
+        }
+        Insert: {
+          canonical_key: string
+          created_at?: string
+          id?: string
+          participant_slugs: string[]
+          payload: Json
+          severity?: string
+          title?: string
+          version?: number
+        }
+        Update: {
+          canonical_key?: string
+          created_at?: string
+          id?: string
+          participant_slugs?: string[]
+          payload?: Json
+          severity?: string
+          title?: string
+          version?: number
+        }
+        Relationships: []
+      }
+      library_reviews: {
+        Row: {
+          change_reason: string | null
+          created_at: string
+          id: string
+          library_id: string
+          library_version: number | null
+          notes: string
+          reviewed_at: string | null
+          status: string
+          substance_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          change_reason?: string | null
+          created_at?: string
+          id?: string
+          library_id: string
+          library_version?: number | null
+          notes?: string
+          reviewed_at?: string | null
+          status?: string
+          substance_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          change_reason?: string | null
+          created_at?: string
+          id?: string
+          library_id?: string
+          library_version?: number | null
+          notes?: string
+          reviewed_at?: string | null
+          status?: string
+          substance_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "library_reviews_library_id_fkey"
+            columns: ["library_id"]
+            isOneToOne: false
+            referencedRelation: "library_substances"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "library_reviews_substance_id_fkey"
+            columns: ["substance_id"]
+            isOneToOne: false
+            referencedRelation: "substances"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      library_substances: {
+        Row: {
+          brands: string[]
+          categories: string[]
+          completeness: string
+          content_updated_at: string
+          created_at: string
+          drug_class: string
+          generic: string
+          id: string
+          missing: string[]
+          name: string
+          payload: Json
+          slug: string
+          sources: Json
+          summary: string
+          synonyms: string[]
+          version: number
+        }
+        Insert: {
+          brands?: string[]
+          categories?: string[]
+          completeness?: string
+          content_updated_at?: string
+          created_at?: string
+          drug_class?: string
+          generic?: string
+          id?: string
+          missing?: string[]
+          name: string
+          payload: Json
+          slug: string
+          sources?: Json
+          summary?: string
+          synonyms?: string[]
+          version?: number
+        }
+        Update: {
+          brands?: string[]
+          categories?: string[]
+          completeness?: string
+          content_updated_at?: string
+          created_at?: string
+          drug_class?: string
+          generic?: string
+          id?: string
+          missing?: string[]
+          name?: string
+          payload?: Json
+          slug?: string
+          sources?: Json
+          summary?: string
+          synonyms?: string[]
+          version?: number
+        }
+        Relationships: []
       }
       orthostatic_measurements: {
         Row: {
@@ -1643,6 +1882,7 @@ export type Database = {
           legacy_owner_id: string | null
           legacy_payload: Json | null
           legacy_updated_at: string | null
+          library_slug: string | null
           mechanism: string
           name: string
           notes: string
@@ -1653,6 +1893,7 @@ export type Database = {
           profile_notes: string
           quality_status: string
           release: string[]
+          review_status: string
           routes: string[]
           safety: Json
           safety_profile: Json
@@ -1689,6 +1930,7 @@ export type Database = {
           legacy_owner_id?: string | null
           legacy_payload?: Json | null
           legacy_updated_at?: string | null
+          library_slug?: string | null
           mechanism?: string
           name: string
           notes?: string
@@ -1699,6 +1941,7 @@ export type Database = {
           profile_notes?: string
           quality_status?: string
           release?: string[]
+          review_status?: string
           routes?: string[]
           safety?: Json
           safety_profile?: Json
@@ -1735,6 +1978,7 @@ export type Database = {
           legacy_owner_id?: string | null
           legacy_payload?: Json | null
           legacy_updated_at?: string | null
+          library_slug?: string | null
           mechanism?: string
           name?: string
           notes?: string
@@ -1745,6 +1989,7 @@ export type Database = {
           profile_notes?: string
           quality_status?: string
           release?: string[]
+          review_status?: string
           routes?: string[]
           safety?: Json
           safety_profile?: Json
@@ -1774,6 +2019,7 @@ export type Database = {
           at: string
           category: string
           certainty: string
+          checkin_id: string | null
           created_at: string
           data_nature: string
           dose_entry_id: string | null
@@ -1791,6 +2037,7 @@ export type Database = {
           at: string
           category?: string
           certainty?: string
+          checkin_id?: string | null
           created_at?: string
           data_nature?: string
           dose_entry_id?: string | null
@@ -1808,6 +2055,7 @@ export type Database = {
           at?: string
           category?: string
           certainty?: string
+          checkin_id?: string | null
           created_at?: string
           data_nature?: string
           dose_entry_id?: string | null
@@ -1822,6 +2070,13 @@ export type Database = {
           vital_sign_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "symptom_records_checkin_id_fkey"
+            columns: ["checkin_id"]
+            isOneToOne: false
+            referencedRelation: "checkins"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "symptom_records_dose_entry_id_fkey"
             columns: ["dose_entry_id"]

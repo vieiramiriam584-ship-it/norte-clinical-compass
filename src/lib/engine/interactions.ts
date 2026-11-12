@@ -8,8 +8,9 @@ import { estimateCurve, relativeCurveAt, phaseAt, type CurvePhase } from "@/lib/
 import { findPairRules, matchMultipleRule, mechanismContext } from "@/lib/pharma/interaction-rules";
 import { EMERGENCY_SYMPTOMS, normalize, severityLabel, severityRank } from "@/lib/domain";
 import type { RuleRow, SymptomRow, VitalRow, Workspace } from "@/lib/db/workspace";
+import { mergeReferences, pairKey } from "./canonical";
 
-export const ENGINE_VERSION = "norte-interacoes-2.0";
+export const ENGINE_VERSION = "norte-interacoes-3.0";
 const MIN = 60_000;
 
 export interface AssessmentInput {
@@ -37,7 +38,11 @@ export interface RuleView {
 }
 
 export interface PairFinding {
+  /** IDs das substâncias (a < b na chave canônica). Uma única entrada por combinação, em qualquer ordem. */
   a: string; b: string; labelA: string; labelB: string;
+  canonicalKey: string; exposuresA: string[]; exposuresB: string[];
+  /** Regras de origem com gravidades diferentes → revisão necessária. */
+  conflict: boolean; references: Array<Record<string, unknown>>;
   evidence: "especifica" | "mecanistica" | "insuficiente";
   rules: RuleView[];
   temporal: { status: "sobreposição estimada" | "sem sobreposição estimada" | "inconclusiva"; overlapStartMs: number | null; overlapEndMs: number | null; intervalMin: number };
@@ -46,9 +51,16 @@ export interface PairFinding {
 
 export interface GroupFinding { participants: string[]; label: string; rules: RuleView[]; statement: string }
 
+/** Exposições repetidas da MESMA substância: série/acúmulo, nunca interação A+A. */
+export interface RepeatedSeries {
+  substanceId: string; substanceName: string; doseIds: string[]; count: number; firstAt: string; lastAt: string;
+  intervalsMin: number[]; minIntervalMin: number | null; overlappingAdministrations: number; curveAvailable: boolean;
+  unknownAmounts: number; statement: string;
+}
+
 export interface AssessmentResult {
   engineVersion: string; referenceTime: number;
-  participants: ParticipantView[]; pairs: PairFinding[]; groups: GroupFinding[];
+  participants: ParticipantView[]; pairs: PairFinding[]; groups: GroupFinding[]; repeated: RepeatedSeries[];
   maxSeverity: string; potentialRisks: string[]; observed: string[]; nonNeutralization: string[];
   contextFactors: string[]; emergency: string[]; limitations: string[];
   nearbyVitals: VitalRow[]; nearbySymptoms: SymptomRow[];
@@ -137,9 +149,39 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
   const potentialRisks = new Set<string>();
   let maxRank = -1; let maxSeverity = "evidencia_insuficiente";
 
-  for (let i = 0; i < participants.length; i++) for (let j = i + 1; j < participants.length; j++) {
-    const A = participants[i]!; const B = participants[j]!;
-    if (A.substance.id === B.substance.id) continue;
+  // Agrupa exposições por substância: a mesma substância nunca forma par consigo mesma.
+  const bySub = new Map<string, ParticipantView[]>();
+  for (const pv of participants) { const l = bySub.get(pv.substance.id) ?? []; l.push(pv); bySub.set(pv.substance.id, l); }
+  const subIds = [...bySub.keys()].sort();
+  const estOf = (pv: ParticipantView) => estimateCurve(pv.substance, pv.log, Math.max(refTime, Date.parse(pv.log.at)));
+
+  // Exposições repetidas → série da mesma substância (acúmulo/sobreposição), não interação.
+  const repeated: RepeatedSeries[] = [];
+  for (const [sid, list] of bySub) {
+    if (list.length < 2) continue;
+    const sorted = [...list].sort((x, y) => Date.parse(x.log.at) - Date.parse(y.log.at));
+    const intervals = sorted.slice(1).map((pv, i) => Math.round((Date.parse(pv.log.at) - Date.parse(sorted[i]!.log.at)) / MIN));
+    let overlapping = 0;
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = estOf(sorted[i - 1]!);
+      if (prev && Date.parse(sorted[i]!.log.at) < prev.endMs) overlapping++;
+    }
+    const curveAvailable = sorted.every((pv) => pv.curveAvailable);
+    const unknownAmounts = sorted.filter((pv) => pv.log.isUnknownDose || !pv.log.amount).length;
+    repeated.push({
+      substanceId: sid, substanceName: sorted[0]!.substance.name, doseIds: sorted.map((pv) => pv.log.id), count: sorted.length,
+      firstAt: sorted[0]!.log.at, lastAt: sorted[sorted.length - 1]!.log.at, intervalsMin: intervals,
+      minIntervalMin: intervals.length ? Math.min(...intervals) : null, overlappingAdministrations: curveAvailable ? overlapping : 0, curveAvailable, unknownAmounts,
+      statement: `${sorted.length} administrações de ${sorted[0]!.substance.name} analisadas como série da mesma substância (possível acúmulo/sobreposição), não como interação entre substâncias diferentes.` +
+        (curveAvailable ? (overlapping ? ` ${overlapping} administração(ões) ocorreram enquanto a anterior ainda estava na janela modelada.` : " Sem sobreposição na janela modelada.") : " Sem curva estimável para todas as administrações; sobreposição não avaliada.") +
+        (unknownAmounts ? ` ${unknownAmounts} com quantidade desconhecida — a exposição acumulada não pode ser somada.` : "") +
+        " Tolerância não protege contra toxicidade.",
+    });
+  }
+
+  for (let i = 0; i < subIds.length; i++) for (let j = i + 1; j < subIds.length; j++) {
+    const LA = bySub.get(subIds[i]!)!; const LB = bySub.get(subIds[j]!)!;
+    const A = LA[LA.length - 1]!; const B = LB[LB.length - 1]!;
     const legacy = findPairRules(A.substance, B.substance, data);
     const rules = legacy.map((r) => ruleView(ws.rules.find((x) => x.id === r.id), r, participantMatchesBoth(r, A.substance, B.substance)));
     for (const r of rules) {
@@ -148,11 +190,18 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
       if (r.possibleHarms) potentialRisks.add(`${A.substance.name} + ${B.substance.name}: ${r.possibleHarms}`);
       if (r.nonNeutralization) nonNeutralization.add(r.nonNeutralization);
     }
-    const ea = estimateCurve(A.substance, A.log, Math.max(refTime, Date.parse(A.log.at)));
-    const eb = estimateCurve(B.substance, B.log, Math.max(refTime, Date.parse(B.log.at)));
-    const oStart = ea && eb ? Math.max(ea.startMs + (ea.profile.absorptionLagMin ?? 0) * MIN, eb.startMs + (eb.profile.absorptionLagMin ?? 0) * MIN) : null;
-    const oEnd = ea && eb ? Math.min(ea.endMs, eb.endMs) : null;
-    const status = !ea || !eb ? "inconclusiva" : oStart !== null && oEnd !== null && oEnd >= oStart ? "sobreposição estimada" : "sem sobreposição estimada";
+    // Sobreposição temporal: considera todas as exposições de cada substância.
+    let oStart: number | null = null; let oEnd: number | null = null; let anyEst = false; let allEst = true; let minInterval = Infinity;
+    for (const pa of LA) for (const pb of LB) {
+      minInterval = Math.min(minInterval, Math.abs(Date.parse(pa.log.at) - Date.parse(pb.log.at)) / MIN);
+      const ea = estOf(pa); const eb = estOf(pb);
+      if (!ea || !eb) { allEst = false; continue; }
+      anyEst = true;
+      const s0 = Math.max(ea.startMs + (ea.profile.absorptionLagMin ?? 0) * MIN, eb.startMs + (eb.profile.absorptionLagMin ?? 0) * MIN);
+      const e0 = Math.min(ea.endMs, eb.endMs);
+      if (e0 >= s0) { oStart = oStart === null ? s0 : Math.min(oStart, s0); oEnd = oEnd === null ? e0 : Math.max(oEnd, e0); }
+    }
+    const status: PairFinding["temporal"]["status"] = oStart !== null ? "sobreposição estimada" : anyEst && allEst ? "sem sobreposição estimada" : "inconclusiva";
     const eff = (p: ParticipantView, names: string[]) => p.effects.filter((e) => names.includes(e.name) && e.intensity >= THRESHOLD);
     const additive = [...new Set(A.effects.filter((e) => e.intensity >= THRESHOLD && SEDATIVE.includes(e.name))
       .flatMap((e) => B.effects.filter((f) => f.name === e.name && f.intensity >= THRESHOLD).map(() => `${e.name} (${A.substance.name} ${e.intensity}; ${B.substance.name} ${B.effects.find((f) => f.name === e.name)!.intensity})`)))];
@@ -163,11 +212,15 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
     if (opposing.length) {
       nonNeutralization.add(`Efeitos aparentemente opostos entre ${A.substance.name} e ${B.substance.name} (${opposing.join(", ")}) não demonstram neutralização: a redução de um sinal não exclui os demais riscos de cada substância.`);
     }
+    const rows = rules.map((r) => ws.rules.find((x) => x.id === r.id)).filter(Boolean) as RuleRow[];
     pairs.push({
-      a: A.key, b: B.key, labelA: A.substance.name, labelB: B.substance.name,
+      a: A.substance.id, b: B.substance.id, labelA: A.substance.name, labelB: B.substance.name,
+      canonicalKey: pairKey(A.substance.id, B.substance.id)!, exposuresA: LA.map((x) => x.log.id), exposuresB: LB.map((x) => x.log.id),
+      conflict: new Set(rules.map((r) => r.severity)).size > 1,
+      references: mergeReferences(...rows.map((r) => r.references), rows.filter((r) => r.source).map((r) => ({ title: r.source, url: r.source.startsWith("http") ? r.source : "" }))),
       evidence: rules.length ? "especifica" : additive.length || opposing.length || mechanismContext(A.substance, B.substance).length ? "mecanistica" : "insuficiente",
       rules,
-      temporal: { status, overlapStartMs: status === "sobreposição estimada" ? oStart : null, overlapEndMs: status === "sobreposição estimada" ? oEnd : null, intervalMin: Math.round(Math.abs(Date.parse(A.log.at) - Date.parse(B.log.at)) / MIN) },
+      temporal: { status, overlapStartMs: oStart, overlapEndMs: oEnd, intervalMin: Number.isFinite(minInterval) ? Math.round(minInterval) : 0 },
       additive, opposing, mechanisms: mechanismContext(A.substance, B.substance),
     });
   }
@@ -232,7 +285,7 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
   ];
   if (!pairs.some((x) => x.rules.length) && participants.length >= 2) maxSeverity = "evidencia_insuficiente";
   return {
-    engineVersion: ENGINE_VERSION, referenceTime: refTime, participants, pairs, groups, maxSeverity,
+    engineVersion: ENGINE_VERSION, referenceTime: refTime, participants, pairs, groups, repeated, maxSeverity,
     potentialRisks: [...potentialRisks], observed, nonNeutralization: [...nonNeutralization], contextFactors, emergency, limitations,
     nearbyVitals, nearbySymptoms,
   };

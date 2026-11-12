@@ -7,6 +7,7 @@ import { normalize } from "@/lib/domain";
 import { currentUser, fetchAll, type Insert, type TableName } from "@/lib/db/workspace";
 import type { Substance } from "@/lib/pharma/types";
 import { ownerKey, type CanonBundle, type CanonItem, type CanonMeta } from "./parse";
+import { canonicalKey, mergeReferences, participantToken } from "@/lib/engine/canonical";
 import {
   common, doseInsert, journalInsert, mergeProfileFillEmpty, profilePatch, ruleInsert, sourceInsert, substanceChildren,
   substanceInsert, toleranceInsert, vitalInsert,
@@ -14,7 +15,7 @@ import {
 
 export interface EntityReport {
   entity: string; total: number; inserted: number; updated: number; duplicates: number; skippedOwner: number; skippedDemo: number;
-  unlinked: number; errors: string[];
+  unlinked: number; errors: string[]; unified?: number;
 }
 export interface ImportReport {
   batchId: string; sourceSystem: string; entities: EntityReport[]; integrity: Array<{ table: string; count: number }>; warnings: string[];
@@ -151,20 +152,43 @@ export async function executeImport(bundle: CanonBundle, opts: ImportOptions, on
   const embedded = createdSubs.flatMap(({ item, id }) => item.value.interactions.map((it) => ({ it, ownerId: id, ownerLegacy: item.meta.legacyId, meta: item.meta })));
   const rR = rep("InteractionRule", bundle.rules.length + embedded.length); reports.push(rR);
   const exR = await existingFor("interaction_rules", ss);
+  // Regras ativas por chave canônica: a ordem dos participantes não cria nova interação.
+  const active = new Map<string, { id: string; severity: string; references: unknown }>();
+  {
+    const { data, error } = await supabase.from("interaction_rules").select("id, canonical_key, severity, references").eq("archived", false).not("canonical_key", "is", null);
+    if (error) throw new Error(`interaction_rules: ${error.message}`);
+    for (const r of data ?? []) if (r.canonical_key) active.set(r.canonical_key, { id: r.id, severity: r.severity, references: r.references });
+  }
+  rR.unified = 0;
+  /** Insere a regra; se a combinação já existe, grava-a arquivada e vinculada (dados preservados) e consolida referências. */
+  const insertRule = async (row: Insert<"interaction_rules">, parts: Array<Omit<Insert<"interaction_participants">, "rule_id">>) => {
+    const key = canonicalKey(parts.map((p) => participantToken({ kind: p.kind ?? "substance", substance_id: p.substance_id, value: p.value })));
+    const primary = key ? active.get(key) : undefined;
+    const ins: Insert<"interaction_rules"> = primary
+      ? { ...row, canonical_key: key, archived: true, merged_into_id: primary.id, change_reason: "Unificada na importação: mesma combinação canônica de outra regra" }
+      : { ...row, canonical_key: key };
+    const { data, error } = await supabase.from("interaction_rules").insert(ins).select("id").single();
+    if (error || !data) throw error ?? new Error("sem retorno");
+    try { await insertMany("interaction_participants", parts.map((p) => ({ ...p, rule_id: data.id }))); }
+    catch (pe) { await supabase.from("interaction_rules").delete().eq("id", data.id); throw pe; }
+    if (primary) {
+      rR.unified!++;
+      const refs = mergeReferences(primary.references, (row.references as unknown) ?? [], row.source ? [{ title: row.source, url: String(row.source).startsWith("http") ? row.source : "" }] : []);
+      const patch: Record<string, unknown> = { references: refs, change_reason: "Referências consolidadas de regra duplicada" };
+      if (row.severity && row.severity !== primary.severity) patch.review_status = "em_revisao";
+      await supabase.from("interaction_rules").update(patch as never).eq("id", primary.id);
+      primary.references = refs;
+    } else if (key) active.set(key, { id: data.id, severity: String(row.severity ?? ""), references: row.references ?? [] });
+  };
   for (const { it, ownerId, ownerLegacy, meta } of embedded) {
     const legacyId = `${ownerLegacy}:${it.id}`;
     if (exR.has(legacyId)) { rR.duplicates++; continue; }
     try {
-      const { data, error } = await supabase.from("interaction_rules").insert(
-        ruleInsert({ ...it, participants: [] }, { ...c(meta), legacy_id: legacyId }, it as unknown as Record<string, unknown>, ownerId),
-      ).select("id").single();
-      if (error || !data) throw error;
       const other = resolveAlias(it.with);
-      const parts: Insert<"interaction_participants">[] = [{ rule_id: data.id, kind: "substance", substance_id: ownerId, value: "", position: 0 }];
-      if (other && other !== ownerId) parts.push({ rule_id: data.id, kind: "substance", substance_id: other, value: it.with, position: 1 });
+      const parts: Array<Omit<Insert<"interaction_participants">, "rule_id">> = [{ kind: "substance", substance_id: ownerId, value: "", position: 0 }];
+      if (other && other !== ownerId) parts.push({ kind: "substance", substance_id: other, value: it.with, position: 1 });
       else rR.unlinked++;
-      try { await insertMany("interaction_participants", parts); }
-      catch (pe) { await supabase.from("interaction_rules").delete().eq("id", data.id); throw pe; }
+      await insertRule(ruleInsert({ ...it, participants: [] }, { ...c(meta), legacy_id: legacyId }, it as unknown as Record<string, unknown>, ownerId), parts);
       rR.inserted++;
     } catch (e) { rR.errors.push(`${it.with}: ${(e as Error).message}`); }
   }
@@ -173,16 +197,18 @@ export async function executeImport(bundle: CanonBundle, opts: ImportOptions, on
     if (exR.has(item.meta.legacyId)) { rR.duplicates++; continue; }
     try {
       const ownerSub = item.value.ownerSubstanceLegacyId ? subMap.get(item.value.ownerSubstanceLegacyId) ?? null : null;
-      const { data, error } = await supabase.from("interaction_rules").insert(ruleInsert(item.value, c(item.meta), item.meta.raw, ownerSub)).select("id").single();
-      if (error || !data) throw error;
-      const parts = item.value.participants.map((p, i): Insert<"interaction_participants"> => {
-        if (p.kind === "class") return { rule_id: data.id, kind: "class", value: p.value, position: i };
+      const parts = item.value.participants.map((p, i): Omit<Insert<"interaction_participants">, "rule_id"> => {
+        if (p.kind === "class") return { kind: "class", value: p.value, position: i };
         const sid = (p.legacySubstanceId && subMap.get(p.legacySubstanceId)) || resolveAlias(p.value);
         if (!sid) rR.unlinked++;
-        return { rule_id: data.id, kind: "substance", substance_id: sid ?? null, value: p.value, position: i };
+        return { kind: "substance", substance_id: sid ?? null, value: p.value, position: i };
       });
-      try { await insertMany("interaction_participants", parts); }
-      catch (pe) { await supabase.from("interaction_rules").delete().eq("id", data.id); throw pe; }
+      const subTokens = parts.filter((p) => p.substance_id).map((p) => p.substance_id);
+      if (parts.length >= 2 && parts.every((p) => p.substance_id) && new Set(subTokens).size === 1) {
+        rR.errors.push(`${item.value.with || item.meta.legacyId}: participantes resolvem para a mesma substância — autointeração não importada (exposições repetidas são analisadas como série).`);
+        continue;
+      }
+      await insertRule(ruleInsert(item.value, c(item.meta), item.meta.raw, ownerSub), parts);
       rR.inserted++;
     } catch (e) { rR.errors.push(`${item.value.with || item.meta.legacyId}: ${(e as Error).message}`); }
   }
