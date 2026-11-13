@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { CreateFromLibrary } from "@/components/substances/CreateFromLibrary";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Archive, ArchiveRestore, Copy, Download, FileUp, Plus, Search } from "lucide-react";
@@ -33,6 +34,7 @@ function SubstancesPage() {
   const mutate = useMutate();
   const navigate = useNavigate();
   const [q, setQ] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
   const [cat, setCat] = useState("");
   const [quality, setQuality] = useState("");
   const [showArchived, setShowArchived] = useState(false);
@@ -50,12 +52,7 @@ function SubstancesPage() {
       .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   }, [ws, q, cat, quality, showArchived]);
 
-  const create = async () => {
-    try {
-      const row = await mutate(() => insertRow("substances", { name: "Nova substância", quality_status: "nao_verificada" }));
-      navigate({ to: "/substancias/$id", params: { id: row.id } });
-    } catch (e) { toast.error((e as Error).message); }
-  };
+  const create = () => setCreateOpen(true);
   const count = (id: string) => ({
     curves: ws.curves.filter((c) => c.substance_id === id).length,
     pk: ws.pkParams.filter((c) => c.substance_id === id).length,
@@ -82,9 +79,11 @@ function SubstancesPage() {
 
   return (
     <div>
+      <CreateFromLibrary open={createOpen} onOpenChange={setCreateOpen} />
       <PageHeader eyebrow="Base farmacológica" title="Substâncias" description="Fichas editáveis com perfil, formulações, farmacocinética, farmacodinâmica, efeitos 0–100, curvas, segurança, interações e fontes."
         actions={<>
-          <Button onClick={create}><Plus />Nova ficha</Button>
+          <Button onClick={create}><Plus />Nova substância</Button>
+          <Button variant="outline" asChild><Link to="/biblioteca">Biblioteca farmacológica</Link></Button>
           <Button variant="outline" onClick={() => fileRef.current?.click()}><FileUp />Importar JSON</Button>
           <Button variant="outline" onClick={exportJson}><Download />JSON</Button>
           <Button variant="outline" onClick={exportCsv}><Download />CSV</Button>
