@@ -19,11 +19,18 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(x) ? x : null;
 };
 const bool = (v: unknown) => v === true || v === "true" || v === 1 || v === "1";
-export function toIso(v: unknown): string {
+export function toIso(v: unknown, naiveOffset = "-03:00"): string {
   if (v === undefined || v === null || v === "") return "";
   let d: Date;
   if (typeof v === "number") d = new Date(v < 1e11 ? v * 1000 : v); // segundos ou milissegundos
-  else d = new Date(String(v));
+  else {
+    const text = String(v).trim();
+    const hasTZ = /(?:Z|[+-]\\d{2}:\\d{2})$/i.test(text);
+    const localDate = /^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?$/.test(text);
+    if (!hasTZ && !localDate) return "";
+    if (!/^[+-](?:0\\d|1[0-4]):[0-5]\\d$/.test(naiveOffset)) return "";
+    d = new Date(hasTZ ? text : text + naiveOffset);
+  }
   return Number.isFinite(d.getTime()) ? d.toISOString() : "";
 }
 /** Hash determinístico curto para IDs de fallback (mesmo arquivo → mesmo ID → reimportação idempotente). */
@@ -80,12 +87,18 @@ function uncertaintyText(u: Rec): string {
 }
 
 /** Converte um backup Fracton v1 validado no pacote canônico do importador. */
-export function bundleFromFracton(data: Rec, fileName: string): CanonBundle {
+export function bundleFromFracton(data: Rec, fileName: string, naiveOffset = "-03:00"): CanonBundle {
   const b: CanonBundle = {
     sourceSystem: FRACTON_SOURCE_SYSTEM, fileNames: [fileName], substances: [], doses: [], vitals: [], rules: [], profiles: [],
     tolerance: [], journal: [], sources: [], warnings: [], errors: [],
   };
   const v = validateFracton(data);
+  if (!/^[+-](?:0\\d|1[0-4]):[0-5]\\d$/.test(naiveOffset)) v.errors.push("Offset para horários locais inválido; exemplo: -03:00.");
+  const localTimes = { count: 0 };
+  const convert = (v: unknown) => {
+    if (typeof v === "string" && /^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?$/.test(v.trim())) localTimes.count++;
+    return toIso(v, naiveOffset);
+  };
   b.errors!.push(...v.errors); b.warnings.push(...v.warnings);
   if (!v.ok) return b;
 
@@ -109,10 +122,11 @@ export function bundleFromFracton(data: Rec, fileName: string): CanonBundle {
     const legacyId = rawId || `${sessionLegacyId ?? "avulso"}:e${i}:${hash(JSON.stringify(e))}`;
     const us = uncFor(rawId || legacyId, pick(e, "uncertainties", "uncertainty"));
     unlinkedUnc -= unc.filter((u) => u.targetId && u.targetId === rawId).length;
-    let at = toIso(pick(e, "time", "timestamp", "at", "date", "takenAt", "startedAt", "startTime"));
+    let at = convert(pick(e, "time", "timestamp", "at", "date", "takenAt", "startedAt", "startTime"));
     const notes: string[] = [];
     const n = str(pick(e, "notes", "note", "comment"));
     if (n) notes.push(n);
+    if (isRec(e.timing)) notes.push("[Cronologia da origem não verificada] timingSource="+str(e.timingSource || "não informado")+"; detalhes preservados no metadado privado. Não utilizar como parâmetro PK/PD.");
     if (!at && sessionAt) { at = sessionAt; notes.push("[Incerteza] Horário não registrado no evento; usado o início da sessão."); }
     const amount = str(pick(e, "dose", "amount", "doseAmount", "quantity"));
     const doseUnknown = bool(pick(e, "doseUnknown", "unknownDose", "isUnknownDose")) || !amount;
@@ -122,14 +136,15 @@ export function bundleFromFracton(data: Rec, fileName: string): CanonBundle {
     if (cost) notes.push(`Custo registrado: ${cost}${str(pick(e, "currency")) ? " " + str(e.currency) : ""}`);
     const dose: CanonDose = {
       id: legacyId, demo: false, substanceId: null, sessionLegacyId,
-      substanceName: str(pick(e, "substanceName", "substance", "name", "drug", "drugName")) || "Não informado",
-      amount: doseUnknown ? "" : amount, unit: str(pick(e, "unit", "units", "doseUnit")),
-      formulation: str(pick(e, "formulation", "form")), route: str(pick(e, "route", "administrationRoute", "roa")),
+      substanceName: ({ cocaine:"Cocaína",methadone:"Metadona",clonidine:"Clonidina",alcohol:"Álcool",ethanol:"Álcool" } as Record<string,string>)[str(pick(e,"substanceName","substance","name","drug","drugName")).toLowerCase()] || str(pick(e, "substanceName", "substance", "name", "drug", "drugName")) || "Não informado",
+      amount: doseUnknown ? "" : amount, unit: /^(µg|μg|ug)$/i.test(str(pick(e,"unit","units","doseUnit"))) ? "mcg" : str(pick(e, "unit", "units", "doseUnit")),
+      formulation: str(pick(e, "formulation", "form")), route: ({insufflated:"Intranasal",oral:"Oral",intravenous:"Intravenosa",inhaled:"Inalatória",smoked:"Inalatória",sublingual:"Sublingual"} as Record<string,string>)[str(pick(e,"route","administrationRoute","roa")).toLowerCase()] || str(pick(e, "route", "administrationRoute", "roa")),
       at, context: str(pick(e, "context", "setting")), notes: notes.join("\n"), effects: str(pick(e, "effects")),
       isDoseEstimate: isEstimate, isUnknownDose: doseUnknown,
       estimatedDoseStandardDeviation: num(pick(e, "estimatedDoseStandardDeviation", "standardDeviation", "doseSd")),
       stomachFullness: str(pick(e, "stomachFullness")) || null, sourceLabel: "Fracton (backup privado)", externalSourceId: rawId || undefined,
-      tags: Array.isArray(e.tags) ? e.tags.map(str).filter(Boolean) : [], timeZone: str(pick(e, "timeZone", "timezone")),
+      tags: Array.isArray(e.tags) ? e.tags.map(str).filter(Boolean) : [], timeZone: str(pick(e, "timeZone", "timezone")) || (/Z$|[+-]\\d{2}:\\d{2}$/i.test(str(e.time)) ? "Offset explícito" : naiveOffset),
+      hiddenInTimeline: bool(pick(e, "isHiddenInTimeline", "hiddenInTimeline")),
     };
     b.doses.push({ meta: { legacyId, raw: e, updatedAt: toIso(pick(e, "updatedAt", "modifiedAt")) || undefined, ...ownerOf(e) }, value: dose });
   };
@@ -142,15 +157,18 @@ export function bundleFromFracton(data: Rec, fileName: string): CanonBundle {
     const scores = pick(c, "scores", "ratings", "values");
     if (isRec(scores)) for (const [k, val] of Object.entries(scores)) if (str(val)) parts.push(`${k}: ${str(val)}`);
     for (const s of arr(scores)) { const l = str(pick(s, "label", "name", "option", "key")); const val = str(pick(s, "value", "score")); if (l && val) parts.push(`${l}: ${val}`); }
-    const n = noteText(c); if (n) parts.push(n);
+    const n = str(pick(c,"notesMarkdown","notes","note","text","body")); if (n) parts.push(n);
+    if (pick(c,"intensity") != null) parts.push("intensidade relatada: "+str(c.intensity));
+    if (pick(c,"enjoyment") != null) parts.push("satisfação relatada: "+str(c.enjoyment));
+    if (Array.isArray(c.effects)) parts.push("efeitos relatados: "+c.effects.map(str).join(", "));
     return `Check-in${parts.length ? " — " + parts.join("; ") : ""}`;
   };
 
   sessionList(data).forEach((s, si) => {
     const rawId = str(pick(s, "id", "uuid", "sessionId"));
-    const events = arr(pick(s, "events", "ingestions", "doses"));
-    const firstEventAt = events.map((e) => toIso(pick(e, "time", "timestamp", "at", "date", "takenAt", "startedAt"))).filter(Boolean).sort()[0] ?? "";
-    const at = toIso(pick(s, "startedAt", "start", "time", "date", "at", "sortDate", "creationDate", "createdAt")) || firstEventAt;
+    const events = arr(pick(s, "entries", "events", "ingestions", "doses"));
+    const firstEventAt = events.map((e) => toIso(pick(e, "time", "timestamp", "at", "date", "takenAt", "startedAt"), naiveOffset)).filter(Boolean).sort()[0] ?? "";
+    const at = toIso(pick(s, "startedAt", "start", "time", "date", "at", "sortDate", "creationDate", "createdAt"), naiveOffset) || firstEventAt;
     const title = str(pick(s, "title", "name")) || "Sessão Fracton";
     const legacyId = rawId || `s${si}:${hash(title + at)}`;
     const notes = [...arr(pick(s, "notes", "timedNotes")), ...looseNotes.filter((n) => str(pick(n, "sessionId", "session_id")) === rawId && rawId)];
@@ -158,8 +176,8 @@ export function bundleFromFracton(data: Rec, fileName: string): CanonBundle {
     const sUnc = uncFor(legacyId, pick(s, "uncertainties", "uncertainty"));
     unlinkedUnc -= unc.filter((u) => u.targetId && u.targetId === rawId).length;
     const timedNotes: JournalSession["timedNotes"] = [
-      ...notes.map((n) => ({ at: toIso(pick(n, "time", "at", "timestamp", "creationDate")) || null, text: noteText(n) })).filter((n) => n.text),
-      ...checks.map((c) => ({ at: toIso(pick(c, "time", "at", "timestamp", "date")) || null, text: checkinText(c) })),
+      ...notes.map((n) => ({ at: toIso(pick(n, "time", "at", "timestamp", "creationDate"), naiveOffset) || null, text: noteText(n) })).filter((n) => n.text),
+      ...checks.map((c) => ({ at: toIso(pick(c, "time", "at", "timestamp", "date"), naiveOffset) || null, text: checkinText(c) })),
       ...sUnc.map((u) => ({ at: null, text: `[Incerteza] ${u.text}` })),
     ];
     const bodyText = typeof s.notes === "string" ? s.notes : str(pick(s, "text", "body", "description"));
@@ -192,6 +210,7 @@ export function bundleFromFracton(data: Rec, fileName: string): CanonBundle {
     void i;
   });
 
+  if (localTimes.count) b.warnings.push(localTimes.count+" registros de administração possuíam horário sem timezone explícito. Interpretados como "+naiveOffset+"; confira a origem antes de confirmar importação.");
   if (unlinkedUnc > 0) b.warnings.push(`${unlinkedUnc} incerteza(s) do arquivo não apontam para sessão ou evento existente; não serão importadas.`);
   const noTime = b.doses.filter((d) => !d.value.at).length;
   if (noTime) b.warnings.push(`${noTime} evento(s) sem data/hora válida serão recusados na importação.`);
