@@ -25,10 +25,10 @@ export function toIso(v: unknown, naiveOffset = "-03:00"): string {
   if (typeof v === "number") d = new Date(v < 1e11 ? v * 1000 : v); // segundos ou milissegundos
   else {
     const text = String(v).trim();
-    const hasTZ = /(?:Z|[+-]\\d{2}:\\d{2})$/i.test(text);
-    const localDate = /^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?$/.test(text);
+    const hasTZ = /(?:Z|[+-]\d{2}:\d{2})$/i.test(text);
+    const localDate = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?$/.test(text);
     if (!hasTZ && !localDate) return "";
-    if (!/^[+-](?:0\\d|1[0-4]):[0-5]\\d$/.test(naiveOffset)) return "";
+    if (!/^[+-](?:0\d|1[0-4]):[0-5]\d$/.test(naiveOffset)) return "";
     d = new Date(hasTZ ? text : text + naiveOffset);
   }
   return Number.isFinite(d.getTime()) ? d.toISOString() : "";
@@ -93,10 +93,10 @@ export function bundleFromFracton(data: Rec, fileName: string, naiveOffset = "-0
     tolerance: [], journal: [], sources: [], warnings: [], errors: [],
   };
   const v = validateFracton(data);
-  if (!/^[+-](?:0\\d|1[0-4]):[0-5]\\d$/.test(naiveOffset)) v.errors.push("Offset para horários locais inválido; exemplo: -03:00.");
+  if (!/^[+-](?:0\d|1[0-4]):[0-5]\d$/.test(naiveOffset)) v.errors.push("Offset para horários locais inválido; exemplo: -03:00.");
   const localTimes = { count: 0 };
   const convert = (v: unknown) => {
-    if (typeof v === "string" && /^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?$/.test(v.trim())) localTimes.count++;
+    if (typeof v === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?$/.test(v.trim())) localTimes.count++;
     return toIso(v, naiveOffset);
   };
   b.errors!.push(...v.errors); b.warnings.push(...v.warnings);
@@ -143,7 +143,7 @@ export function bundleFromFracton(data: Rec, fileName: string, naiveOffset = "-0
       isDoseEstimate: isEstimate, isUnknownDose: doseUnknown,
       estimatedDoseStandardDeviation: num(pick(e, "estimatedDoseStandardDeviation", "standardDeviation", "doseSd")),
       stomachFullness: str(pick(e, "stomachFullness")) || null, sourceLabel: "Fracton (backup privado)", externalSourceId: rawId || undefined,
-      tags: Array.isArray(e.tags) ? e.tags.map(str).filter(Boolean) : [], timeZone: str(pick(e, "timeZone", "timezone")) || (/Z$|[+-]\\d{2}:\\d{2}$/i.test(str(e.time)) ? "Offset explícito" : naiveOffset),
+      tags: Array.isArray(e.tags) ? e.tags.map(str).filter(Boolean) : [], timeZone: str(pick(e, "timeZone", "timezone")) || (/Z$|[+-]\d{2}:\d{2}$/i.test(str(e.time)) ? "Offset explícito" : naiveOffset),
       hiddenInTimeline: bool(pick(e, "isHiddenInTimeline", "hiddenInTimeline")),
     };
     b.doses.push({ meta: { legacyId, raw: e, updatedAt: toIso(pick(e, "updatedAt", "modifiedAt")) || undefined, ...ownerOf(e) }, value: dose });
