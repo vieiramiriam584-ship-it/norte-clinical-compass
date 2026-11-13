@@ -15,10 +15,10 @@ describe("reference pharmacology catalog", () => {
       "seed-cocaine-intranasal",
       "seed-diazepam-oral",
       "seed-fluoxetine-oral",
+      "seed-methadone-oral",
       "seed-olanzapine-oral",
       "seed-quetiapine-ir-oral",
       "seed-sertraline-oral",
-      "seed-methadone-oral",
     ]);
     for (const substance of substances.filter((item) => item.id !== "seed-alcohol-ethanol")) {
       expect(substance.demo).toBe(false);
