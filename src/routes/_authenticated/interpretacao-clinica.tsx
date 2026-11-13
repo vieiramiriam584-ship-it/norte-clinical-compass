@@ -15,7 +15,7 @@ export const Route=createFileRoute("/_authenticated/interpretacao-clinica")({
 const obj=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
 const num=(v:unknown):number|null=>typeof v==="number"&&Number.isFinite(v)?v:null;
 function ClinicalInterpretation(){
-  const {ws,isLoading}=useApp();
+  const {ws,data,isLoading}=useApp();
   const [days,setDays]=useState(30);
   const from=Date.now()-days*24*3_600_000;
   const exposures=useMemo(()=>ws.doses.filter(d=>!d.archived).map(d=>({id:d.id,at:d.at,name:d.substance_name,dose:d.is_unknown_dose?"desconhecida":(d.amount+" "+d.unit).trim(),route:d.route})),[ws.doses]);
@@ -56,6 +56,14 @@ function ClinicalInterpretation(){
           <div><dt className="font-semibold">Exposição antecedente</dt><dd>{h.exposure}</dd></div>
           <div><dt className="font-semibold">Interpretação mecanística possível</dt><dd>{h.explanation}</dd></div>
           <div><dt className="font-semibold">Incertezas e fatores de confusão</dt><dd className="text-muted-foreground">{h.uncertainty}</dd></div>
+          <div><dt className="font-semibold">Fontes das fichas correspondentes</dt><dd className="text-muted-foreground">{(()=>{
+            const refs=[...new Map(h.sourceIds.flatMap(id=>{
+              const log=data.logs.find(l=>l.id===id);
+              const substance=data.substances.find(s=>s.id===log?.substanceId);
+              return substance?(substance.sourceLinks||[]).filter(u=>/^https:\/\//.test(u)).map(url=>[url,substance.name] as const):[];
+            })).entries()];
+            return refs.length?<div className="flex flex-wrap gap-2">{refs.slice(0,6).map(([url,label])=><a key={url} className="underline underline-offset-2" href={url} target="_blank" rel="noreferrer">Fonte de {label}</a>)}</div>:"Não há monografia vinculada para estas exposições; a hipótese permanece exploratória.";
+          })()}</dd></div>
         </dl>
       </article>;
     })}</div>}
