@@ -35,7 +35,7 @@ function BibliotecaPage() {
     const g:Item[] = global.map(x=>({
       id:x.slug,name:x.name,className:x.drug_class||"Não classificada",categories:x.categories??[],
       summary:x.summary||"Sem descrição validada",sources:(Array.isArray(x.sources)?x.sources:[]).map((r:unknown)=>typeof r==="string"?r:typeof r==="object"&&r&&"url"in r?String(r.url):"").filter(Boolean),
-      kind:"global",status:statusFor(app.ws,x).replace(/_/g," "),
+      kind:x.completeness==="indice_nominal"?"nominal":"global",status:statusFor(app.ws,x).replace(/_/g," "),
       personalId:app.ws.substances.find(s=>s.library_slug===x.slug)?.id??null,
     }));
     return [...g,...local].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
