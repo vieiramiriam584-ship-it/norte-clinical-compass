@@ -7,7 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useApp } from "@/lib/db/use-app";
-import { insertRow, useMutate } from "@/lib/db/workspace";
+import { insertRow, updateRow, useMutate } from "@/lib/db/workspace";
+import { supabase } from "@/integrations/supabase/client";
+import { executeImport } from "@/lib/migration/execute";
+import { emptyBundle } from "@/lib/migration/parse";
 import { useLibrary, ensurePersonalCopy, matchingPersonal } from "@/lib/library/service";
 import { CURATED_INDEX, curatedSearch, type CuratedEntry } from "@/lib/library/curated-index";
 import { normalize } from "@/lib/domain";
@@ -56,6 +59,21 @@ export function CreateFromLibrary({ open, onOpenChange }: { open: boolean; onOpe
         if (duplicates.length === 1) return duplicates[0]!.id;
         if (duplicates.length > 1) throw new Error("Há múltiplas fichas com esse nome. Resolva a duplicação antes de criar.");
         const ref = chosen?.seed;
+        if (ref) {
+          const sourceSystem = "norte_curated_index";
+          const bundle = emptyBundle(sourceSystem, ["pharmacore:"+chosen!.key]);
+          bundle.substances = [{ meta: { legacyId: ref.id, raw: {} }, value: { ...ref, sourceStatus: "nao_verificado" } }];
+          const report = await executeImport(bundle, {ownerKeys:new Set(["sem_proprietario"]), includeDemo:false});
+          const {data: imported, error: readError} = await supabase.from("substances").select("id")
+            .eq("source_system",sourceSystem).eq("legacy_id",ref.id).maybeSingle();
+          if (readError || !imported) throw new Error(report.entities.flatMap(x=>x.errors).join("; ") || "A importação da ficha de referência não foi concluída.");
+          await updateRow("substances",imported.id,{
+            name:targetName, library_slug:chosen?.entry?.slug??null,
+            review_status:"em_revisao", source_status:"nao_verificado", quality_status:"nao_verificada",
+            change_reason:"Cópia de ficha farmacológica de referência, incluindo filhos PK/PD, ainda não verificada",
+          });
+          return imported.id;
+        }
         const row = await insertRow("substances", {
           name: targetName,
           generic: ref?.generic || chosen?.entry?.generic || targetName,
