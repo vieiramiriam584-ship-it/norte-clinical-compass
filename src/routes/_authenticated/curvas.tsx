@@ -9,6 +9,9 @@ import { Disclaimer, EmptyState, LoadingBlock, PageHeader, Section } from "@/com
 import { useApp } from "@/lib/db/use-app";
 import { buildPdModels, buildPkSeries, pdValueAt, phaseMarkers, pkValueAt, sampleTimes, type PkSeries } from "@/lib/engine/curves";
 import { fmtDateTime } from "@/lib/format";
+import { Slider } from "@/components/ui/slider";
+import { AssessmentView } from "@/components/interactions/AssessmentView";
+import { assessCombination } from "@/lib/engine/interactions";
 
 export const Route = createFileRoute("/_authenticated/curvas")({
   head: () => ({ meta: [{ title: "Curvas PK/PD — Norte Clinical Sync" }, { name: "description", content: "Exposição relativa modelada e evolução de efeitos ligadas aos registros reais." }] }),
@@ -22,6 +25,7 @@ const fmtTick = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-d
 function CurvesPage() {
   const { ws, data, isLoading } = useApp();
   const [hours, setHours] = useState(24);
+  const [cursorValue, setCursorValue] = useState<number | null>(null);
   const [endIso, setEndIso] = useState("");
   const [subFilter, setSubFilter] = useState<string[]>([]);
   const [mode, setMode] = useState<"pk" | "pd" | "ambos">("ambos");
@@ -32,15 +36,20 @@ function CurvesPage() {
   const [sessA, setSessA] = useState("");
   const [sessB, setSessB] = useState("");
 
-  const latest = ws.doses.length ? Math.max(...ws.doses.map((d) => Date.parse(d.at))) : Date.now();
-  const endMs = endIso ? Date.parse(endIso) : Math.max(Date.now(), latest + 6 * H);
+  const validDoseTimes = ws.doses.map((d) => Date.parse(d.at)).filter(Number.isFinite);
+  const latest = validDoseTimes.length ? Math.max(...validDoseTimes) : Date.now();
+  const requestedEnd = endIso ? Date.parse(endIso) : NaN;
+  const endMs = Number.isFinite(requestedEnd) ? requestedEnd : Math.max(Date.now(), latest + 6 * H);
   const startMs = endMs - hours * H;
+  const cursorMs = Math.max(startMs, Math.min(endMs, cursorValue ?? Date.now()));
 
   const doses = useMemo(() => ws.doses.filter((d) => !d.archived && !d.hidden_in_timeline)
     .filter((d) => { const t = Date.parse(d.at); return t <= endMs && t >= startMs - 72 * H; })
     .filter((d) => !subFilter.length || (d.substance_id && subFilter.includes(d.substance_id)))
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)), [ws.doses, startMs, endMs, subFilter]);
   const ids = doses.map((d) => d.id);
+  const cursorDoseIds = doses.filter(d => Date.parse(d.at) <= cursorMs).map(d => d.id);
+  const assessment = useMemo(() => assessCombination(ws, data, { doseIds: cursorDoseIds, referenceTime: cursorMs }), [ws, data, cursorDoseIds.join(","), cursorMs]); // eslint-disable-line react-hooks/exhaustive-deps
   const pk = useMemo(() => buildPkSeries(data, ids, endMs), [data, ids.join(","), endMs]); // eslint-disable-line react-hooks/exhaustive-deps
   const allEffects = useMemo(() => [...new Set(buildPdModels(ws, data, ids).models.map((m) => m.effect))].sort(), [ws, data, ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const pd = useMemo(() => buildPdModels(ws, data, ids, effects.length ? effects : undefined), [ws, data, ids.join(","), effects]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -60,6 +69,10 @@ function CurvesPage() {
   const visibleDoses = doses.filter((d) => Date.parse(d.at) >= startMs);
   const colorOf = (i: number) => PALETTE[i % PALETTE.length];
   const markers = phaseDose ? phaseMarkers(data, phaseDose) : null;
+  const upcoming = doses.map(d => phaseMarkers(data, d.id)).filter((m): m is NonNullable<typeof m> => Boolean(m))
+    .flatMap(m => ([["Início",m.onsetMs],["Tmax",m.plasmaPeakStartMs],["Pico subjetivo",m.subjectivePeakStartMs],["Fim do efeito",m.offsetEndMs]] as const)
+      .filter(([,t]) => t != null && t > cursorMs).map(([label,t]) => ({ label: m.label+" · "+label, t:t! })))
+    .sort((a,b)=>a.t-b.t).slice(0,4);
   const sessions = [...new Set(ws.doses.map((d) => d.session_id).filter(Boolean) as string[])];
 
   const toggle = (key: string) => setHiddenSeries(hiddenSeries.includes(key) ? hiddenSeries.filter((k) => k !== key) : [...hiddenSeries, key]);
@@ -96,6 +109,17 @@ function CurvesPage() {
         </div>}
       </Section>
 
+      <Section className="mt-4" title="Cursor temporal sincronizado" description="Arraste com o dedo ou mouse. Fases e interações usam o mesmo instante. Não indica limiar de segurança ou intensidade de risco.">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-data text-sm font-semibold">{fmtDateTime(new Date(cursorMs).toISOString())}</p>
+          <div className="flex gap-2"><Button size="sm" variant="outline" onClick={()=>setCursorValue(Math.max(startMs,cursorMs-15*60_000))}>−15 min</Button><Button size="sm" variant="outline" onClick={()=>setCursorValue(Math.min(endMs,cursorMs+15*60_000))}>+15 min</Button><Button size="sm" variant="secondary" onClick={()=>setCursorValue(null)}>Agora</Button></div>
+        </div>
+        <Slider className="my-5 touch-pan-y" min={startMs} max={endMs} step={60_000} value={[cursorMs]} onValueChange={([n])=>setCursorValue(n??cursorMs)} aria-label="Selecionar instante para cálculo farmacocinético e interações" />
+        <div className="flex justify-between text-[11px] text-muted-foreground"><span>{fmtTick(startMs)}</span><span>{fmtTick(endMs)}</span></div>
+        {upcoming.length>0 && <div className="mt-3 space-y-1 text-xs text-muted-foreground">{upcoming.map((e,i)=><p key={i}>{e.label}: em {Math.round((e.t-cursorMs)/60_000)} minutos, segundo a ficha (estimativa populacional).</p>)}</div>}
+        {upcoming.length===0 && <p className="mt-2 text-xs text-muted-foreground">Nenhuma transição de fase futura documentada para os eventos da janela.</p>}
+      </Section>
+
       {ws.doses.length === 0 ? <EmptyState title="Nenhuma exposição registrada." action={<Button asChild variant="outline"><Link to="/exposicoes">Registrar exposição</Link></Button>} /> : <>
         {(mode === "pk" || mode === "ambos") && (
           <Section className="mt-4" title="Exposição relativa modelada (PK)" description="Eixo Y: fração do pico do perfil (adimensional). Faixa sombreada = intervalo entre os limites mínimo e máximo publicados de Tmax e meia-vida.">
@@ -109,7 +133,7 @@ function CurvesPage() {
                     <Area key={`${s.key}b`} dataKey={`${s.key}:band`} stroke="none" fill={colorOf(i)} fillOpacity={0.12} isAnimationActive={false} name={`${s.label} (incerteza)`} legendType="none" />,
                     <Line key={s.key} dataKey={s.key} stroke={colorOf(i)} strokeWidth={2} dot={false} isAnimationActive={false} name={s.label} />,
                   ]; })}
-                  {doseLines}{symLines}
+                  {doseLines}{symLines}<ReferenceLine x={cursorMs} stroke="var(--primary)" strokeWidth={2} strokeDasharray="5 3" />
                   {markers?.plasmaPeakStartMs && markers.plasmaPeakEndMs && <ReferenceArea x1={markers.plasmaPeakStartMs} x2={markers.plasmaPeakEndMs} fill="var(--pk)" fillOpacity={0.1} label={{ value: "Tmax", fontSize: 10 }} />}
                   <Brush dataKey="t" height={18} tickFormatter={fmtTick} stroke="var(--primary)" />
                 </ComposedChart>
@@ -154,6 +178,11 @@ function CurvesPage() {
             )}
           </Section>
         )}
+
+        <Section className="mt-4" title="Interações no instante selecionado" description="As regras farmacológicas documentadas são confrontadas com as administrações, vias, formulações e fases estimadas. Sobreposição temporal não equivale à gravidade clínica.">
+          {cursorDoseIds.length===0?<p className="text-sm text-muted-foreground">Nenhuma administração até este instante na janela selecionada.</p>:<AssessmentView res={assessment}/>}
+          {pk.unavailable.length>0 && <p className="mt-3 text-xs text-muted-foreground">Exposições sem perfil farmacocinético adequado continuam incluídas como eventos registrados, mas sua sobreposição quantitativa é inconclusiva.</p>}
+        </Section>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <Section title="Fases temporais de uma administração" description="Pico plasmático (Tmax) e pico subjetivo são marcados separadamente.">
