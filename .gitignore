@@ -30,3 +30,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Backups pessoais nunca entram no repositório
+*fracton*backup*.json
+*fracton-journal*.json
+backups/
+private/
+*.backup.json

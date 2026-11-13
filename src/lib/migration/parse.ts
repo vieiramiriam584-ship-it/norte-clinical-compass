@@ -5,6 +5,7 @@ import type {
   PKEvent, RuleParticipant, SafetyItem, Substance, ToleranceRecord,
 } from "@/lib/pharma/types";
 import { parsePiruBackup } from "@/lib/pharma/piru-import";
+import { bundleFromFracton, isFractonBackup } from "./fracton";
 
 export const ENTITIES = [
   "Substance", "DoseEntry", "VitalSign", "InteractionRule", "ClinicalProfile", "ToleranceRecord", "JournalEntry", "EvidenceSource",
@@ -46,6 +47,8 @@ export interface CanonBundle {
   /** Backup Norte v2: linhas completas por tabela. */
   backupTables?: Record<string, Record<string, unknown>[]>;
   warnings: string[];
+  /** Erros de validação que impedem a confirmação (ex.: versão de formato não suportada). */
+  errors?: string[];
 }
 
 export const emptyBundle = (sourceSystem: string, fileNames: string[] = []): CanonBundle => ({
@@ -369,6 +372,7 @@ export function buildBundle(files: Array<{ name: string; text: string; entityOve
       bundle.backupTables = data.tables as Record<string, Rec[]>;
       continue;
     }
+    if (isFractonBackup(data)) { bundle = bundleFromFracton(data, f.name); continue; }
     if (isRec(data) && Array.isArray(data.substances) && Array.isArray(data.logs)) { bundle = bundleFromWorkspaceV1(data, f.name); continue; }
     if (isRec(data) && (Array.isArray(data.experiences) || (Array.isArray(data.sessions) && (data.piruExportVersion === 2 || typeof data.appVersion === "string")))) {
       const preview = parsePiruBackup(data);

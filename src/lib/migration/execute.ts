@@ -73,6 +73,7 @@ async function insertMany<T extends TableName>(table: T, rows: Insert<T>[]): Pro
 }
 
 export async function executeImport(bundle: CanonBundle, opts: ImportOptions, onProgress?: (msg: string) => void): Promise<ImportReport> {
+  if (bundle.errors?.length) throw new Error(`Arquivo inválido: ${bundle.errors.join(" ")}`);
   if (bundle.backupTables) return restoreBackup(bundle, onProgress);
   await currentUser();
   const ss = bundle.sourceSystem;

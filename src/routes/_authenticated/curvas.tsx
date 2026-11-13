@@ -12,6 +12,7 @@ import { fmtDateTime } from "@/lib/format";
 import { Slider } from "@/components/ui/slider";
 import { AssessmentView } from "@/components/interactions/AssessmentView";
 import { assessCombination } from "@/lib/engine/interactions";
+import { CoexposurePanel } from "@/components/interactions/CoexposurePanel";
 
 export const Route = createFileRoute("/_authenticated/curvas")({
   head: () => ({ meta: [{ title: "Curvas PK/PD — Norte Clinical Sync" }, { name: "description", content: "Exposição relativa modelada e evolução de efeitos ligadas aos registros reais." }] }),
@@ -26,6 +27,7 @@ function CurvesPage() {
   const { ws, data, isLoading } = useApp();
   const [hours, setHours] = useState(24);
   const [cursorValue, setCursorValue] = useState<number | null>(null);
+  const [cursorB, setCursorB] = useState<number | null>(null);
   const [endIso, setEndIso] = useState("");
   const [subFilter, setSubFilter] = useState<string[]>([]);
   const [mode, setMode] = useState<"pk" | "pd" | "ambos">("ambos");
@@ -78,6 +80,15 @@ function CurvesPage() {
   const toggle = (key: string) => setHiddenSeries(hiddenSeries.includes(key) ? hiddenSeries.filter((k) => k !== key) : [...hiddenSeries, key]);
   const xAxis = <XAxis dataKey="t" type="number" scale="time" domain={[startMs, endMs]} tickFormatter={fmtTick} tick={{ fontSize: 10 }} minTickGap={40} />;
   const doseLines = visibleDoses.map((d) => <ReferenceLine key={d.id} x={Date.parse(d.at)} stroke="var(--foreground)" strokeOpacity={0.5} strokeDasharray="2 3" label={{ value: "▼", position: "top", fontSize: 10, fill: "var(--foreground)" }} />);
+  const cursorBMs = cursorB == null ? null : Math.max(startMs, Math.min(endMs, cursorB));
+  const cursorLines = [
+    <ReferenceLine key="cA" x={cursorMs} stroke="var(--primary)" strokeWidth={2} label={{ value: "A", position: "insideTopLeft", fontSize: 11, fill: "var(--primary)" }} />,
+    ...(cursorBMs != null ? [<ReferenceLine key="cB" x={cursorBMs} stroke="var(--pd)" strokeWidth={2} strokeDasharray="5 3" label={{ value: "B", position: "insideTopRight", fontSize: 11, fill: "var(--pd)" }} />] : []),
+  ];
+  const pickCursor = (st: { activeLabel?: string | number } | null) => {
+    const t = Number(st?.activeLabel);
+    if (Number.isFinite(t)) setCursorValue(t);
+  };
   const symLines = symptoms.map((s) => <ReferenceLine key={s.id} x={Date.parse(s.at)} stroke="var(--sev-moderate)" strokeOpacity={0.6} />);
 
   if (isLoading) return <LoadingBlock />;
@@ -109,13 +120,18 @@ function CurvesPage() {
         </div>}
       </Section>
 
-      <Section className="mt-4" title="Cursor temporal sincronizado" description="Arraste com o dedo ou mouse. Fases e interações usam o mesmo instante. Não indica limiar de segurança ou intensidade de risco.">
+      <Section className="mt-4" title="Régua temporal sincronizada" description="Arraste a régua ou toque em qualquer gráfico para mover o cursor A. Fixe um cursor B para comparar dois instantes. Fases e interações usam o cursor A. Não indica limiar de segurança ou intensidade de risco.">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-data text-sm font-semibold">{fmtDateTime(new Date(cursorMs).toISOString())}</p>
-          <div className="flex gap-2"><Button size="sm" variant="outline" onClick={()=>setCursorValue(Math.max(startMs,cursorMs-15*60_000))}>−15 min</Button><Button size="sm" variant="outline" onClick={()=>setCursorValue(Math.min(endMs,cursorMs+15*60_000))}>+15 min</Button><Button size="sm" variant="secondary" onClick={()=>setCursorValue(null)}>Agora</Button></div>
+          <div className="flex gap-2"><Button size="sm" variant="outline" onClick={()=>setCursorValue(Math.max(startMs,cursorMs-15*60_000))}>−15 min</Button><Button size="sm" variant="outline" onClick={()=>setCursorValue(Math.min(endMs,cursorMs+15*60_000))}>+15 min</Button><Button size="sm" variant="secondary" onClick={()=>setCursorValue(null)}>Agora</Button>{cursorBMs == null ? <Button size="sm" variant="outline" onClick={()=>setCursorB(cursorMs)}>Fixar cursor B</Button> : <Button size="sm" variant="ghost" onClick={()=>setCursorB(null)}>Remover B</Button>}</div>
         </div>
         <Slider className="my-5 touch-pan-y" min={startMs} max={endMs} step={60_000} value={[cursorMs]} onValueChange={([n])=>setCursorValue(n??cursorMs)} aria-label="Selecionar instante para cálculo farmacocinético e interações" />
         <div className="flex justify-between text-[11px] text-muted-foreground"><span>{fmtTick(startMs)}</span><span>{fmtTick(endMs)}</span></div>
+        {cursorBMs != null && <>
+          <p className="mt-2 text-xs text-muted-foreground">Cursor B: <span className="font-data">{fmtDateTime(new Date(cursorBMs).toISOString())}</span> · diferença {Math.round((cursorMs - cursorBMs) / 60_000)} min</p>
+          <Slider className="my-4 touch-pan-y" min={startMs} max={endMs} step={60_000} value={[cursorBMs]} onValueChange={([n])=>setCursorB(n??cursorBMs)} aria-label="Mover cursor B" />
+        </>}
+        <IndividualAtCursor cursors={cursorBMs != null ? [["A", cursorMs], ["B", cursorBMs]] : [["A", cursorMs]]} />
         {upcoming.length>0 && <div className="mt-3 space-y-1 text-xs text-muted-foreground">{upcoming.map((e,i)=><p key={i}>{e.label}: em {Math.round((e.t-cursorMs)/60_000)} minutos, segundo a ficha (estimativa populacional).</p>)}</div>}
         {upcoming.length===0 && <p className="mt-2 text-xs text-muted-foreground">Nenhuma transição de fase futura documentada para os eventos da janela.</p>}
       </Section>
@@ -124,8 +140,8 @@ function CurvesPage() {
         {(mode === "pk" || mode === "ambos") && (
           <Section className="mt-4" title="Exposição relativa modelada (PK)" description="Eixo Y: fração do pico do perfil (adimensional). Faixa sombreada = intervalo entre os limites mínimo e máximo publicados de Tmax e meia-vida.">
             {visiblePk.length === 0 && !pk.series.length ? <p className="text-sm text-muted-foreground">Nenhuma exposição na janela possui perfil PK compatível. Veja os motivos abaixo.</p> : (
-              <div className="h-80"><ResponsiveContainer>
-                <ComposedChart data={rows} syncId="pkpd" margin={{ left: 0, right: 16, top: 16, bottom: 0 }}>
+              <div className="h-64 sm:h-80 touch-pan-y"><ResponsiveContainer>
+                <ComposedChart data={rows} syncId="pkpd" margin={{ left: 0, right: 16, top: 16, bottom: 0 }} onClick={pickCursor}>
                   <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />{xAxis}
                   <YAxis tick={{ fontSize: 10 }} label={{ value: "relativa", angle: -90, position: "insideLeft", fontSize: 10 }} />
                   <Tooltip labelFormatter={(l) => fmtDateTime(new Date(Number(l)).toISOString())} formatter={(v: number | number[], n: string) => (Array.isArray(v) ? [`${v[0]}–${v[1]}`, `${n} (faixa)`] : [v, n])} />
@@ -133,7 +149,7 @@ function CurvesPage() {
                     <Area key={`${s.key}b`} dataKey={`${s.key}:band`} stroke="none" fill={colorOf(i)} fillOpacity={0.12} isAnimationActive={false} name={`${s.label} (incerteza)`} legendType="none" />,
                     <Line key={s.key} dataKey={s.key} stroke={colorOf(i)} strokeWidth={2} dot={false} isAnimationActive={false} name={s.label} />,
                   ]; })}
-                  {doseLines}{symLines}<ReferenceLine x={cursorMs} stroke="var(--primary)" strokeWidth={2} strokeDasharray="5 3" />
+                  {doseLines}{symLines}{cursorLines}
                   {markers?.plasmaPeakStartMs && markers.plasmaPeakEndMs && <ReferenceArea x1={markers.plasmaPeakStartMs} x2={markers.plasmaPeakEndMs} fill="var(--pk)" fillOpacity={0.1} label={{ value: "Tmax", fontSize: 10 }} />}
                   <Brush dataKey="t" height={18} tickFormatter={fmtTick} stroke="var(--primary)" />
                 </ComposedChart>
@@ -145,13 +161,13 @@ function CurvesPage() {
         {(mode === "pd" || mode === "ambos") && (
           <Section className="mt-4" title="Evolução de efeitos (PD)" description="Eixo Y: intensidade relativa 0–100 do efeito de referência. Cada efeito tem sua cronologia; não acompanha proporcionalmente a curva PK.">
             {visiblePd.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum efeito modelável na janela. Cadastre efeitos 0–100 e as fases subjetivas na ficha.</p> : (
-              <div className="h-80"><ResponsiveContainer>
-                <LineChart data={rows} syncId="pkpd" margin={{ left: 0, right: 16, top: 16, bottom: 0 }}>
+              <div className="h-64 sm:h-80 touch-pan-y"><ResponsiveContainer>
+                <LineChart data={rows} syncId="pkpd" margin={{ left: 0, right: 16, top: 16, bottom: 0 }} onClick={pickCursor}>
                   <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />{xAxis}
                   <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} />
                   <Tooltip labelFormatter={(l) => fmtDateTime(new Date(Number(l)).toISOString())} />
                   {visiblePd.map((m, i) => <Line key={m.key} dataKey={m.key} name={`${m.effect} · ${m.substanceName}`} stroke={colorOf(i)} strokeWidth={1.8} strokeDasharray={m.kind === "perfil_pd" ? undefined : "5 3"} dot={false} isAnimationActive={false} />)}
-                  {doseLines}{symLines}
+                  {doseLines}{symLines}{cursorLines}
                   {markers?.subjectivePeakStartMs && markers.subjectivePeakEndMs && <ReferenceArea x1={markers.subjectivePeakStartMs} x2={markers.subjectivePeakEndMs} fill="var(--pd)" fillOpacity={0.1} label={{ value: "pico subjetivo", fontSize: 10 }} />}
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                 </LineChart>
@@ -164,14 +180,14 @@ function CurvesPage() {
           <Section className="mt-4" title="Sinais vitais no mesmo período" description="Associação temporal apenas — coincidência de horário não estabelece causalidade.">
             {vitals.length === 0 ? <p className="text-sm text-muted-foreground">Sem medições na janela.</p> : (
               <div className="h-56"><ResponsiveContainer>
-                <ComposedChart data={vitals.map((v) => ({ t: Date.parse(v.at), sys: v.sys, dia: v.dia, hr: v.hr }))} syncId="pkpd" margin={{ left: 0, right: 16, top: 8, bottom: 0 }}>
+                <ComposedChart data={vitals.map((v) => ({ t: Date.parse(v.at), sys: v.sys, dia: v.dia, hr: v.hr }))} syncId="pkpd" margin={{ left: 0, right: 16, top: 8, bottom: 0 }} onClick={pickCursor}>
                   <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />{xAxis}
                   <YAxis tick={{ fontSize: 10 }} label={{ value: "mmHg / bpm", angle: -90, position: "insideLeft", fontSize: 10 }} />
                   <Tooltip labelFormatter={(l) => fmtDateTime(new Date(Number(l)).toISOString())} />
                   <Line dataKey="sys" name="PAS (mmHg)" stroke="var(--vital-bp)" connectNulls dot />
                   <Line dataKey="dia" name="PAD (mmHg)" stroke="var(--vital-bp)" strokeDasharray="4 2" connectNulls dot />
                   <Scatter dataKey="hr" name="FC (bpm)" fill="var(--vital-hr)" />
-                  {doseLines}
+                  {doseLines}{cursorLines}
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                 </ComposedChart>
               </ResponsiveContainer></div>
@@ -181,6 +197,7 @@ function CurvesPage() {
 
         <Section className="mt-4" title="Interações no instante selecionado" description="As regras farmacológicas documentadas são confrontadas com as administrações, vias, formulações e fases estimadas. Sobreposição temporal não equivale à gravidade clínica.">
           {cursorDoseIds.length===0?<p className="text-sm text-muted-foreground">Nenhuma administração até este instante na janela selecionada.</p>:<AssessmentView res={assessment}/>}
+          <div className="mt-4 border-t border-border pt-4"><CoexposurePanel referenceTime={cursorMs} /></div>
           {pk.unavailable.length>0 && <p className="mt-3 text-xs text-muted-foreground">Exposições sem perfil farmacocinético adequado continuam incluídas como eventos registrados, mas sua sobreposição quantitativa é inconclusiva.</p>}
         </Section>
 
@@ -217,6 +234,35 @@ function CurvesPage() {
           </>}
         </Section>
       </>}
+    </div>
+  );
+}
+
+/** Dados individuais registrados em torno de cada cursor (exposições, sinais vitais, sintomas, check-ins). */
+function IndividualAtCursor({ cursors }: { cursors: Array<[string, number]> }) {
+  const { ws } = useApp();
+  const near = (iso: string, t: number, h: number) => { const x = Date.parse(iso); return Number.isFinite(x) && Math.abs(x - t) <= h * H; };
+  return (
+    <div className={`mt-4 grid gap-3 ${cursors.length > 1 ? "md:grid-cols-2" : ""}`}>
+      {cursors.map(([label, t]) => {
+        const doses = ws.doses.filter((d) => !d.archived && Date.parse(d.at) <= t && Date.parse(d.at) >= t - 24 * H).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+        const vital = ws.vitals.filter((v) => near(v.at, t, 2)).sort((a, b) => Math.abs(Date.parse(a.at) - t) - Math.abs(Date.parse(b.at) - t))[0];
+        const checks = ws.checkins.filter((c) => near(c.at, t, 2));
+        const syms = ws.symptoms.filter((s) => near(s.at, t, 2) && !s.negated);
+        return (
+          <div key={label} className="rounded-md border border-border p-3 text-sm">
+            <p className="eyebrow mb-1">Cursor {label} · dados individuais registrados</p>
+            <p className="text-xs text-muted-foreground">Exposições nas 24 h anteriores</p>
+            {doses.length === 0 ? <p className="text-xs">Nenhuma.</p> : <ul className="mb-2 space-y-0.5">{doses.slice(0, 8).map((d) => (
+              <li key={d.id} className="text-xs"><span className="font-data">{Math.round((t - Date.parse(d.at)) / 60_000)} min antes</span> · <span className="font-medium">{d.substance_name}</span> {d.is_unknown_dose ? "dose desconhecida" : `${d.amount} ${d.unit}`.trim()}{d.route ? ` · ${d.route}` : ""}{d.is_dose_estimate ? " · estimada" : ""}{/\[Incerteza\]/.test(d.notes) ? " · com incerteza registrada" : ""}</li>
+            ))}</ul>}
+            <p className="text-xs text-muted-foreground">Sinais vitais (±2 h)</p>
+            <p className="mb-2 text-xs font-data">{vital ? `${fmtDateTime(vital.at)} · PA ${vital.sys ?? "—"}/${vital.dia ?? "—"} · FC ${vital.hr ?? "—"} · FR ${vital.rr ?? "—"} · SpO₂ ${vital.spo2 ?? "—"}` : "Sem medição."}</p>
+            <p className="text-xs text-muted-foreground">Check-ins e sintomas (±2 h)</p>
+            <p className="text-xs">{[...checks.map((c) => `Check-in ${fmtDateTime(c.at)}: ${c.overall || "sem avaliação geral"}`), ...syms.map((s) => `${s.symptom}${s.intensity != null ? ` (${s.intensity}/100)` : ""}`)].join(" · ") || "Nenhum registro."}</p>
+          </div>
+        );
+      })}
     </div>
   );
 }

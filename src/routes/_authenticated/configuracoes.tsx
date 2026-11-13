@@ -11,6 +11,7 @@ import { AuditTrail } from "@/components/AuditTrail";
 import { useApp } from "@/lib/db/use-app";
 import { fetchAll, invalidateWorkspace, type TableName } from "@/lib/db/workspace";
 import { buildBundle, emptyBundle, ENTITIES, ownerGroups, type CanonBundle, type EntityName, type ParsedFile } from "@/lib/migration/parse";
+import { fractonSummary, FRACTON_SOURCE_SYSTEM } from "@/lib/migration/fracton";
 import { BACKUP_TABLES, buildBackup, executeImport, type ImportReport } from "@/lib/migration/execute";
 import { buildReferenceSubstances } from "@/lib/pharma/catalog-seeds";
 import { download, fmtDateTime, toCSV } from "@/lib/format";
@@ -57,10 +58,13 @@ function Importer() {
     setFiles(fs); setReport(null);
     const p = buildBundle(fs);
     setPreview(p);
-    setOwners(ownerGroups(p.bundle).map((g) => g.key));
+    const keys = ownerGroups(p.bundle).map((g) => g.key);
+    // Fracton não tem contas: por padrão importa apenas os registros da própria pessoa, nunca os de outras pessoas citadas no diário.
+    setOwners(p.bundle.sourceSystem === FRACTON_SOURCE_SYSTEM ? keys.filter((k) => k === "sem_proprietario") : keys);
   };
   const run = async () => {
     if (!preview) return;
+    if (preview.bundle.errors?.length) { toast.error("Corrija os erros do arquivo antes de importar."); return; }
     if (!preview.bundle.backupTables && !owners.length) { toast.error("Selecione ao menos um proprietário de origem."); return; }
     setBusy("Iniciando…");
     try {
@@ -73,9 +77,9 @@ function Importer() {
   const b = preview?.bundle;
   return (
     <div className="space-y-4">
-      <Section title="Importar registros antigos" description="Aceita CSV/JSON exportados do Base44 (uma entidade por arquivo ou um JSON com todas), workspace JSON do Norte antigo, backup do Piru e backup do Norte. A importação é idempotente: IDs de origem são preservados, duplicatas ignoradas e registros editados aqui nunca são sobrescritos por versões antigas.">
+      <Section title="Importar registros antigos" description="Aceita CSV/JSON exportados do Base44 (uma entidade por arquivo ou um JSON com todas), workspace JSON do Norte antigo, backup do Piru, backup privado do diário Fracton (fracton-journal-backup v1) e backup do Norte. A importação é idempotente: IDs de origem são preservados, duplicatas ignoradas e registros editados aqui nunca são sobrescritos por versões antigas.">
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed border-border p-6 text-center hover:border-primary">
-          <FileUp className="size-6 text-primary" /><span className="text-sm font-medium">Escolher arquivos (.csv, .json)</span><span className="text-xs text-muted-foreground">Os arquivos são lidos no navegador e nada é salvo antes da sua confirmação.</span>
+          <FileUp className="size-6 text-primary" /><span className="text-sm font-medium">Escolher arquivos (.csv, .json)</span><span className="text-xs text-muted-foreground">Os arquivos são lidos no navegador e nada é salvo antes da sua confirmação. Backups pessoais vão apenas para a sua conta protegida — nunca para o repositório do código nem para a página publicada.</span>
           <input type="file" multiple accept=".csv,.json,application/json,text/csv" className="hidden" onChange={(e) => { void load(e.target.files); e.target.value = ""; }} />
         </label>
       </Section>
@@ -89,6 +93,13 @@ function Importer() {
                 </select></div>
             ))}</div>
           )}
+          {b.sourceSystem === FRACTON_SOURCE_SYSTEM && (() => { const f = fractonSummary(b); return (
+            <div className="mb-3 rounded border border-border p-2">
+              <p className="eyebrow mb-1">Diário Fracton (formato v1)</p>
+              <div className="flex flex-wrap gap-1.5">{([["Sessões", f.sessions], ["Eventos", f.events], ["Notas", f.notes], ["Check-ins", f.checkins], ["Incertezas", f.uncertainties], ["Bibliografia da fonte", f.sources]] as Array<[string, number]>).map(([l, n]) => <Badge key={l} variant={n ? "secondary" : "outline"} className="font-data">{l}: {n}</Badge>)}</div>
+              <p className="mt-1 text-xs text-muted-foreground">Check-ins e notas entram como notas com horário na sessão; incertezas ficam marcadas no evento ou na sessão. Doses ausentes ficam como "desconhecida" — nenhum valor é sugerido. Reimportar o mesmo arquivo não duplica registros.</p>
+            </div>); })()}
+          {b.errors && b.errors.length > 0 && <ul className="mb-2 list-disc pl-5 text-sm text-destructive">{b.errors.map((w) => <li key={w}>{w}</li>)}</ul>}
           {b.backupTables ? (
             <div className="flex flex-wrap gap-1.5">{Object.entries(b.backupTables).map(([t, rows]) => <Badge key={t} variant="outline" className="font-data">{t}: {rows.length}</Badge>)}<p className="w-full text-xs text-muted-foreground">Restauração segura: linhas cujo ID já existe são ignoradas; nada é sobrescrito.</p></div>
           ) : (
@@ -107,7 +118,7 @@ function Importer() {
             </>
           )}
           {b.warnings.length > 0 && <ul className="mt-2 list-disc pl-5 text-xs text-sev-moderate">{b.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
-          <div className="mt-3 flex items-center gap-2"><Button onClick={run} disabled={!!busy}>{busy ? <Loader2 className="animate-spin" /> : <Play />}{busy ? busy : "Confirmar importação"}</Button></div>
+          <div className="mt-3 flex items-center gap-2"><Button onClick={run} disabled={!!busy || !!b.errors?.length}>{busy ? <Loader2 className="animate-spin" /> : <Play />}{busy ? busy : "Confirmar importação"}</Button></div>
         </Section>
       )}
       {report && <Section title="Relatório da importação"><ReportView r={report} /></Section>}
