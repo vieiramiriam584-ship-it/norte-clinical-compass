@@ -23,7 +23,7 @@ describe("PharmaCore: índice de referência conservador", () => {
   });
   it("reaproveita os perfis científicos com metadona e sem aprovação automática sem aprová-los", () => {
     const detailed = CURATED_INDEX.filter(x=>x.kind==="perfil_referencia");
-    expect(detailed.length).toBe(5);
+    expect(detailed.length).toBe(10);
     const methadone = detailed.find(x => x.name === "Metadona");
     expect(methadone).toBeDefined();
     expect(methadone?.seed?.curveProfiles?.[0]?.tmaxMin).toBe(60);
