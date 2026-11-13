@@ -13,6 +13,7 @@ import { CurvesTab } from "@/components/substances/CurvesTab";
 import { AdvancedTab } from "@/components/substances/AdvancedTab";
 import { duplicateSubstance, exportSubstances } from "@/components/substances/clone";
 import { useApp } from "@/lib/db/use-app";
+import { useLibrary, setReviewStatus } from "@/lib/library/service";
 import { deleteRow, updateRow, useMutate } from "@/lib/db/workspace";
 import {
   AFFINITY_METRICS, CONFIDENCE, normalize, PD_ACTIONS, PK_PARAMETERS, pkParamLabel, RELEASE_TYPES, REVIEW_STATUS, ROUTES,
@@ -89,6 +90,11 @@ function SubstancePage() {
     { key: "kind", label: "Tipo", type: "select", options: ["sinonimo", "comercial", "generico", "abreviacao", "giria"] },
   ];
 
+  const library = useLibrary();
+  const sourceCount = ws.sources.filter(x=>x.substance_id===id).length + s.source_links.length;
+  const approved = s.review_status === "aprovado";
+  const canApprove = !approved && s.source_status === "verificado" && sourceCount > 0;
+  const linkedLibrary = library.data?.substances.find(x=>x.slug===s.library_slug);
   const legacyPk = Array.isArray(s.pk_events) ? (s.pk_events as Array<Record<string, unknown>>).filter((e) => e["min"] != null || e["max"] != null || e["notes"]) : [];
 
   return (
@@ -102,6 +108,16 @@ function SubstancePage() {
           <ConfirmButton title="Excluir esta ficha?" description="Os filhos (efeitos, curvas, parâmetros) serão excluídos. Doses registradas mantêm o nome digitado, mas perdem o vínculo com a ficha. Prefira arquivar."
             onConfirm={async () => { try { await mutate(() => deleteRow("substances", id)); navigate({ to: "/substancias" }); } catch (e) { toast.error((e as Error).message); } }}><Trash2 />Excluir</ConfirmButton>
         </>} />
+      <Section className="mb-4" title="Revisão científica pessoal" description="Os estados da ficha, da fonte e da biblioteca são separados. Marcar uma fonte como verificada não valida automaticamente todos os parâmetros PK/PD.">
+        <div className="flex flex-wrap items-center gap-2 text-sm"><Badge variant="outline">Fonte: {s.source_status.replace(/_/g," ")}</Badge><Badge variant="outline">Ficha: {s.review_status.replace(/_/g," ")}</Badge><span className="text-xs text-muted-foreground">{sourceCount} referências vinculadas/links informados</span></div>
+        <p className="my-2 text-xs text-muted-foreground">Confira mecanismo, via/formulação, PK, PD, interações e links em suas respectivas abas. Corrija os dados, salve, ajuste o status de fontes no Perfil e então conclua sua revisão.</p>
+        {approved?<p className="text-xs text-success">Ficha aprovada manualmente. Alterações futuras precisam de nova revisão se modificarem a evidência.</p>:<ConfirmButton title="Concluir revisão pessoal desta ficha?" confirmLabel="Confirmar revisão" description="Confirmo que conferi os campos, as referências e as limitações. A aprovação não modifica a biblioteca global nem outros prontuários."
+          onConfirm={async()=>{if(!canApprove){toast.error("É necessário marcar as fontes como verificadas e registrar ao menos uma referência.");return;}
+            try{await mutate(async()=>{await updateRow("substances",id,{review_status:"aprovado",change_reason:"Ficha revisada e aprovada manualmente pelo usuário"});if(linkedLibrary)await setReviewStatus(ws,linkedLibrary,"aprovado","Revisão pessoal concluída após conferência das fontes.");});toast.success("Revisão registrada.");}
+            catch(e){toast.error((e as Error).message);}
+          }}>Aprovar ficha após revisão</ConfirmButton>}
+        {!canApprove&&!approved&&<p className="mt-2 text-xs text-sev-moderate">Antes de aprovar, inclua referências e ajuste o status de fontes para 'verificado' no Perfil.</p>}
+      </Section>
       <Tabs defaultValue="perfil">
         <div className="-mx-1 mb-4 overflow-x-auto px-1"><TabsList className="w-max">
           {[["perfil", "Perfil"], ["formulacoes", "Formulações"], ["pk", "Farmacocinética"], ["pd", "Farmacodinâmica"], ["efeitos", "Efeitos 0–100"], ["adversos", "Adversos 0–100"], ["curvas", "Curvas"], ["seguranca", "Segurança"], ["interacoes", "Interações"], ["fontes", "Fontes"], ["avancado", "Avançado"], ["historico", "Histórico"]].map(([v, l]) => <TabsTrigger key={v} value={v!}>{l}</TabsTrigger>)}
