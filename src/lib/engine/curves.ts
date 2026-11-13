@@ -21,7 +21,6 @@ export function curveUnavailableReason(log: DoseLog, substance: Substance | unde
   if (!substance) return "Registro não vinculado a uma ficha de substância.";
   if (!(substance.curveProfiles ?? []).length) return "A ficha não possui perfil de curva cadastrado.";
   if (!log.route) return "Via não informada no registro.";
-  if (!log.formulation) return "Formulação não informada no registro.";
   const p = matchCurveProfile(substance, log);
   if (!p) return "Nenhum perfil único compatível com a via/formulação/liberação registradas.";
   const errs = validateCurveProfile(p);
@@ -56,6 +55,7 @@ export function buildPkSeries(data: AppData, doseIds: string[], nowMs = Date.now
     const notes = [
       g.profile.model === "first_order" ? "Bateman normalizado (primeira ordem)." : "Proxy temporal: subida suave até Tmax e declínio pela meia-vida.",
       summed ? "Superposição aplicada: o perfil declara proporcionalidade validada e fonte do modelo." : "Cada administração é exibida como evento independente (sem soma).",
+      ...g.logs.filter(l=>!l.formulation).map(()=>"Formulação de origem não informada: curva de perfil único por via é apenas hipótese ilustrativa; verificar apresentação."),
       g.profile.limitations,
     ].filter(Boolean);
     series.push({
