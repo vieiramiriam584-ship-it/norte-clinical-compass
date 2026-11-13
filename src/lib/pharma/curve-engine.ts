@@ -139,7 +139,15 @@ function formulationsCompatible(profile: CurveProfile, log: DoseLog): boolean {
 export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProfile | null {
   const route = canonicalRoute(log.route);
   const form = norm(log.formulation);
-  if (!route || !form) return null;
+  if (!route) return null;
+  // Historical diaries often omit formulation. Only allow a *single* route-specific
+  // source-backed profile as an illustrative hypothesis; never choose among IR/ER.
+  if (!form) {
+    const candidates = (substance.curveProfiles ?? []).filter(p =>
+      canonicalRoute(p.route) === route && Boolean(p.source) && p.tmaxMin != null && p.halfLifeMin != null &&
+      validateCurveProfile(p).length === 0);
+    return candidates.length === 1 ? candidates[0]! : null;
+  }
 
   const logRelease = releaseFamily(log.formulation);
   const candidates = (substance.curveProfiles ?? []).filter((profile) => {
@@ -220,6 +228,7 @@ export function estimateCurve(substance: Substance, log: DoseLog, nowMs = Date.n
   if (releaseFamily(log.formulation) === "unknown" && releaseFamily(profile.release || profile.formulation) !== "unknown") {
     qualityNotes.push("O registro não informa explicitamente o tipo de liberação; o perfil único compatível foi usado com ressalva.");
   }
+  if (!log.formulation) qualityNotes.push("Formulação ausente no registro: único perfil documentado para a via usado apenas como hipótese temporal; confirme IR/ER e apresentação.");
   if (log.isDoseEstimate) qualityNotes.push("Quantidade marcada como estimada.");
   if (profile.limitations) qualityNotes.push(profile.limitations);
   return {
