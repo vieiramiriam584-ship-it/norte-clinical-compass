@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, ListInput } from "@/components/kit";
-import { insertRow, updateRow, useMutate, type DoseRow, type Workspace } from "@/lib/db/workspace";
+import { deleteRow, insertRow, updateRow, useMutate, type DoseRow, type Workspace } from "@/lib/db/workspace";
 import { DATA_NATURES, normalize, ROUTES, UNITS } from "@/lib/domain";
 import { fromLocalInput, localTimeZone, toLocalInput } from "@/lib/format";
 import { calculateAlcoholEthanol, isAlcoholSubstance } from "@/lib/pharma/alcohol";
@@ -26,15 +26,17 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset }: { ws: Workspa
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<Draft>(blank());
   const [reason, setReason] = useState("");
+  const [sessionChoice, setSessionChoice] = useState("__none__");
+  const [newSessionName, setNewSessionName] = useState("");
   const mutate = useMutate();
-  useEffect(() => { if (open) { setV(dose ? { ...dose } : { ...blank(), ...preset }); setReason(""); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { setV(dose ? { ...dose } : { ...blank(), ...preset }); setReason(""); setSessionChoice(dose?.session_id ?? preset?.session_id ?? "__none__"); setNewSessionName(""); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (p: Draft) => setV((x) => ({ ...x, ...p }));
   const sub = ws.substances.find((s) => s.id === v.substance_id);
   const forms = ws.formulations.filter((f) => f.substance_id === v.substance_id);
   const curves = ws.curves.filter((c) => c.substance_id === v.substance_id);
   const alcohol = isAlcoholSubstance(sub?.name ?? v.substance_name);
   const ethanol = alcohol ? calculateAlcoholEthanol(v.alcohol_consumed_volume_ml ?? null, v.alcohol_abv_percent ?? null) : null;
-  const sessions = useMemo(() => [...new Set(ws.doses.map((d) => d.session_id).filter(Boolean) as string[])], [ws.doses]);
+  const sessions = useMemo(() => [...ws.journal].filter(j=>!j.archived).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)), [ws.journal]);
 
   const pickSubstance = (text: string) => {
     const n = normalize(text);
@@ -53,11 +55,29 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset }: { ws: Workspa
     };
     for (const k of ["id", "user_id", "created_at", "updated_at"] as const) delete payload[k];
     if (dose) payload.change_reason = reason || null;
+    let createdSessionId: string | null = null;
     try {
+      if (sessionChoice === "__new__" || sessionChoice === "__auto__") {
+        const name = sessionChoice === "__auto__"
+          ? `Sessão ${new Date(v.at || Date.now()).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`
+          : newSessionName.trim();
+        if (!name) { toast.error("Digite um nome para a nova sessão."); return; }
+        const session = await mutate(() => insertRow("journal_entries", {
+          title: name, at: v.at || new Date().toISOString(), body: "", location: "", data_nature: "relatado",
+        } as never));
+        createdSessionId = session.id;
+        payload.session_id = session.id;
+      } else payload.session_id = sessionChoice === "__none__" ? null : sessionChoice;
       const saved = await mutate(() => (dose ? updateRow("dose_entries", dose.id, payload) : insertRow("dose_entries", payload as never)));
       toast.success(dose ? "Exposição atualizada." : "Exposição registrada.");
       setOpen(false); onSaved?.(saved as DoseRow);
-    } catch (e) { toast.error((e as Error).message); }
+    } catch (e) {
+      if (createdSessionId) {
+        try { await mutate(() => deleteRow("journal_entries", createdSessionId!)); }
+        catch { toast.error("A exposição falhou e a sessão criada precisa de revisão."); }
+      }
+      toast.error((e as Error).message);
+    }
   };
   const compat = curves.filter((c) => (!v.route || normalize(c.route) === normalize(v.route)));
 
@@ -97,9 +117,15 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset }: { ws: Workspa
           </>}
           <Field label="Contexto"><Input value={v.context ?? ""} onChange={(e) => set({ context: e.target.value })} placeholder="ex.: em jejum, após refeição" /></Field>
           <Field label="Origem da informação"><select className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm" value={v.information_origin ?? "relatado"} onChange={(e) => set({ information_origin: e.target.value })}>{DATA_NATURES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}</select></Field>
-          <Field label="Sessão" hint="Agrupa exposições de um mesmo período.">
-            <Input list="dose-sessions" value={v.session_id ?? ""} onChange={(e) => set({ session_id: e.target.value || null })} placeholder="nome ou código da sessão" />
-            <datalist id="dose-sessions">{sessions.map((s) => <option key={s} value={s} />)}</datalist>
+          <Field label="Sessão" hint="Escolha uma sessão existente ou crie com apenas um nome.">
+            <select className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm" value={sessionChoice} onChange={(e)=>setSessionChoice(e.target.value)}>
+              <option value="__none__">Sem sessão</option>
+              <option value="__auto__">+ Criar sessão com nome automático</option>
+              <option value="__new__">+ Criar sessão com nome próprio</option>
+              {sessions.map(s=><option value={s.id} key={s.id}>{s.title || "Sessão sem título"} · {new Date(s.at).toLocaleDateString("pt-BR")}</option>)}
+            </select>
+            {sessionChoice === "__new__" && <Input className="mt-2" value={newSessionName} onChange={e=>setNewSessionName(e.target.value)} placeholder="Nome da nova sessão" />}
+            {sessionChoice === "__auto__" && <p className="mt-1 text-xs text-muted-foreground">Nome criado a partir do horário desta exposição.</p>}
           </Field>
           <Field label="Rótulo de origem"><Input value={v.source_label ?? ""} onChange={(e) => set({ source_label: e.target.value })} placeholder="ex.: anotado em papel" /></Field>
           <Field label="Sintomas"><Textarea rows={2} value={v.symptoms ?? ""} onChange={(e) => set({ symptoms: e.target.value })} /></Field>
