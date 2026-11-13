@@ -6,13 +6,14 @@ import { mergeReferenceCatalog } from "../lib/pharma/reference-catalog";
 describe("reference pharmacology catalog", () => {
   const substances = buildReferenceSubstances();
 
-  it("contains the three requested profiles plus the ethanol exposure profile", () => {
-    expect(substances).toHaveLength(4);
+  it("contains prior profiles and adds documented oral methadone without replacing them", () => {
+    expect(substances).toHaveLength(5);
     expect(substances.map((s) => s.id).sort()).toEqual([
       "seed-alcohol-ethanol",
       "seed-clonazepam",
       "seed-clonidine",
       "seed-cocaine-intranasal",
+      "seed-methadone-oral",
     ]);
     for (const substance of substances.filter((item) => item.id !== "seed-alcohol-ethanol")) {
       expect(substance.demo).toBe(false);
