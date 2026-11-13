@@ -840,6 +840,21 @@ function additionalReference(s: AdditionalSpec):Substance {
     synonyms:s.aliases,brands:[],subclasses:[],routes:["Oral"],forms:[s.form||"Comprimido oral"],
     presentation:s.form||"Apresentação oral específica a confirmar",release:[s.release||"Conforme rotulagem"],
     mechanism:s.mechanism,targets:s.targets,indications:s.indications,
+    targetActions:s.targets.map((target,i)=>({
+      id:s.id+"-target-"+i,target,system:"Sistema farmacodinâmico",action:"Alvo de ação descrito em bula",
+      affinityValue:"",affinityMetric:"",potencyValue:"",efficacy:"",
+      selectivity:"Não quantificada",functionalNotes:s.mechanism,
+      experimentalContext:"Descrição qualitativa de mecanismo, não medição de ocupação",
+      evidence:"Bula regulatória; não fornece curva de resposta no alvo",source:s.source,
+    })),
+    clinicalUses:[{
+      id:s.id+"-use",indication:s.indications,regulatoryStatus:"Verificar bula específica e jurisdição",
+      population:"Segundo indicação da rotulagem",evidenceLevel:"Bula regulatória",
+      responseLatency:"Não determinada pelo Tmax; depende de desfecho e regime clínico",
+      outcomeMeasures:"Resposta clínica e tolerabilidade conforme doença",
+      limitations:"Descrição resumida; não constitui recomendação posológica nem substitui avaliação individual.",
+      source:s.source,
+    }],
     profileNotes:s.notes,notes:"Ficha de referência em revisão. Parâmetros verificados na fonte indicada, porém o conjunto dos campos não está auditado para uso clínico automatizado.",
     sourceLinks:[s.source],pk:makePK(s.id,pkEntries),curveProfiles:curve,
     pkProps:{
