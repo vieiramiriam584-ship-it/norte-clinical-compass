@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Activity, BookOpen, Brain, Compass, FlaskConical, GitCompare, HeartPulse, LayoutDashboard, LibraryBig, LineChart,
-  LogOut, Menu, Network, Settings, Syringe, UserRound, Clock3,
+  LogOut, Menu, Network, Settings, Syringe, UserRound, Clock3, Layers3, ClipboardList,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -15,11 +15,13 @@ export const NAV = [
   { to: "/substancias", label: "Minhas substâncias", icon: FlaskConical },
   { to: "/diario", label: "Diário", icon: BookOpen },
   { to: "/exposicoes", label: "Exposições", icon: Syringe },
+  { to: "/sessoes", label: "Sessões", icon: Layers3 },
   { to: "/curvas", label: "Gráficos e interações", icon: LineChart },
   { to: "/interacoes", label: "Interações", icon: Network },
   { to: "/sinais-vitais", label: "Sinais vitais", icon: HeartPulse },
   { to: "/linha-do-tempo", label: "Linha do tempo", icon: Clock3 },
   { to: "/inteligencia", label: "Inteligência clínica", icon: Brain },
+  { to: "/interpretacao-clinica", label: "Interpretação clínica", icon: ClipboardList },
   { to: "/comparador", label: "Comparador", icon: GitCompare },
   { to: "/fontes", label: "Fontes", icon: LibraryBig },
   { to: "/perfil-clinico", label: "Perfil clínico", icon: UserRound },
