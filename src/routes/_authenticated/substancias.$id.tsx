@@ -43,6 +43,7 @@ function SubstancePage() {
   const { ws, isLoading } = useApp();
   const mutate = useMutate();
   const navigate = useNavigate();
+  const library = useLibrary();
   const s = ws.substances.find((x) => x.id === id);
   if (isLoading) return <LoadingBlock />;
   if (!s) return <EmptyState title="Ficha não encontrada." action={<Button asChild variant="outline"><Link to="/substancias">Voltar às substâncias</Link></Button>} />;
@@ -90,7 +91,6 @@ function SubstancePage() {
     { key: "kind", label: "Tipo", type: "select", options: ["sinonimo", "comercial", "generico", "abreviacao", "giria"] },
   ];
 
-  const library = useLibrary();
   const sourceCount = ws.sources.filter(x=>x.substance_id===id).length + s.source_links.length;
   const approved = s.review_status === "aprovado";
   const canApprove = !approved && s.source_status === "verificado" && sourceCount > 0;
