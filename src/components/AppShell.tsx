@@ -11,10 +11,11 @@ import { cn } from "@/lib/utils";
 
 export const NAV = [
   { to: "/painel", label: "Visão geral", icon: LayoutDashboard },
-  { to: "/substancias", label: "Substâncias", icon: FlaskConical },
+  { to: "/biblioteca", label: "Biblioteca farmacológica", icon: LibraryBig },
+  { to: "/substancias", label: "Minhas substâncias", icon: FlaskConical },
   { to: "/diario", label: "Diário", icon: BookOpen },
   { to: "/exposicoes", label: "Exposições", icon: Syringe },
-  { to: "/curvas", label: "Curvas PK/PD", icon: LineChart },
+  { to: "/curvas", label: "Gráficos e interações", icon: LineChart },
   { to: "/interacoes", label: "Interações", icon: Network },
   { to: "/sinais-vitais", label: "Sinais vitais", icon: HeartPulse },
   { to: "/linha-do-tempo", label: "Linha do tempo", icon: Clock3 },
