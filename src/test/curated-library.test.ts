@@ -26,9 +26,9 @@ describe("PharmaCore: índice de referência conservador", () => {
     expect(detailed.length).toBe(5);
     const methadone = detailed.find(x => x.name === "Metadona");
     expect(methadone).toBeDefined();
-    expect(methadone?.seed?.curveProfiles[0]?.tmaxMin).toBe(60);
-    expect(methadone?.seed?.curveProfiles[0]?.halfLifeMax).toBe(3540);
-    expect(methadone?.seed?.curveProfiles[0]?.doseScaling).toBe("shape_only");
+    expect(methadone?.seed?.curveProfiles?.[0]?.tmaxMin).toBe(60);
+    expect(methadone?.seed?.curveProfiles?.[0]?.halfLifeMax).toBe(3540);
+    expect(methadone?.seed?.curveProfiles?.[0]?.doseScaling).toBe("shape_only");
     for (const x of detailed) {
       expect(x.seed?.sourceLinks.length).toBeGreaterThan(0);
       expect(x.seed?.sourceStatus).not.toBe("verificado");
