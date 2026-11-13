@@ -34,7 +34,8 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const [mode, setMode] = useState<"pk" | "pd" | "ambos">("ambos");
   const [effects, setEffects] = useState<string[]>([]);
   const [hiddenSeries, setHiddenSeries] = useState<string[]>([]);
-  const [showVitals, setShowVitals] = useState(true);
+  const [showVitals, setShowVitals] = useState(false);
+  const [showAdvancedCharts, setShowAdvancedCharts] = useState(false);
   const [phaseDose, setPhaseDose] = useState("");
   const [sessA, setSessA] = useState("");
   const [sessB, setSessB] = useState("");
@@ -201,7 +202,8 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
       </Section>
 
       {sourceDoses.length === 0 ? <EmptyState title="Nenhuma exposição registrada." action={<Button asChild variant="outline"><Link to="/exposicoes">Registrar exposição</Link></Button>} /> : <>
-        {(mode === "pk" || mode === "ambos") && (
+        <div className="mt-4"><Button size="sm" variant="outline" onClick={()=>setShowAdvancedCharts(v=>!v)}>{showAdvancedCharts ? "Ocultar gráficos PK/PD técnicos separados" : "Mostrar gráficos técnicos PK/PD separados (avançado)"}</Button></div>
+        {showAdvancedCharts && (mode === "pk" || mode === "ambos") && (
           <Section className="mt-4" title="Exposição relativa modelada (PK)" description="Eixo Y: fração do pico do perfil (adimensional). Faixa sombreada = intervalo entre os limites mínimo e máximo publicados de Tmax e meia-vida.">
             {visiblePk.length === 0 && !pk.series.length ? <p className="text-sm text-muted-foreground">Nenhuma exposição na janela possui perfil PK compatível. Veja os motivos abaixo.</p> : (
               <div className="h-64 sm:h-80 touch-pan-y"><ResponsiveContainer>
@@ -222,7 +224,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
             <SeriesLegend series={pk.series} hidden={hiddenSeries} toggle={toggle} colorOf={colorOf} />
           </Section>
         )}
-        {(mode === "pd" || mode === "ambos") && (
+        {showAdvancedCharts && (mode === "pd" || mode === "ambos") && (
           <Section className="mt-4" title="Evolução de efeitos (PD)" description="Eixo Y: intensidade relativa 0–100 do efeito de referência. Cada efeito tem sua cronologia; não acompanha proporcionalmente a curva PK.">
             {visiblePd.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum efeito modelável na janela. Cadastre efeitos 0–100 e as fases subjetivas na ficha.</p> : (
               <div className="h-64 sm:h-80 touch-pan-y"><ResponsiveContainer>
