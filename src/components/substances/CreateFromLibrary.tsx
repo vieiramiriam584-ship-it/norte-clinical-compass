@@ -46,7 +46,7 @@ export function CreateFromLibrary({ open, onOpenChange }: { open: boolean; onOpe
     setBusy(true);
     try {
       const id = await mutate(async () => {
-        if (chosen?.global) {
+        if (chosen?.global && chosen.global.completeness !== "indice_nominal") {
           const existing = matchingPersonal(ws,chosen.global);
           if (existing) return existing.id;
           const result = await ensurePersonalCopy(ws,chosen.global,"em_revisao");
@@ -75,7 +75,7 @@ export function CreateFromLibrary({ open, onOpenChange }: { open: boolean; onOpe
           source_status: "nao_verificado",
           review_status: "em_revisao",
           quality_status: "nao_verificada",
-          library_slug: chosen?.entry?.slug || null,
+          library_slug: chosen?.entry?.slug || chosen?.global?.slug || null,
           change_reason: chosen ? "Pré-preenchimento de referência para revisão humana; sem aprovação automática" : "Nova ficha manual; pendente de revisão",
           profile_notes: chosen ? "REFERÊNCIA NÃO VERIFICADA. Revise cada campo e as fontes antes de aprovar. Parâmetros PK/PD ausentes não foram inferidos." : "",
         });
