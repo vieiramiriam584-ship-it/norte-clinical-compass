@@ -625,7 +625,122 @@ const alcohol = baseSubstance(
   },
 );
 
-const catalog = [cocaine, clonazepam, clonidine, alcohol];
+
+// Perfil de referência de metadona oral racêmica: intervalos populacionais, sem extrapolação individual.
+// Os valores são preservados como dados científicos para revisão, nunca como recomendação posológica.
+const methadoneLabel = "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8f4cf84e-165c-489d-a668-0f715053f196";
+const methadoneCPIC = "https://pmc.ncbi.nlm.nih.gov/articles/PMC11587193/";
+const methadoneSAMHSA = "https://www.ncbi.nlm.nih.gov/books/NBK574918/";
+const methadoneEvidence = [
+  evidenceItem("mdn-ev-1","Methadone Hydrochloride tablets — prescribing information",methadoneLabel,
+    "DailyMed / U.S. National Library of Medicine","Bula regulatória","alta",
+    "Rotulagem de comprimidos: absorção, eliminação, reações adversas, riscos de depressão respiratória, QTc e interações. Formato de liberação e jurisdição devem ser conferidos na embalagem utilizada.",
+    "parcial",{population:"Dados agregados de PK em adultos de diferentes estudos",limitations:"Faixas não constituem um modelo PK individual; proporcionalidade de dose não estabelecida."}),
+  evidenceItem("mdn-ev-2","Clinical Pharmacogenetics Implementation Consortium Guideline for CYP2B6 Genotype and Methadone Therapy",methadoneCPIC,
+    "Robinson et al., Clinical Pharmacology & Therapeutics 2024","Diretriz de farmacogenética","alta",
+    "CYP2B6 principal determinante metabólico in vivo; estereosseletividade e diferenças de enantiômeros. O genótipo CYP2B6 isolado não justifica alteração de dose de metadona.",
+    "parcial",{pmid:"38863207",publishedAt:"2024-06-11",population:"Predominantemente tratamento de transtorno por uso de opioides",limitations:"Informações genéticas não predizem de maneira confiável resposta individual nem QTc."}),
+  evidenceItem("mdn-ev-3","TIP 63 — Medications for Opioid Use Disorder, Chapter 3B: Methadone",methadoneSAMHSA,
+    "SAMHSA / NCBI Bookshelf","Diretriz clínica","alta",
+    "Contexto clínico da manutenção com metadona, acúmulo, diferenças entre analgesia e supressão de abstinência e monitoramento.",
+    "parcial",{population:"Tratamento de transtorno por uso de opioides",limitations:"A cronologia terapêutica não é equivalente a uma curva PK da primeira dose."}),
+];
+const methadone = baseSubstance(
+  "seed-methadone-oral",
+  "Metadona",
+  "Cloridrato de metadona",
+  "Opioide sintético; agonista completo do receptor μ-opioide",
+  {
+    synonyms:["Methadone","Methadone hydrochloride","Metadona HCl","Metadona racêmica","DL-metadona"],
+    brands:["Mytedom (Brasil — conferir apresentação e bula local)"],
+    subclasses:["Agonista MOR","Analgésico opioide","Farmacoterapia do transtorno por uso de opioides"],
+    mechanism:"A metadona racêmica é um agonista completo de receptores μ-opioides (MOR/OPRM1), acoplados a Gi/o; reduz sinalização por AMPc e transmissão nociceptiva. R-metadona é responsável pela maior parte da atividade opioide; S-metadona contribui mais para bloqueio cardíaco hERG. Antagonismo NMDA e modulação monoaminérgica foram demonstrados experimentalmente, porém sua magnitude clínica é incerta.",
+    targets:["Receptor μ-opioide (MOR; OPRM1)","hERG/Kv11.1 (KCNH2) — efeito adverso","NMDA (mecanismo experimental não opioide)","SERT e NET (atividade experimental)"],
+    indications:"Dor que requer analgesia opioide continuada em pacientes selecionados; tratamento farmacológico do transtorno por uso de opioides/abstinência e manutenção em contextos regulamentados. As indicações dependem da formulação e legislação.",
+    forms:["Comprimido convencional"],
+    routes:["Oral"],
+    presentation:"Cloridrato de metadona em comprimido oral; 5 mg e 10 mg em determinadas apresentações brasileiras; conferir produto e bula.",
+    release:["IR — comprimido convencional, sem mecanismo de liberação prolongada"],
+    sourceLinks:[methadoneLabel,methadoneCPIC,methadoneSAMHSA],
+    profileNotes:"Perfil exclusivamente para comprimido oral convencional (mistura racêmica). Tmax plasmático, duração analgésica, supressão de abstinência, sedação e depressão respiratória não compartilham uma curva única. A meia-vida longa pode resultar em acúmulo; não inferir dose segura, concentração individual ou intensidade do efeito.",
+    pk:makePK("seed-methadone-oral",{
+      "Pico":{label:"Pico plasmático (Tmax)",min:1,max:7.5,unit:"horas",notes:"Bula: 1–7,5 h por via oral; heterogeneidade de estudos. Não é pico subjetivo ou clínico.",ref:methadoneLabel},
+      "Meia-vida":{min:8,max:59,unit:"horas",notes:"Bula: meia-vida terminal de 8–59 horas; ampla variabilidade populacional, incluindo diferenças interindividuais e entre enantiômeros.",ref:methadoneLabel},
+    }),
+    curveProfiles:[{
+      id:"mdn-curve-oral-tablet",label:"Comprimido oral convencional — PK populacional",
+      route:"Oral",formulation:"Comprimido",release:"IR",
+      absorptionLagMin:null,absorptionLagMax:null,
+      effectOnsetMin:null,effectOnsetMax:null,
+      tmaxMin:60,tmaxMax:450,halfLifeMin:480,halfLifeMax:3540,
+      effectDurationMin:null,effectDurationMax:null,
+      doseScaling:"shape_only",doseRangeMin:null,doseRangeMax:null,doseRangeUnit:"",referenceDose:null,
+      confidence:"parcial",population:"Adultos de diferentes estudos em bula; variação entre perfis agudos e de manutenção",
+      source:methadoneLabel,model:"temporal_proxy",
+      limitations:"Curva PK adimensional ilustrativa. Não se dispõe de Ka validada nem de distribuição/clearance individuais; sem escala proporcional por dose e sem superposição quantitativa validada. O tempo de efeito analgésico não acompanha a meia-vida.",
+      notes:"Tmax oral 1–7,5h; t1/2 terminal 8–59h. Não usar para prever depressão respiratória, QTc, sedação ou segurança.",
+    }],
+    pkProps:{
+      "Biodisponibilidade por via":{text:"Via oral: ampla faixa publicada 36–100%. Variação de formulação e indivíduo; sem fator de dose único.",ref:methadoneLabel},
+      "Absorção":{text:"Tmax oral 1–7,5h; efeito de alimentos na biodisponibilidade não avaliado na bula consultada.",ref:methadoneLabel},
+      "Distribuição":{text:"Lipofílica; Vd no estado estacionário de aproximadamente 1–8 L/kg, variável entre populações.",ref:methadoneLabel},
+      "Ligação a proteínas":{text:"85–90%, predominantemente alfa-1-glicoproteína ácida.",ref:methadoneLabel},
+      "Metabolismo":{text:"N-desmetilação estereosseletiva a EDDP inativo, com papel dominante de CYP2B6 in vivo segundo CPIC; bulas também citam CYP3A4, CYP2C19, CYP2C9, CYP2D6.",ref:methadoneCPIC},
+      "Eliminação":{text:"Meia-vida terminal relatada entre 8 e 59h; eliminação renal e fecal após metabolismo; excreção renal pode depender do pH urinário.",ref:methadoneLabel},
+      "Estado estacionário":{text:"Acúmulo e steady state alcançados apenas após várias meias-vidas; podem exigir mais dias em metabolizadores lentos. Sem tempo universal.",ref:methadoneSAMHSA},
+    },
+    formulations:[
+      {id:"mdn-form-5",presentation:"Cloridrato de metadona — comprimido oral 5 mg (produto específico a confirmar)",releaseMechanism:"Liberação convencional, não estendida.",absorptionNotes:"Parâmetros de faixa oral em bula; não há constante Ka específica universal.",foodEffect:"Efeito de alimentos sobre biodisponibilidade não avaliado na bula consultada.",manipulationCautions:"Conferir rótulo, excipientes e orientações do fabricante; não presumir equivalência entre apresentações.",source:methadoneLabel},
+      {id:"mdn-form-10",presentation:"Cloridrato de metadona — comprimido oral 10 mg (produto específico a confirmar)",releaseMechanism:"Liberação convencional, não estendida.",absorptionNotes:"Parâmetros de faixa oral em bula; formulação e população condicionam absorção.",foodEffect:"Não caracterizado com segurança no material consultado.",manipulationCautions:"Conferir a bula do produto utilizado.",source:methadoneLabel},
+    ],
+    targetActions:[
+      {id:"mdn-ta-1",target:"Receptor μ-opioide (OPRM1/MOR)",system:"Opioide endógeno",action:"Agonista completo",affinityValue:"",affinityMetric:"",potencyValue:"Depende do enantiômero e sistema experimental; sem número universal",efficacy:"Agonismo μ de elevada eficácia intrínseca",selectivity:"R-metadona responde pela maior parte dos efeitos opioides",functionalNotes:"Sinalização Gi/o, redução de AMPc e modulação de canais iônicos, com analgesia e depressão respiratória possíveis.",experimentalContext:"Evidência farmacológica e clínica",evidence:"Mecanismo qualitativo bem documentado",source:methadoneLabel},
+      {id:"mdn-ta-2",target:"Canal hERG/Kv11.1 (KCNH2)",system:"Cardíaco",action:"Inibição de IKr",affinityValue:"",affinityMetric:"",potencyValue:"Dependente do enantiômero",efficacy:"Prolongamento da repolarização/QTc em suscetíveis",selectivity:"Contribuição estereosseletiva relativamente maior da S-metadona",functionalNotes:"Risco de prolongamento QTc e torsades de pointes; não calcular QTc pela dose.",experimentalContext:"Mecanismo eletrofisiológico e risco clínico",evidence:"Documentado",source:methadoneCPIC},
+      {id:"mdn-ta-3",target:"Receptor NMDA",system:"Glutamatérgico",action:"Antagonismo experimental",affinityValue:"",affinityMetric:"",potencyValue:"Dependente do ensaio",efficacy:"Relevância clínica não estabelecida",selectivity:"Mecanismo secundário",functionalNotes:"Não atribuir efeito dissociativo individual como consequência previsível da metadona.",experimentalContext:"Ensaios experimentais",evidence:"Parcial para tradução clínica",source:methadoneCPIC},
+    ],
+    metabolicFactors:[
+      {id:"mdn-mf-1",kind:"enzyme",name:"CYP2B6",role:"Metabolismo estereosseletivo e N-desmetilação a EDDP",effect:"Determinante importante da exposição aos enantiômeros",contribution:"Principal papel in vivo conforme CPIC",clinicalRelevance:"Variações genéticas alteram PK, mas CPIC não recomenda titulação guiada exclusivamente por CYP2B6.",source:methadoneCPIC},
+      {id:"mdn-mf-2",kind:"enzyme",name:"CYP3A4 e outras CYPs",role:"Vias adicionais de metabolismo descritas em rotulagem",effect:"Possível influência de indutores/inibidores conforme fármaco e contexto",contribution:"Não equiparar participação in vitro ao clearance quantitativo in vivo",clinicalRelevance:"Interações metabólicas requerem evidência específica; alterações podem persistir após início/suspensão.",source:methadoneLabel},
+    ],
+    metabolites:[
+      {id:"mdn-met-1",name:"EDDP (2-etilideno-1,5-dimetil-3,3-difenilpirrolidina)",active:false,formationPathway:"N-desmetilação hepática estereosseletiva",pharmacologicalActivity:"Metabólito opioide inativo; não presumir efeito clínico.",elimination:"Excreção principalmente urinária após metabolismo",relevance:"Marcador metabólico de exposição; não constitui perfil PK ativo para estimar efeitos.",source:methadoneCPIC},
+    ],
+    pharmacogenomics:[
+      {id:"mdn-pgx-1",gene:"CYP2B6",variant:"Alelos de função variável",phenotype:"Metabolização diferenciada, especialmente de S-metadona",functionalEffect:"Alteração de exposição enantiomérica; relevância clínica não suficientemente estabelecida",evidence:"Diretriz CPIC 2024",clinicalContext:"CPIC recomenda regime e monitoramento padrão, sem ajuste isoladamente baseado no genótipo.",source:methadoneCPIC},
+    ],
+    clinicalUses:[
+      {id:"mdn-use-1",indication:"Tratamento do transtorno por uso de opioides",regulatoryStatus:"Regulamentação conforme país e serviço",population:"Pacientes selecionados conforme avaliação clínica",evidenceLevel:"Diretriz SAMHSA",responseLatency:"Supressão de abstinência difere de Tmax plasmático",outcomeMeasures:"Controle de abstinência, adesão, segurança e evolução clínica",limitations:"Não determina esquema de dose individual.",source:methadoneSAMHSA},
+      {id:"mdn-use-2",indication:"Analgesia em indicações selecionadas",regulatoryStatus:"Indicação regulatória dependente da apresentação",population:"Pacientes que necessitam analgesia opioide segundo critérios clínicos",evidenceLevel:"Bula regulatória",responseLatency:"Duração analgésica difere de meia-vida terminal",outcomeMeasures:"Dor, funcionamento, eventos adversos e segurança",limitations:"Não utilizar a curva PK para estabelecer dose ou intervalo.",source:methadoneLabel},
+    ],
+    monitoring:[
+      {id:"mdn-mon-1",parameter:"Vigilância respiratória e sedação",rationale:"Risco de depressão respiratória tardia, acúmulo e interações com depressores",baseline:"Função respiratória e uso concomitante de sedativos",followup:"Após alterações ou em circunstâncias de risco",frequency:"Individualizada",referenceContext:"Avaliação clínica e vigilância conforme condição do paciente",interpretationLimits:"Estimativa gráfica de fase não é monitorização respiratória.",source:methadoneLabel},
+      {id:"mdn-mon-2",parameter:"ECG/QTc e fatores predisponentes",rationale:"Bloqueio hERG e risco de arritmia",baseline:"Avaliar fatores de risco, medicamentos e eletrólitos",followup:"Conforme risco e diretrizes",frequency:"Individualizada",referenceContext:"Avaliação eletrocardiográfica e diretrizes de segurança",interpretationLimits:"Não estimar QTc a partir do gráfico PK.",source:methadoneCPIC},
+    ],
+    benefits:[
+      effect("mdn-ben-1","Analgesia opioide","Analgésico","Efeito terapêutico mediado por agonismo μ; duração não equivale à meia-vida terminal.",methadoneLabel,"alta"),
+      effect("mdn-ben-2","Supressão de abstinência opioide","Tratamento","Pode sustentar cobertura em manutenção estabilizada; exige avaliação clínica individual.",methadoneSAMHSA,"alta"),
+    ],
+    adverse:[
+      effect("mdn-adv-1","Depressão respiratória","Respiratório","Potencialmente fatal, pode ser retardada e agravada por outros depressores do SNC.",methadoneLabel,"alta"),
+      effect("mdn-adv-2","Prolongamento QTc","Cardíaco","Risco documentado de arritmias incluindo torsades de pointes.",methadoneLabel,"alta"),
+      effect("mdn-adv-3","Sedação e comprometimento psicomotor","Neurológico","Respostas individuais variam; não inferir intensidade 0–100.",methadoneLabel,"alta"),
+      effect("mdn-adv-4","Constipação, náusea e sudorese","Autonômico","Efeitos opioides usuais, dependentes de contexto e exposição.",methadoneLabel,"alta"),
+    ],
+    contraindications:"Depressão respiratória significativa, asma aguda/grave em ambiente não monitorado, obstrução gastrointestinal/íleo paralítico e hipersensibilidade à formulação. Conferir rotulagem brasileira.",
+    warnings:"Risco de depressão respiratória potencialmente fatal, acúmulo, QTc prolongado/torsades, uso com benzodiazepínicos ou álcool, interações metabólicas, dependência, abstinência e síndrome serotoninérgica em associações específicas.",
+    emergencySigns:"Bradipneia/apneia, incapacidade de despertar, cianose, síncope, palpitações com instabilidade, convulsões e colapso hemodinâmico.",
+    interactions:[
+      {id:"mdn-int-1",with:"Benzodiazepínicos",type:"Farmacodinâmica aditiva",mechanism:"Depressão conjunta do SNC e dos mecanismos ventilatórios.",severity:"grave",evidence:"verificado",caution:"Associar apenas conforme indicação e protocolo com acompanhamento clínico, avaliando risco de overdose.",source:methadoneLabel,reviewedAt:REVIEWED_AT,possibleHarms:"Sedação profunda, depressão respiratória, coma e morte.",limitations:"Sem previsão de intensidade a partir de tempos de pico individuais."},
+      {id:"mdn-int-2",with:"Álcool",type:"Farmacodinâmica aditiva",mechanism:"Depressão central e respiratória cumulativa.",severity:"grave",evidence:"verificado",caution:"Risco de hipoventilação e prejuízo do nível de consciência; estimulantes não neutralizam toxicidade.",source:methadoneLabel,reviewedAt:REVIEWED_AT,possibleHarms:"Depressão respiratória, sedação intensa, hipotensão e perda de consciência.",limitations:"Sem estimativa quantitativa individual da exposição sistêmica."},
+      {id:"mdn-int-3",with:"Indutores ou inibidores enzimáticos",type:"Farmacocinética",mechanism:"Alterações de biotransformação e exposição, incluindo efeitos após início ou suspensão do agente concomitante.",severity:"moderada",evidence:"parcial",caution:"Verificar fármaco específico, isoenzima, histórico e evolução clínica.",source:methadoneLabel,reviewedAt:REVIEWED_AT,possibleHarms:"Perda de efeito/abstinência ou aumento de exposição/toxicidade.",limitations:"Não inferir magnitude ou tempo de interação a partir de mera participação de uma CYP."},
+    ],
+    evidence:methadoneEvidence,
+    tags:["metadona","opioide","MOR","CYP2B6","EDDP","hERG","QTc","depressão respiratória","revisão necessária"],
+    notes:"Entrada de referência revisável, sem aprovação automática nem posologia; parâmetros populacionais e descrição qualitativa de riscos não equivalem a recomendação para um paciente.",
+  },
+);
+
+const catalog = [cocaine, clonazepam, clonidine, alcohol, methadone];
 
 /** Cria cópias imutáveis para que editar uma ficha não altere o seed em memória. */
 export function buildReferenceSubstances(): Substance[] {
