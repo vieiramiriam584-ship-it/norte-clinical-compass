@@ -18,7 +18,7 @@ describe("PharmaCore: índice de referência conservador", () => {
     for (const x of nominal) {
       expect(x.seed).toBeNull();
       expect(x.sourceUrls).toEqual([]);
-      expect(x.summary).toMatch(/não foram presumidos|não foi presumido|requerem revisão|precisam ser conferidos/i);
+      expect(x.summary).toMatch(/nenhum parâmetro quantitativo foi presumido|precisam ser conferidos/i);
     }
   });
   it("reaproveita os quatro perfis científicos preexistentes sem aprová-los", () => {
