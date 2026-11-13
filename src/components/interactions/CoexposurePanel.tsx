@@ -8,12 +8,12 @@ import { interpretCoexposure, type CoexposureDose } from "@/lib/engine/coexposur
 const KIND_LABEL = { "metabólica": "Metabólica", "farmacodinâmica": "Farmacodinâmica", "cardíaca": "Cardíaca", limite: "Limite do modelo" } as const;
 
 /** Interpretações documentadas para as exposições registradas antes do instante escolhido. */
-export function CoexposurePanel({ referenceTime }: { referenceTime: number }) {
+export function CoexposurePanel({ referenceTime, doseIds }: { referenceTime: number; doseIds?: string[] }) {
   const { ws } = useApp();
   const [windowHours, setWindowHours] = useState(12);
   const doses: CoexposureDose[] = useMemo(() => {
     const subs = new Map(ws.substances.map((s) => [s.id, s]));
-    return ws.doses.filter((d) => !d.archived).map((d) => {
+    return ws.doses.filter((d) => !d.archived && (!doseIds || doseIds.includes(d.id))).map((d) => {
       const s = d.substance_id ? subs.get(d.substance_id) : undefined;
       return {
         id: d.id, at: d.at, substanceName: `${d.substance_name} ${s?.name ?? ""} ${s?.generic ?? ""}`,
@@ -22,7 +22,7 @@ export function CoexposurePanel({ referenceTime }: { referenceTime: number }) {
         amount: d.amount, unit: d.unit, route: d.route, isUnknownDose: d.is_unknown_dose, isDoseEstimate: d.is_dose_estimate,
       };
     });
-  }, [ws.doses, ws.substances]);
+  }, [ws.doses, ws.substances, doseIds?.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = useMemo(() => interpretCoexposure(doses, { referenceTime, windowHours }), [doses, referenceTime, windowHours]);
   const doseById = new Map(ws.doses.map((d) => [d.id, d]));
   const involvedSubs = new Set(items.flatMap((i) => i.doseIds.map((id) => doseById.get(id)?.substance_id).filter(Boolean) as string[]));
