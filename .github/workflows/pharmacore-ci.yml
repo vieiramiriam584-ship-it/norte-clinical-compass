@@ -12,9 +12,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      - name: Generate typed routes and production build
+        run: bun run build
       - name: TypeScript typecheck
         run: bunx tsc --noEmit
       - name: Unit tests
         run: bun run test
-      - name: Production build
-        run: bun run build
