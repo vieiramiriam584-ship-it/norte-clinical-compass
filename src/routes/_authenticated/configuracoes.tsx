@@ -48,6 +48,8 @@ function Importer() {
   const [includeDemo, setIncludeDemo] = useState(false);
   const [busy, setBusy] = useState("");
   const [report, setReport] = useState<ImportReport | null>(null);
+  const [fractonOffset, setFractonOffset] = useState("-03:00");
+  const [fractonConfirmed, setFractonConfirmed] = useState(false);
 
   const load = async (list: FileList | null) => {
     if (!list?.length) return;
@@ -56,7 +58,8 @@ function Importer() {
   };
   const analyze = (fs: typeof files) => {
     setFiles(fs); setReport(null);
-    const p = buildBundle(fs);
+    const p = buildBundle(fs, { fractonOffset });
+    setFractonConfirmed(false);
     setPreview(p);
     const keys = ownerGroups(p.bundle).map((g) => g.key);
     // Fracton não tem contas: por padrão importa apenas os registros da própria pessoa, nunca os de outras pessoas citadas no diário.
@@ -65,6 +68,7 @@ function Importer() {
   const run = async () => {
     if (!preview) return;
     if (preview.bundle.errors?.length) { toast.error("Corrija os erros do arquivo antes de importar."); return; }
+    if (preview.bundle.sourceSystem === FRACTON_SOURCE_SYSTEM && !fractonConfirmed) { toast.error("Confirme o fuso dos horários locais e a titularidade dos dados."); return; }
     if (!preview.bundle.backupTables && !owners.length) { toast.error("Selecione ao menos um proprietário de origem."); return; }
     setBusy("Iniciando…");
     try {
@@ -97,7 +101,11 @@ function Importer() {
             <div className="mb-3 rounded border border-border p-2">
               <p className="eyebrow mb-1">Diário Fracton (formato v1)</p>
               <div className="flex flex-wrap gap-1.5">{([["Sessões", f.sessions], ["Eventos", f.events], ["Notas", f.notes], ["Check-ins", f.checkins], ["Incertezas", f.uncertainties], ["Bibliografia da fonte", f.sources]] as Array<[string, number]>).map(([l, n]) => <Badge key={l} variant={n ? "secondary" : "outline"} className="font-data">{l}: {n}</Badge>)}</div>
-              <p className="mt-1 text-xs text-muted-foreground">Check-ins e notas entram como notas com horário na sessão; incertezas ficam marcadas no evento ou na sessão. Doses ausentes ficam como "desconhecida" — nenhum valor é sugerido. Reimportar o mesmo arquivo não duplica registros.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Os horários originais com Z/offset ficam intactos; os horários locais sem offset usam a escolha abaixo. Check-ins, efeitos relatados e notas entram nas sessões; cronologias do Fracton ficam como informação não verificada, não como PK/PD. A reimportação é idempotente.</p>
+              <label className="mt-2 block text-xs font-semibold">Offset dos horários locais da origem
+                <input className="mt-1 block h-9 w-32 rounded border border-input bg-card px-2 text-sm" value={fractonOffset} onChange={(e) => { const next=e.target.value;setFractonOffset(next); setFractonConfirmed(false); const p=buildBundle(files, {fractonOffset:next});setPreview(p); }} placeholder="-03:00" />
+              </label>
+              <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={fractonConfirmed} onChange={(e)=>setFractonConfirmed(e.target.checked)} />Confirmo que os dados pertencem à conta clínica correta e que conferi o offset de origem. Importar somente registros autorizados.</label>
             </div>); })()}
           {b.errors && b.errors.length > 0 && <ul className="mb-2 list-disc pl-5 text-sm text-destructive">{b.errors.map((w) => <li key={w}>{w}</li>)}</ul>}
           {b.backupTables ? (
@@ -118,7 +126,7 @@ function Importer() {
             </>
           )}
           {b.warnings.length > 0 && <ul className="mt-2 list-disc pl-5 text-xs text-sev-moderate">{b.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
-          <div className="mt-3 flex items-center gap-2"><Button onClick={run} disabled={!!busy || !!b.errors?.length}>{busy ? <Loader2 className="animate-spin" /> : <Play />}{busy ? busy : "Confirmar importação"}</Button></div>
+          <div className="mt-3 flex items-center gap-2"><Button onClick={run} disabled={!!busy || !!b.errors?.length || (b.sourceSystem === FRACTON_SOURCE_SYSTEM && !fractonConfirmed)}>{busy ? <Loader2 className="animate-spin" /> : <Play />}{busy ? busy : "Confirmar importação"}</Button></div>
         </Section>
       )}
       {report && <Section title="Relatório da importação"><ReportView r={report} /></Section>}

@@ -353,7 +353,7 @@ export function bundleFromWorkspaceV1(data: Rec, fileName: string): CanonBundle 
 export interface ParsedFile { name: string; entity: EntityName | null; records: Rec[]; kind: "csv" | "json" }
 
 /** Lê arquivos enviados e monta o pacote canônico com o formato detectado. */
-export function buildBundle(files: Array<{ name: string; text: string; entityOverride?: EntityName | null }>): { bundle: CanonBundle; parsed: ParsedFile[] } {
+export function buildBundle(files: Array<{ name: string; text: string; entityOverride?: EntityName | null }>, options: {fractonOffset?:string} = {}): { bundle: CanonBundle; parsed: ParsedFile[] } {
   const parsed: ParsedFile[] = [];
   let bundle: CanonBundle | null = null;
   const warnings: string[] = [];
@@ -372,7 +372,7 @@ export function buildBundle(files: Array<{ name: string; text: string; entityOve
       bundle.backupTables = data.tables as Record<string, Rec[]>;
       continue;
     }
-    if (isFractonBackup(data)) { bundle = bundleFromFracton(data, f.name); continue; }
+    if (isFractonBackup(data)) { bundle = bundleFromFracton(data, f.name, options.fractonOffset ?? "-03:00"); continue; }
     if (isRec(data) && Array.isArray(data.substances) && Array.isArray(data.logs)) { bundle = bundleFromWorkspaceV1(data, f.name); continue; }
     if (isRec(data) && (Array.isArray(data.experiences) || (Array.isArray(data.sessions) && (data.piruExportVersion === 2 || typeof data.appVersion === "string")))) {
       const preview = parsePiruBackup(data);
