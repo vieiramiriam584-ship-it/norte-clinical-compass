@@ -740,7 +740,145 @@ const methadone = baseSubstance(
   },
 );
 
-const catalog = [cocaine, clonazepam, clonidine, alcohol, methadone];
+
+// EXPANSÃO DE REFERÊNCIA, 2026-11-13: somente dados de rotulagem regulatória identificada.
+// Cada perfil é parcial e editável. Tmax PK não é pico de efeito ou receptor occupancy.
+interface AdditionalSpec {
+  id:string;name:string;generic:string;drugClass:string;aliases:string[];mechanism:string;
+  targets:string[];indications:string;notes:string;warnings:string;adverse:string[];
+  source:string; tmax?:[number,number]; halfLife?:[number,number];
+  release?:string; form?:string; metabolic:string; interaction:string;
+}
+const ADDITIONAL_SPECS:AdditionalSpec[] = [
+  {
+    id:"seed-sertraline-oral",name:"Sertralina",generic:"Sertralina",drugClass:"Antidepressivo ISRS",
+    aliases:["Sertraline","Zoloft","Cloridrato de sertralina"],
+    mechanism:"Inibição seletiva do transportador de serotonina (SERT/SLC6A4); o efeito antidepressivo clínico é tardio e não acompanha diretamente o Tmax plasmático.",
+    targets:["SERT"],indications:"Depressão maior, transtorno obsessivo-compulsivo, pânico, TEPT, ansiedade social e transtorno disfórico pré-menstrual conforme bula e jurisdição.",
+    notes:"Bula: concentração máxima após 4,5–8,4 h de administrações orais repetidas; meia-vida terminal média de aproximadamente 26 h. Não projetar a resposta antidepressiva por curva PK.",
+    warnings:"Síndrome serotoninérgica; interações com IMAO/outros serotoninérgicos; risco de sangramento, hiponatremia, ativação de mania/hipomania, ideação suicida em faixas etárias específicas.",
+    adverse:["Náusea","Diarreia","Alterações do sono","Disfunção sexual","Tremor"],
+    source:"https://dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid=c614be38-cb45-44a1-b78e-0cdfc0691618&type=display",
+    tmax:[270,504],halfLife:[1560,1560],form:"Comprimido",release:"Imediata (IR)",
+    metabolic:"Metabolismo hepático extensivo e formação de N-desmetilsertralina. Não atribuir fração de clearance a uma CYP sem dados da formulação.",
+    interaction:"IMAO e outros serotoninérgicos: risco de síndrome serotoninérgica; antiagregantes e anticoagulantes: aumento de risco de sangramento.",
+  },
+  {
+    id:"seed-fluoxetine-oral",name:"Fluoxetina",generic:"Fluoxetina",drugClass:"Antidepressivo ISRS",
+    aliases:["Fluoxetine","Prozac","Cloridrato de fluoxetina"],
+    mechanism:"Inibição do SERT. Norfluoxetina é metabólito farmacologicamente ativo; persistência e inibição de CYP2D6 podem manter interações durante semanas após suspensão.",
+    targets:["SERT","CYP2D6 (inibição/interações)"],indications:"Depressão maior, TOC, bulimia nervosa e transtorno do pânico, entre outros usos conforme jurisdição.",
+    notes:"Bula: Tmax de 6–8 h após dose oral única; t1/2 da fluoxetina 1–3 dias após dose aguda e 4–6 dias com uso crônico, e da norfluoxetina 4–16 dias. Não é válido representar todos estes estados por curva única.",
+    warnings:"Síndrome serotoninérgica; longa persistência após suspensão; interação com IMAO, CYP2D6, risco de ativação de mania e ideação suicida em grupos etários específicos.",
+    adverse:["Insônia ou sonolência","Náusea","Agitação","Disfunção sexual","Alterações do apetite"],
+    source:"https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=97960730-432e-4e94-bb4e-62a3157270a8",
+    metabolic:"CYP2D6 e outras vias; norfluoxetina ativa. Meia-vida muito diferente entre exposição aguda e estado de equilíbrio.",
+    interaction:"IMAO, linezolida e outros serotoninérgicos: síndrome serotoninérgica. Inibição de CYP2D6 pode aumentar exposição de substratos clínicos relevantes.",
+  },
+  {
+    id:"seed-quetiapine-ir-oral",name:"Quetiapina",generic:"Quetiapina",drugClass:"Antipsicótico atípico",
+    aliases:["Quetiapine","Seroquel","Fumarato de quetiapina"],
+    mechanism:"Antagonismo de receptores dopaminérgicos e serotoninérgicos, histamínicos e adrenérgicos; norquetiapina possui perfil farmacodinâmico distinto. Ocupação D2 ou sedação não podem ser deduzidas de uma curva PK simplificada.",
+    targets:["D2","5-HT2A","H1","α1-adrenérgico"],indications:"Esquizofrenia, transtorno bipolar e outros usos conforme formulação/rotulagem.",
+    notes:"Perfil oral IR: Tmax cerca de 1,5 h, meia-vida terminal média de 6 h. Formulação XR tem farmacocinética diferente e NÃO deve ser inferida a partir de registro sem apresentação.",
+    warnings:"Sedação, hipotensão ortostática, ganho de peso e alterações metabólicas; QTc em contextos de risco, síndrome neuroléptica maligna; atenção a outros depressores e CYP3A4.",
+    adverse:["Sedação","Hipotensão ortostática","Boca seca","Aumento de apetite e peso","Alterações lipídicas e glicêmicas"],
+    source:"https://www.dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid=cb989abf-7d73-4ab9-a07f-a8c9de50389f&type=display",
+    tmax:[90,90],halfLife:[360,360],form:"Comprimido IR",release:"Imediata (IR)",
+    metabolic:"Metabolismo hepático predominante por CYP3A4, com formação de metabólitos, incluindo norquetiapina.",
+    interaction:"Inibidores/indutores potentes de CYP3A4 podem modificar exposição. Depressores do SNC potencializam comprometimento psicomotor e sedação.",
+  },
+  {
+    id:"seed-olanzapine-oral",name:"Olanzapina",generic:"Olanzapina",drugClass:"Antipsicótico atípico",
+    aliases:["Olanzapine","Zyprexa"],
+    mechanism:"Antagonismo multimodal de receptores dopaminérgicos D2, serotoninérgicos 5-HT2A, histamínicos H1, muscarínicos e adrenérgicos. Efeito antipsicótico não é diretamente proporcional ao nível PK relativo.",
+    targets:["D2","5-HT2A","H1","M1-M5","α1-adrenérgico"],indications:"Esquizofrenia e episódios maníacos/mistos do transtorno bipolar, conforme formulação e legislação.",
+    notes:"Bula: Tmax oral ~6 h, meia-vida de 21–54 h (5º–95º percentil). A tabagismo, idade e outros fatores modificam depuração; curva não é previsão individual.",
+    warnings:"Ganho de peso, alterações metabólicas e hiperglicemia; sedação, hipotensão, síndrome neuroléptica maligna; maior mortalidade em idosos com psicose associada à demência.",
+    adverse:["Sedação","Aumento de apetite","Ganho de peso","Resistência à insulina","Hipotensão ortostática"],
+    source:"https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=96165590-b287-0ed9-3723-752af59aedad",
+    tmax:[360,360],halfLife:[1260,3240],form:"Comprimido",release:"Imediata (IR)",
+    metabolic:"Biotransformação hepática por glucuronidação e oxidação; CYP1A2 contribui, e tabagismo pode aumentar depuração. Dependente de paciente e formulação.",
+    interaction:"Depressores do SNC: possível sedação aditiva. Tabagismo, inibidores e indutores de CYP1A2 podem modificar exposição.",
+  },
+  {
+    id:"seed-diazepam-oral",name:"Diazepam",generic:"Diazepam",drugClass:"Benzodiazepínico de ação prolongada",
+    aliases:["Diazepam","Valium","Dienpax"],
+    mechanism:"Modulador alostérico positivo GABA-A em receptores sensíveis ao sítio benzodiazepínico; aumenta ação do GABA, com efeitos ansiolíticos, anticonvulsivantes, relaxantes musculares e sedativos.",
+    targets:["Receptor GABA-A (sítio benzodiazepínico)"],indications:"Ansiedade em situações específicas, espasticidade, convulsões e outros usos sob protocolos e legislação.",
+    notes:"Bula: Tmax oral médio 1–1,5 h (intervalo 0,25–2,5 h); t1/2 terminal pode chegar a 48 h e desmetildiazepam ativo a 100 h. A bula não fornece uma faixa inferior geral válida; não gerar curva PK individual.",
+    warnings:"Sedação, prejuízo cognitivo, dependência e abstinência; associação com opioides e álcool pode causar depressão respiratória grave, coma ou morte.",
+    adverse:["Sonolência","Amnésia","Ataxia","Prejuízo psicomotor","Depressão respiratória em coexposições"],
+    source:"https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=41d6e67d-3ae5-6aba-e054-00144ff8d46c",
+    metabolic:"CYP3A4/CYP2C19 → N-desmetildiazepam e temazepam ativos; formação de oxazepam e glucuronidação; a meia-vida dos metabólitos difere da molécula precursora.",
+    interaction:"Opioides, etanol e outros depressores do SNC podem amplificar depressão respiratória, sedação e prejuízo psicomotor.",
+  },
+];
+function additionalReference(s: AdditionalSpec):Substance {
+  const pkEntries:Record<string,Partial<PKEvent>> = {};
+  if(s.tmax)pkEntries["Pico"]={label:"Pico plasmático (Tmax)",min:s.tmax[0]/60,max:s.tmax[1]/60,unit:"horas",ref:s.source,notes:"Rotulagem populacional, não pico clínico."};
+  if(s.halfLife)pkEntries["Meia-vida"]={min:s.halfLife[0]/60,max:s.halfLife[1]/60,unit:"horas",ref:s.source,notes:"Intervalos populacionais; não especificam resposta individual nem metabólitos ativos."};
+  const curve:Substance["curveProfiles"]=s.tmax&&s.halfLife?[{
+    id:s.id+"-oral-profile",label:s.form+" — perfil PK de referência",route:"Oral",formulation:s.form||"Comprimido",
+    release:s.release||"Imediata (IR)",absorptionLagMin:null,absorptionLagMax:null,
+    effectOnsetMin:null,effectOnsetMax:null,tmaxMin:s.tmax[0],tmaxMax:s.tmax[1],
+    halfLifeMin:s.halfLife[0],halfLifeMax:s.halfLife[1],effectDurationMin:null,effectDurationMax:null,
+    doseScaling:"shape_only",doseRangeMin:null,doseRangeMax:null,doseRangeUnit:"",referenceDose:null,
+    confidence:"parcial",population:"População estudada conforme bula; várias comorbidades e formulações exigem revisão",
+    source:s.source,model:"temporal_proxy",
+    limitations:"Exposição relativa adimensional (PK); não estima receptores, ação terapêutica, sedação, concentração individual ou segurança.",
+    notes:s.notes,
+  }]:[];
+  if(s.name==="Quetiapina"&&curve)curve.push({
+    id:s.id+"-xr-unparameterized",label:"Comprimido de liberação prolongada (XR) — sem modelo nesta ficha",
+    route:"Oral",formulation:"Comprimido XR",release:"Prolongada (XR)",absorptionLagMin:null,absorptionLagMax:null,
+    effectOnsetMin:null,effectOnsetMax:null,tmaxMin:null,tmaxMax:null,halfLifeMin:null,halfLifeMax:null,
+    effectDurationMin:null,effectDurationMax:null,doseScaling:"not_estimable",doseRangeMin:null,doseRangeMax:null,
+    doseRangeUnit:"",referenceDose:null,confidence:"parcial",population:"XR — não parametrizada nesta referência",
+    source:s.source,limitations:"Evita inferência incorreta de formulação IR em registro sem apresentação.",notes:"Checar bula XR específica."});
+  return baseSubstance(s.id,s.name,s.generic,s.drugClass,{
+    synonyms:s.aliases,brands:[],subclasses:[],routes:["Oral"],forms:[s.form||"Comprimido oral"],
+    presentation:s.form||"Apresentação oral específica a confirmar",release:[s.release||"Conforme rotulagem"],
+    mechanism:s.mechanism,targets:s.targets,indications:s.indications,
+    targetActions:s.targets.map((target,i)=>({
+      id:s.id+"-target-"+i,target,system:"Sistema farmacodinâmico",action:"Alvo de ação descrito em bula",
+      affinityValue:"",affinityMetric:"",potencyValue:"",efficacy:"",
+      selectivity:"Não quantificada",functionalNotes:s.mechanism,
+      experimentalContext:"Descrição qualitativa de mecanismo, não medição de ocupação",
+      evidence:"Bula regulatória; não fornece curva de resposta no alvo",source:s.source,
+    })),
+    clinicalUses:[{
+      id:s.id+"-use",indication:s.indications,regulatoryStatus:"Verificar bula específica e jurisdição",
+      population:"Segundo indicação da rotulagem",evidenceLevel:"Bula regulatória",
+      responseLatency:"Não determinada pelo Tmax; depende de desfecho e regime clínico",
+      outcomeMeasures:"Resposta clínica e tolerabilidade conforme doença",
+      limitations:"Descrição resumida; não constitui recomendação posológica nem substitui avaliação individual.",
+      source:s.source,
+    }],
+    profileNotes:s.notes,notes:"Ficha de referência em revisão. Parâmetros verificados na fonte indicada, porém o conjunto dos campos não está auditado para uso clínico automatizado.",
+    sourceLinks:[s.source],pk:makePK(s.id,pkEntries),curveProfiles:curve,
+    pkProps:{
+      "Absorção":{text:s.tmax?"Tmax documentado: "+(s.tmax[0]/60)+"–"+(s.tmax[1]/60)+" horas.":s.notes,ref:s.source},
+      "Meia-vida de eliminação":{text:s.halfLife?(s.halfLife[0]/60)+"–"+(s.halfLife[1]/60)+" horas (da molécula precursora).":"Variabilidade incompatível com um perfil simplificado universal.",ref:s.source},
+      "Metabolismo":{text:s.metabolic,ref:s.source},
+      "Interações":{text:s.interaction,ref:s.source},
+    },
+    benefits:[],adverse:s.adverse.map((v,i)=>effect(s.id+"-adverse-"+i,v,"Efeitos adversos","Eventos possíveis documentados em bula; intensidade individual desconhecida.",s.source,"moderada")),
+    contraindications:"Revisar bula atual e histórico clínico, especialmente hipersensibilidade e associações formalmente contraindicadas.",
+    warnings:s.warnings,emergencySigns:"Sintomas graves, alterações de consciência, crises convulsivas, dificuldade respiratória, arritmia ou síndrome sistêmica exigem avaliação imediata.",
+    interactions:[{id:s.id+"-rule",with:"Outros medicamentos e substâncias concomitantes",type:"Revisão de interação específica",mechanism:s.interaction,
+      severity:"moderada",evidence:"parcial",caution:"Consultar interações específicas e diretrizes; a descrição genérica não quantifica gravidade.",source:s.source,reviewedAt:"2026-11-13",limitations:"Não é regra específica de par; não converter automaticamente em alerta individual."}],
+    evidence:[evidenceItem(s.id+"-label","Prescribing information — "+s.name,s.source,"DailyMed / FDA",
+      "Bula regulatória","alta",s.notes,"parcial",{population:"Conforme estudos e indicação da bula",limitations:"Variáveis individuais, formulação e outros medicamentos podem modificar PK/PD."})],
+    monitoring:[{id:s.id+"-monitor",parameter:"Eficácia, eventos adversos e interações",rationale:"Monitoramento individual e contextual",
+      baseline:"Sintomas, função orgânica e medicamentos concomitantes",
+      followup:"Conforme indicação e reavaliação clínica",frequency:"Individualizada",referenceContext:"Informações de segurança em bula",
+      interpretationLimits:"A curva de exposição relativa não prediz desfecho clínico.",source:s.source}],
+    tags:["REFERÊNCIA", "BULA", "REVISÃO NECESSÁRIA"],
+  });
+}
+
+const catalog = [cocaine, clonazepam, clonidine, alcohol, methadone, ...ADDITIONAL_SPECS.map(additionalReference)];
 
 /** Cria cópias imutáveis para que editar uma ficha não altere o seed em memória. */
 export function buildReferenceSubstances(): Substance[] {

@@ -143,10 +143,11 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
   // Historical diaries often omit formulation. Only allow a *single* route-specific
   // source-backed profile as an illustrative hypothesis; never choose among IR/ER.
   if (!form) {
-    const candidates = (substance.curveProfiles ?? []).filter(p =>
-      canonicalRoute(p.route) === route && Boolean(p.source) && p.tmaxMin != null && p.halfLifeMin != null &&
-      validateCurveProfile(p).length === 0);
-    return candidates.length === 1 ? candidates[0]! : null;
+    const candidates = (substance.curveProfiles ?? []).filter(p => canonicalRoute(p.route) === route);
+    if (candidates.length !== 1) return null; // Even a placeholder XR profile makes formulation ambiguous.
+    const candidate = candidates[0]!;
+    return candidate.source && candidate.tmaxMin != null && candidate.halfLifeMin != null &&
+      validateCurveProfile(candidate).length === 0 ? candidate : null;
   }
 
   const logRelease = releaseFamily(log.formulation);

@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingBlock } from "@/components/kit";
 import { useApp } from "@/lib/db/use-app";
 import { DoseDialog } from "@/components/doses/DoseDialog";
+import { MoodCheckinDialog } from "@/components/journal/MoodCheckinDialog";
 import { CurvesPage } from "./curvas";
 import { fmtDateTime } from "@/lib/format";
 
@@ -24,6 +25,7 @@ function SessionDetail(){
     <div className="flex flex-wrap items-center justify-between gap-2">
       <Button asChild size="sm" variant="outline"><Link to="/sessoes">Todas as sessões</Link></Button>
       <DoseDialog ws={ws} preset={{session_id:sessionId}} trigger={<Button>+ Adicionar exposição nesta sessão</Button>}/>
+      <MoodCheckinDialog relatedDoseIds={ws.doses.filter(d=>d.session_id===sessionId&&!d.archived).map(d=>d.id)} trigger={<Button variant="secondary">+ Check-in desta sessão</Button>}/>
     </div>
     <CurvesPage sessionId={sessionId}/>
     {(notes.length>0||session.body||checkins.length>0)&&<section className="rounded-lg border border-border p-4">

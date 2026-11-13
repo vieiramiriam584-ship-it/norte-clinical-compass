@@ -7,13 +7,18 @@ describe("reference pharmacology catalog", () => {
   const substances = buildReferenceSubstances();
 
   it("contains prior profiles and adds documented oral methadone without replacing them", () => {
-    expect(substances).toHaveLength(5);
+    expect(substances).toHaveLength(10);
     expect(substances.map((s) => s.id).sort()).toEqual([
       "seed-alcohol-ethanol",
       "seed-clonazepam",
       "seed-clonidine",
       "seed-cocaine-intranasal",
+      "seed-diazepam-oral",
+      "seed-fluoxetine-oral",
       "seed-methadone-oral",
+      "seed-olanzapine-oral",
+      "seed-quetiapine-ir-oral",
+      "seed-sertraline-oral",
     ]);
     for (const substance of substances.filter((item) => item.id !== "seed-alcohol-ethanol")) {
       expect(substance.demo).toBe(false);
