@@ -50,7 +50,7 @@ export async function createPatient(
   const code=v.code.trim();
   if(!code || code.length>80)throw new Error("Identificador inválido.");
   const {data,error}=await supabase.from("clinical_patients").insert({
-    user_id,code,display_label:v.display_label.trim(),
+    user_id,code,display_label:(v.display_label??"").trim(),
   }).select("*").single();
   if(error||!data)throw new Error(error?.message || "Não foi possível criar o paciente.");
   return data;
@@ -59,7 +59,7 @@ export async function updatePatient(id:string, v:Partial<T["clinical_patients"][
   await ensureUser();
   const allow=["display_label","age","psychiatric","confirmed_diagnoses","neurodevelopmental","cognitive_baseline",
     "substance_use_history","current_treatment","risk_history","safety_plan","care_notes","archived"] as const;
-  const patch:Object = Object.fromEntries(allow.filter(k=>Object.prototype.hasOwnProperty.call(v,k)).map(k=>[k,v[k]]));
+  const patch: T["clinical_patients"]["Update"] = Object.fromEntries(allow.filter(k=>Object.prototype.hasOwnProperty.call(v,k)).map(k=>[k,v[k]]));
   const {data,error}=await supabase.from("clinical_patients").update(patch).eq("id",id).select("*").single();
   if(error||!data)throw new Error(error?.message||"Erro ao salvar contexto clínico.");
   return data;
