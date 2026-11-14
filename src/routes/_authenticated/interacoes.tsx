@@ -1,3 +1,4 @@
+import { PatientAnalysisGate } from "@/components/patients/PatientAnalysisGate";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -17,7 +18,7 @@ import { fmtDateTime, fromLocalInput, toLocalInput } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/interacoes")({
   head: () => ({ meta: [{ title: "Interações — Norte Clinical Sync" }, { name: "description", content: "Motor contextual de interações farmacológicas com regras editáveis e rastreáveis." }] }),
-  component: InteractionsPage,
+  component: ()=><PatientAnalysisGate area="Interações"><InteractionsPage/></PatientAnalysisGate>,
 });
 
 const RULE_SPECS: FieldSpec[] = [

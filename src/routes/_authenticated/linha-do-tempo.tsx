@@ -1,3 +1,4 @@
+import { PatientAnalysisGate } from "@/components/patients/PatientAnalysisGate";
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Activity, BookOpen, FlaskConical, HeartPulse, Network, Sparkles, Stethoscope } from "lucide-react";
@@ -15,7 +16,7 @@ import { normalize, positionLabel } from "@/lib/domain";
 
 export const Route = createFileRoute("/_authenticated/linha-do-tempo")({
   head: () => ({ meta: [{ title: "Linha do tempo — Norte Clinical Sync" }, { name: "description", content: "Doses, sinais vitais, sintomas, efeitos, diário e interações em uma só linha do tempo." }] }),
-  component: TimelinePage,
+  component: ()=><PatientAnalysisGate area="Linha do tempo"><TimelinePage/></PatientAnalysisGate>,
 });
 
 const ICON: Record<TimelineKind, typeof Activity> = { dose: FlaskConical, vital: HeartPulse, symptom: Stethoscope, journal: BookOpen, effect: Sparkles, assessment: Network, orthostatic: Activity };

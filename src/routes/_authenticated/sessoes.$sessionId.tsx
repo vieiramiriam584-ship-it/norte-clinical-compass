@@ -1,3 +1,4 @@
+import { PatientAnalysisGate } from "@/components/patients/PatientAnalysisGate";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { LoadingBlock } from "@/components/kit";
@@ -9,7 +10,7 @@ import { fmtDateTime } from "@/lib/format";
 
 export const Route=createFileRoute("/_authenticated/sessoes/$sessionId")({
   head:()=>({meta:[{title:"Detalhes da sessão — Norte"}]}),
-  component:SessionDetail,
+  component: ()=><PatientAnalysisGate area="Detalhe da sessão"><SessionDetail/></PatientAnalysisGate>,
 });
 function SessionDetail(){
   const {sessionId}=Route.useParams();
