@@ -1,3 +1,4 @@
+import { PatientAnalysisGate } from "@/components/patients/PatientAnalysisGate";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -12,7 +13,7 @@ import { fmtDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/sessoes/")({
   head:()=>({meta:[{title:"Sessões farmacológicas — Norte"}]}),
-  component:SessionsPage,
+  component: ()=><PatientAnalysisGate area="Sessões"><SessionsPage/></PatientAnalysisGate>,
 });
 
 function SessionsPage(){
