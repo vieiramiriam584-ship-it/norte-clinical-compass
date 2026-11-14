@@ -25,13 +25,14 @@ export const NAV = [
   { to: "/interpretacao-clinica", label: "Interpretação clínica", icon: ClipboardList },
   { to: "/comparador", label: "Comparador", icon: GitCompare },
   { to: "/fontes", label: "Fontes", icon: LibraryBig },
-  { to: "/perfil-clinico", label: "Perfil clínico", icon: UserRound },
+  { to: "/pacientes", label: "Pacientes", icon: UserRound },
+  { to: "/perfil-clinico", label: "Perfil legado (conta)", icon: UserRound },
   { to: "/configuracoes", label: "Dados e configurações", icon: Settings },
 ] as const;
 
 /** Ações fixas da navegação inferior no celular; o restante fica no painel "Mais". */
 const BOTTOM = [
-  { to: "/perfil-clinico", label: "Paciente", icon: UserRound },
+  { to: "/pacientes", label: "Paciente", icon: UserRound },
   { to: "/exposicoes", label: "Exposições", icon: Syringe },
   { to: "/curvas", label: "Curvas", icon: LineChart },
   { to: "/diario", label: "Diário", icon: BookOpen },
@@ -80,6 +81,7 @@ function Brand({ compact }: { compact?: boolean }) {
 /** Botão principal "Registrar exposição": reaproveita o formulário existente de exposição. */
 function AddExposure({ variant }: { variant: "fab" | "sidebar" }) {
   const { ws, ready } = useApp();
+  const navigate=useNavigate();
   const button = variant === "fab" ? (
     <button
       type="button"
@@ -99,7 +101,10 @@ function AddExposure({ variant }: { variant: "fab" | "sidebar" }) {
     </button>
   );
   if (!ready) return button;
-  return <DoseDialog ws={ws} trigger={button} />;
+  return <DoseDialog ws={ws} trigger={button} onSaved={(_dose,patientId)=>{
+    if(patientId)navigate({to:"/pacientes/$patientId",params:{patientId}});
+    else navigate({to:"/curvas"});
+  }} />;
 }
 
 export function AppShell() {
