@@ -3,6 +3,7 @@
  * This script outputs SQL and does NOT access database credentials.
  */
 import { CURATED_INDEX } from "../src/lib/library/curated-index";
+import { mkdirSync } from "node:fs";
 type SeedEntry = (typeof CURATED_INDEX)[number];
 const q=(s:string)=>"'"+s.replace(/'/g,"''")+"'";
 const j=(v:unknown)=>q(JSON.stringify(v))+"::jsonb";
@@ -42,7 +43,11 @@ const sorted=[...CURATED_INDEX].sort((a,b)=>Number(Boolean(b.seed))-Number(Boole
 const detailed=sorted.filter(e=>e.seed).length;
 if(sorted.length<175||detailed<10)throw new Error("Catálogo incompleto: "+sorted.length+" entradas, "+detailed+" perfis.");
 console.log("LIBRARY_COUNTS|"+JSON.stringify({total:sorted.length,detailed,nominal:sorted.length-detailed}));
+const sqlAll:string[]=[];
 for(let i=0;i<sorted.length;i+=8){
  const sql=sorted.slice(i,i+8).map(rowSql).join("\n");
+ sqlAll.push(sql);
  console.log("LIBSQL|"+JSON.stringify({part:i/8+1,total:Math.ceil(sorted.length/8),sql}));
 }
+mkdirSync("artifacts",{recursive:true});
+await Bun.write("artifacts/pharmacore-library-bootstrap.sql","-- Generated from pinned code, idempotent source reference bootstrap.\nBEGIN;\n"+sqlAll.join("\n")+"\nCOMMIT;\n");
