@@ -135,6 +135,145 @@ export type Database = {
           },
         ]
       }
+      clinical_patients: {
+        Row: {
+          id: string
+          user_id: string
+          code: string
+          display_label: string
+          age: number | null
+          psychiatric: string
+          confirmed_diagnoses: Json
+          neurodevelopmental: string
+          cognitive_baseline: string
+          substance_use_history: string
+          current_treatment: string
+          risk_history: string
+          safety_plan: string
+          care_notes: string
+          archived: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id?: string
+          code: string
+          display_label?: string
+          age?: number | null
+          psychiatric?: string
+          confirmed_diagnoses?: Json
+          neurodevelopmental?: string
+          cognitive_baseline?: string
+          substance_use_history?: string
+          current_treatment?: string
+          risk_history?: string
+          safety_plan?: string
+          care_notes?: string
+          archived?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          code?: string
+          display_label?: string
+          age?: number | null
+          psychiatric?: string
+          confirmed_diagnoses?: Json
+          neurodevelopmental?: string
+          cognitive_baseline?: string
+          substance_use_history?: string
+          current_treatment?: string
+          risk_history?: string
+          safety_plan?: string
+          care_notes?: string
+          archived?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+        ]
+      }
+      patient_exposure_links: {
+        Row: {
+          id: string
+          user_id: string
+          patient_id: string
+          dose_entry_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id?: string
+          patient_id: string
+          dose_entry_id: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          patient_id?: string
+          dose_entry_id?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "patient_exposure_links_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "clinical_patients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patient_exposure_links_dose_entry_id_fkey"
+            columns: ["dose_entry_id"]
+            isOneToOne: true
+            referencedRelation: "dose_entries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      patient_checkin_links: {
+        Row: {
+          id: string
+          user_id: string
+          patient_id: string
+          checkin_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id?: string
+          patient_id: string
+          checkin_id: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          patient_id?: string
+          checkin_id?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "patient_checkin_links_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "clinical_patients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patient_checkin_links_checkin_id_fkey"
+            columns: ["checkin_id"]
+            isOneToOne: true
+            referencedRelation: "checkins"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       clinical_profiles: {
         Row: {
           age: number | null

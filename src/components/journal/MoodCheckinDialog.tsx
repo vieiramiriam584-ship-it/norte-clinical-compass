@@ -5,10 +5,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { currentUser, insertRow, useMutate } from "@/lib/db/workspace";
+import { assignCheckin, usePatientMutate } from "@/lib/db/patients";
 import { fromLocalInput, toLocalInput, localTimeZone } from "@/lib/format";
 
-export function MoodCheckinDialog({trigger,relatedDoseIds=[]}:{trigger:React.ReactNode;relatedDoseIds?:string[]}){
+export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId}:{trigger:React.ReactNode;relatedDoseIds?:string[];patientId?:string}){
   const mutate=useMutate();
+  const patientMutate=usePatientMutate();
   const [open,setOpen]=useState(false);
   const [at,setAt]=useState(new Date().toISOString());
   const [overall,setOverall]=useState("regular");
@@ -33,12 +35,14 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[]}:{trigger:React.Rea
       if(Object.values(sleep).some(v=>v!=null&&(!Number.isFinite(v)||v<0)) || (sleep.hours!=null&&sleep.hours>24)){
         toast.error("Confira os dados de sono.");return;
       }
-      await mutate(()=>insertRow("checkins",{
+      const saved=await mutate(()=>insertRow("checkins",{
         user_id:user.id,at,kind:"humor",overall,notes,
         timezone:localTimeZone(),certainty:"autorrelato",
         scores:{humor:mood,ansiedade:anxiety,energia:energy,qualidade_sono:sleepQuality},
         sleep,related_dose_ids:relatedDoseIds,
       }));
+      if(patientId){try{await patientMutate(()=>assignCheckin(patientId,saved.id));}
+        catch(e){toast.error("Check-in salvo, mas não foi vinculado ao paciente: "+(e as Error).message);setOpen(false);return;}}
       toast.success("Check-in de humor registrado.");
       setOpen(false);setNotes("");
     }catch(e){toast.error((e as Error).message);}
