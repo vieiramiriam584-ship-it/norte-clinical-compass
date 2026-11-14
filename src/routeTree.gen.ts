@@ -24,9 +24,11 @@ import { Route as AuthenticatedInteligenciaRouteImport } from './routes/_authent
 import { Route as AuthenticatedInteracoesRouteImport } from './routes/_authenticated/interacoes'
 import { Route as AuthenticatedInterpretacaoClinicaRouteImport } from './routes/_authenticated/interpretacao-clinica'
 import { Route as AuthenticatedLinhaDoTempoRouteImport } from './routes/_authenticated/linha-do-tempo'
+import { Route as AuthenticatedPacientesRouteImport } from './routes/_authenticated/pacientes'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
 import { Route as AuthenticatedPerfilClinicoRouteImport } from './routes/_authenticated/perfil-clinico'
 import { Route as AuthenticatedSinaisVitaisRouteImport } from './routes/_authenticated/sinais-vitais'
+import { Route as AuthenticatedPacientesPatientIdRouteImport } from './routes/_authenticated/pacientes.$patientId'
 import { Route as AuthenticatedSessoesIndexRouteImport } from './routes/_authenticated/sessoes.index'
 import { Route as AuthenticatedSessoesSessionIdRouteImport } from './routes/_authenticated/sessoes.$sessionId'
 import { Route as AuthenticatedSubstanciasIndexRouteImport } from './routes/_authenticated/substancias.index'
@@ -110,6 +112,11 @@ const AuthenticatedLinhaDoTempoRoute =
     path: '/linha-do-tempo',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedPacientesRoute = AuthenticatedPacientesRouteImport.update({
+  id: '/pacientes',
+  path: '/pacientes',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedPainelRoute = AuthenticatedPainelRouteImport.update({
   id: '/painel',
   path: '/painel',
@@ -126,6 +133,12 @@ const AuthenticatedSinaisVitaisRoute =
     id: '/sinais-vitais',
     path: '/sinais-vitais',
     getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedPacientesPatientIdRoute =
+  AuthenticatedPacientesPatientIdRouteImport.update({
+    id: '/$patientId',
+    path: '/$patientId',
+    getParentRoute: () => AuthenticatedPacientesRoute,
   } as any)
 const AuthenticatedSessoesIndexRoute =
   AuthenticatedSessoesIndexRouteImport.update({
@@ -167,9 +180,11 @@ export interface FileRoutesByFullPath {
   '/interacoes': typeof AuthenticatedInteracoesRoute
   '/interpretacao-clinica': typeof AuthenticatedInterpretacaoClinicaRoute
   '/linha-do-tempo': typeof AuthenticatedLinhaDoTempoRoute
+  '/pacientes': typeof AuthenticatedPacientesRouteWithChildren
   '/painel': typeof AuthenticatedPainelRoute
   '/perfil-clinico': typeof AuthenticatedPerfilClinicoRoute
   '/sinais-vitais': typeof AuthenticatedSinaisVitaisRoute
+  '/pacientes/$patientId': typeof AuthenticatedPacientesPatientIdRoute
   '/sessoes/$sessionId': typeof AuthenticatedSessoesSessionIdRoute
   '/substancias/$id': typeof AuthenticatedSubstanciasIdRoute
   '/sessoes/': typeof AuthenticatedSessoesIndexRoute
@@ -190,9 +205,11 @@ export interface FileRoutesByTo {
   '/interacoes': typeof AuthenticatedInteracoesRoute
   '/interpretacao-clinica': typeof AuthenticatedInterpretacaoClinicaRoute
   '/linha-do-tempo': typeof AuthenticatedLinhaDoTempoRoute
+  '/pacientes': typeof AuthenticatedPacientesRouteWithChildren
   '/painel': typeof AuthenticatedPainelRoute
   '/perfil-clinico': typeof AuthenticatedPerfilClinicoRoute
   '/sinais-vitais': typeof AuthenticatedSinaisVitaisRoute
+  '/pacientes/$patientId': typeof AuthenticatedPacientesPatientIdRoute
   '/sessoes/$sessionId': typeof AuthenticatedSessoesSessionIdRoute
   '/substancias/$id': typeof AuthenticatedSubstanciasIdRoute
   '/sessoes': typeof AuthenticatedSessoesIndexRoute
@@ -215,9 +232,11 @@ export interface FileRoutesById {
   '/_authenticated/interacoes': typeof AuthenticatedInteracoesRoute
   '/_authenticated/interpretacao-clinica': typeof AuthenticatedInterpretacaoClinicaRoute
   '/_authenticated/linha-do-tempo': typeof AuthenticatedLinhaDoTempoRoute
+  '/_authenticated/pacientes': typeof AuthenticatedPacientesRouteWithChildren
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
   '/_authenticated/perfil-clinico': typeof AuthenticatedPerfilClinicoRoute
   '/_authenticated/sinais-vitais': typeof AuthenticatedSinaisVitaisRoute
+  '/_authenticated/pacientes/$patientId': typeof AuthenticatedPacientesPatientIdRoute
   '/_authenticated/sessoes/$sessionId': typeof AuthenticatedSessoesSessionIdRoute
   '/_authenticated/substancias/$id': typeof AuthenticatedSubstanciasIdRoute
   '/_authenticated/sessoes/': typeof AuthenticatedSessoesIndexRoute
@@ -240,9 +259,11 @@ export interface FileRouteTypes {
     | '/interacoes'
     | '/interpretacao-clinica'
     | '/linha-do-tempo'
+    | '/pacientes'
     | '/painel'
     | '/perfil-clinico'
     | '/sinais-vitais'
+    | '/pacientes/$patientId'
     | '/sessoes/$sessionId'
     | '/substancias/$id'
     | '/sessoes/'
@@ -263,9 +284,11 @@ export interface FileRouteTypes {
     | '/interacoes'
     | '/interpretacao-clinica'
     | '/linha-do-tempo'
+    | '/pacientes'
     | '/painel'
     | '/perfil-clinico'
     | '/sinais-vitais'
+    | '/pacientes/$patientId'
     | '/sessoes/$sessionId'
     | '/substancias/$id'
     | '/sessoes'
@@ -287,9 +310,11 @@ export interface FileRouteTypes {
     | '/_authenticated/interacoes'
     | '/_authenticated/interpretacao-clinica'
     | '/_authenticated/linha-do-tempo'
+    | '/_authenticated/pacientes'
     | '/_authenticated/painel'
     | '/_authenticated/perfil-clinico'
     | '/_authenticated/sinais-vitais'
+    | '/_authenticated/pacientes/$patientId'
     | '/_authenticated/sessoes/$sessionId'
     | '/_authenticated/substancias/$id'
     | '/_authenticated/sessoes/'
@@ -410,6 +435,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedLinhaDoTempoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/pacientes': {
+      id: '/_authenticated/pacientes'
+      path: '/pacientes'
+      fullPath: '/pacientes'
+      preLoaderRoute: typeof AuthenticatedPacientesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/painel': {
       id: '/_authenticated/painel'
       path: '/painel'
@@ -430,6 +462,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/sinais-vitais'
       preLoaderRoute: typeof AuthenticatedSinaisVitaisRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/pacientes/$patientId': {
+      id: '/_authenticated/pacientes/$patientId'
+      path: '/$patientId'
+      fullPath: '/pacientes/$patientId'
+      preLoaderRoute: typeof AuthenticatedPacientesPatientIdRouteImport
+      parentRoute: typeof AuthenticatedPacientesRoute
     }
     '/_authenticated/sessoes/': {
       id: '/_authenticated/sessoes/'
@@ -462,6 +501,20 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AuthenticatedPacientesRouteChildren {
+  AuthenticatedPacientesPatientIdRoute: typeof AuthenticatedPacientesPatientIdRoute
+}
+
+const AuthenticatedPacientesRouteChildren: AuthenticatedPacientesRouteChildren =
+  {
+    AuthenticatedPacientesPatientIdRoute: AuthenticatedPacientesPatientIdRoute,
+  }
+
+const AuthenticatedPacientesRouteWithChildren =
+  AuthenticatedPacientesRoute._addFileChildren(
+    AuthenticatedPacientesRouteChildren,
+  )
+
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedBibliotecaRoute: typeof AuthenticatedBibliotecaRoute
   AuthenticatedComparadorRoute: typeof AuthenticatedComparadorRoute
@@ -474,6 +527,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedInteracoesRoute: typeof AuthenticatedInteracoesRoute
   AuthenticatedInterpretacaoClinicaRoute: typeof AuthenticatedInterpretacaoClinicaRoute
   AuthenticatedLinhaDoTempoRoute: typeof AuthenticatedLinhaDoTempoRoute
+  AuthenticatedPacientesRoute: typeof AuthenticatedPacientesRouteWithChildren
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
   AuthenticatedPerfilClinicoRoute: typeof AuthenticatedPerfilClinicoRoute
   AuthenticatedSinaisVitaisRoute: typeof AuthenticatedSinaisVitaisRoute
@@ -496,6 +550,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedInterpretacaoClinicaRoute:
     AuthenticatedInterpretacaoClinicaRoute,
   AuthenticatedLinhaDoTempoRoute: AuthenticatedLinhaDoTempoRoute,
+  AuthenticatedPacientesRoute: AuthenticatedPacientesRouteWithChildren,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,
   AuthenticatedPerfilClinicoRoute: AuthenticatedPerfilClinicoRoute,
   AuthenticatedSinaisVitaisRoute: AuthenticatedSinaisVitaisRoute,
