@@ -32,12 +32,24 @@ function BibliotecaPage() {
       sources:x.sourceUrls,kind:x.kind==="perfil_referencia"?"referencia":"nominal",
       status:"Não verificado",personalId:app.ws.substances.find(s=>s.library_slug===x.slug||normalize(s.name)===normalize(x.name))?.id ?? null,
     }));
-    const g:Item[] = global.map(x=>({
-      id:x.slug,name:x.name,className:x.drug_class||"Não classificada",categories:x.categories??[],
-      summary:x.summary||"Sem descrição validada",sources:(Array.isArray(x.sources)?x.sources:[]).map((r:unknown)=>typeof r==="string"?r:typeof r==="object"&&r&&"url"in r?String(r.url):"").filter(Boolean),
-      kind:x.completeness==="indice_nominal"?"nominal":"global",status:statusFor(app.ws,x).replace(/_/g," "),
-      personalId:app.ws.substances.find(s=>s.library_slug===x.slug)?.id??null,
-    }));
+    const curated=new Map(CURATED_INDEX.map(e=>[e.slug,e]));
+    const g:Item[] = global.map(x=>{
+      // Until the source database bootstrap has finished, expose the source-linked
+      // detailed reference bundled with the application instead of the nominal shell.
+      // Nothing is promoted to "verificado" automatically.
+      const fallback=curated.get(x.slug);
+      const localDetailed=x.completeness==="indice_nominal" && fallback?.seed;
+      return {
+        id:x.slug,name:x.name,className:localDetailed?(fallback!.drugClass):(x.drug_class||"Não classificada"),
+        categories:localDetailed?fallback!.categories:(x.categories??[]),
+        summary:localDetailed?fallback!.summary:(x.summary||"Sem descrição validada"),
+        sources:localDetailed?fallback!.sourceUrls:
+          (Array.isArray(x.sources)?x.sources:[]).map((r:unknown)=>typeof r==="string"?r:typeof r==="object"&&r&&"url"in r?String(r.url):"").filter(Boolean),
+        kind:localDetailed?"referencia":x.completeness==="indice_nominal"?"nominal":"global",
+        status:statusFor(app.ws,x).replace(/_/g," "),
+        personalId:app.ws.substances.find(s=>s.library_slug===x.slug)?.id??null,
+      } as Item;
+    });
     return [...g,...local].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
   },[library.data,app.ws]);
   const categories = useMemo(()=>[...new Set(items.flatMap(x=>x.categories))].sort(),[items]);

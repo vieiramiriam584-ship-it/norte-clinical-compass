@@ -26,11 +26,17 @@ export function CreateFromLibrary({ open, onOpenChange }: { open: boolean; onOpe
   const [chosen, setChosen] = useState<Candidate | null>(null);
   const [busy, setBusy] = useState(false);
   const candidates = useMemo<Candidate[]>(() => {
-    const global = (library.data?.substances ?? []).map(s => ({
-      key: "g:"+s.slug, name: s.name, category: s.drug_class || "Não classificada", summary: s.summary || "Ficha global",
-      sources: (Array.isArray(s.sources) ? s.sources : []).map((v: unknown) => typeof v === "string" ? v : typeof v === "object" && v && "url" in v ? String(v.url) : "").filter(Boolean),
-      seed: null, global: s, entry: null,
-    }));
+    const indexed=new Map(CURATED_INDEX.map(e=>[e.slug,e]));
+    const global = (library.data?.substances ?? []).map(s => {
+      const fallback=s.completeness==="indice_nominal" ? indexed.get(s.slug) : undefined;
+      return {
+        key: "g:"+s.slug, name:s.name, category: fallback?.seed?.drugClass || s.drug_class || "Não classificada",
+        summary:fallback?.seed?fallback.summary:(s.summary||"Ficha global"),
+        sources:fallback?.seed?fallback.sourceUrls:
+          (Array.isArray(s.sources)?s.sources:[]).map((v: unknown)=>typeof v==="string"?v:typeof v==="object"&&v&&"url" in v?String(v.url):"").filter(Boolean),
+        seed:fallback?.seed ?? null, global:s,entry:fallback??null,
+      };
+    });
     const canonical = new Set(global.map(s => normalize(s.name)));
     const local = CURATED_INDEX.filter(e => !canonical.has(normalize(e.name))).map(e => ({
       key: "l:"+e.slug, name: e.name, category: e.drugClass, summary: e.summary,
