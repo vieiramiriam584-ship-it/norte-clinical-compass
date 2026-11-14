@@ -1,0 +1,15 @@
+name: Export PharmaCore reference SQL
+on:
+  push:
+    branches:
+      - feature/library-db-bootstrap-nov2026
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Build reference library SQL from pinned TypeScript seeds
+        run: bun scripts/export-library-sql.ts
