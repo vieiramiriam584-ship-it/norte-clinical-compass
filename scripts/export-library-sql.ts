@@ -6,6 +6,7 @@ import { CURATED_INDEX } from "../src/lib/library/curated-index";
 type SeedEntry = (typeof CURATED_INDEX)[number];
 const q=(s:string)=>"'"+s.replace(/'/g,"''")+"'";
 const j=(v:unknown)=>q(JSON.stringify(v))+"::jsonb";
+const a=(v:string[])=>"ARRAY["+v.map(q).join(",")+"]::text[]";
 function rowSql(e:SeedEntry){
   const seed=e.seed?{...e.seed,sourceStatus:"nao_verificado"}:null;
   const detailed=Boolean(seed);
@@ -22,8 +23,8 @@ function rowSql(e:SeedEntry){
   ]:["Mecanismos validados","Alvos","Farmacocinética","Farmacodinâmica","Formulações","Interações específicas"];
   const values=[
     q(e.slug),q(e.name),q(e.generic),q(e.drugClass),
-    j(e.categories),j(e.synonyms),j(seed?.brands??[]),
-    q(e.summary),q(detailed?"perfil_referencia":"indice_nominal"),j(missing),
+    a(e.categories),a(e.synonyms),a(seed?.brands??[]),
+    q(e.summary),q(detailed?"perfil_referencia":"indice_nominal"),a(missing),
     j(payload),j(sources),"2"
   ];
   const assignments=detailed?
