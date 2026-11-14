@@ -22,10 +22,13 @@ import { Route as AuthenticatedExposicoesRouteImport } from './routes/_authentic
 import { Route as AuthenticatedFontesRouteImport } from './routes/_authenticated/fontes'
 import { Route as AuthenticatedInteligenciaRouteImport } from './routes/_authenticated/inteligencia'
 import { Route as AuthenticatedInteracoesRouteImport } from './routes/_authenticated/interacoes'
+import { Route as AuthenticatedInterpretacaoClinicaRouteImport } from './routes/_authenticated/interpretacao-clinica'
 import { Route as AuthenticatedLinhaDoTempoRouteImport } from './routes/_authenticated/linha-do-tempo'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
 import { Route as AuthenticatedPerfilClinicoRouteImport } from './routes/_authenticated/perfil-clinico'
 import { Route as AuthenticatedSinaisVitaisRouteImport } from './routes/_authenticated/sinais-vitais'
+import { Route as AuthenticatedSessoesIndexRouteImport } from './routes/_authenticated/sessoes.index'
+import { Route as AuthenticatedSessoesSessionIdRouteImport } from './routes/_authenticated/sessoes.$sessionId'
 import { Route as AuthenticatedSubstanciasIndexRouteImport } from './routes/_authenticated/substancias.index'
 import { Route as AuthenticatedSubstanciasIdRouteImport } from './routes/_authenticated/substancias.$id'
 
@@ -95,6 +98,12 @@ const AuthenticatedInteracoesRoute = AuthenticatedInteracoesRouteImport.update({
   path: '/interacoes',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedInterpretacaoClinicaRoute =
+  AuthenticatedInterpretacaoClinicaRouteImport.update({
+    id: '/interpretacao-clinica',
+    path: '/interpretacao-clinica',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedLinhaDoTempoRoute =
   AuthenticatedLinhaDoTempoRouteImport.update({
     id: '/linha-do-tempo',
@@ -116,6 +125,18 @@ const AuthenticatedSinaisVitaisRoute =
   AuthenticatedSinaisVitaisRouteImport.update({
     id: '/sinais-vitais',
     path: '/sinais-vitais',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSessoesIndexRoute =
+  AuthenticatedSessoesIndexRouteImport.update({
+    id: '/sessoes/',
+    path: '/sessoes/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSessoesSessionIdRoute =
+  AuthenticatedSessoesSessionIdRouteImport.update({
+    id: '/sessoes/$sessionId',
+    path: '/sessoes/$sessionId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedSubstanciasIndexRoute =
@@ -144,11 +165,14 @@ export interface FileRoutesByFullPath {
   '/fontes': typeof AuthenticatedFontesRoute
   '/inteligencia': typeof AuthenticatedInteligenciaRoute
   '/interacoes': typeof AuthenticatedInteracoesRoute
+  '/interpretacao-clinica': typeof AuthenticatedInterpretacaoClinicaRoute
   '/linha-do-tempo': typeof AuthenticatedLinhaDoTempoRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/perfil-clinico': typeof AuthenticatedPerfilClinicoRoute
   '/sinais-vitais': typeof AuthenticatedSinaisVitaisRoute
+  '/sessoes/$sessionId': typeof AuthenticatedSessoesSessionIdRoute
   '/substancias/$id': typeof AuthenticatedSubstanciasIdRoute
+  '/sessoes/': typeof AuthenticatedSessoesIndexRoute
   '/substancias/': typeof AuthenticatedSubstanciasIndexRoute
 }
 export interface FileRoutesByTo {
@@ -164,11 +188,14 @@ export interface FileRoutesByTo {
   '/fontes': typeof AuthenticatedFontesRoute
   '/inteligencia': typeof AuthenticatedInteligenciaRoute
   '/interacoes': typeof AuthenticatedInteracoesRoute
+  '/interpretacao-clinica': typeof AuthenticatedInterpretacaoClinicaRoute
   '/linha-do-tempo': typeof AuthenticatedLinhaDoTempoRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/perfil-clinico': typeof AuthenticatedPerfilClinicoRoute
   '/sinais-vitais': typeof AuthenticatedSinaisVitaisRoute
+  '/sessoes/$sessionId': typeof AuthenticatedSessoesSessionIdRoute
   '/substancias/$id': typeof AuthenticatedSubstanciasIdRoute
+  '/sessoes': typeof AuthenticatedSessoesIndexRoute
   '/substancias': typeof AuthenticatedSubstanciasIndexRoute
 }
 export interface FileRoutesById {
@@ -186,11 +213,14 @@ export interface FileRoutesById {
   '/_authenticated/fontes': typeof AuthenticatedFontesRoute
   '/_authenticated/inteligencia': typeof AuthenticatedInteligenciaRoute
   '/_authenticated/interacoes': typeof AuthenticatedInteracoesRoute
+  '/_authenticated/interpretacao-clinica': typeof AuthenticatedInterpretacaoClinicaRoute
   '/_authenticated/linha-do-tempo': typeof AuthenticatedLinhaDoTempoRoute
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
   '/_authenticated/perfil-clinico': typeof AuthenticatedPerfilClinicoRoute
   '/_authenticated/sinais-vitais': typeof AuthenticatedSinaisVitaisRoute
+  '/_authenticated/sessoes/$sessionId': typeof AuthenticatedSessoesSessionIdRoute
   '/_authenticated/substancias/$id': typeof AuthenticatedSubstanciasIdRoute
+  '/_authenticated/sessoes/': typeof AuthenticatedSessoesIndexRoute
   '/_authenticated/substancias/': typeof AuthenticatedSubstanciasIndexRoute
 }
 export interface FileRouteTypes {
@@ -208,11 +238,14 @@ export interface FileRouteTypes {
     | '/fontes'
     | '/inteligencia'
     | '/interacoes'
+    | '/interpretacao-clinica'
     | '/linha-do-tempo'
     | '/painel'
     | '/perfil-clinico'
     | '/sinais-vitais'
+    | '/sessoes/$sessionId'
     | '/substancias/$id'
+    | '/sessoes/'
     | '/substancias/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -228,11 +261,14 @@ export interface FileRouteTypes {
     | '/fontes'
     | '/inteligencia'
     | '/interacoes'
+    | '/interpretacao-clinica'
     | '/linha-do-tempo'
     | '/painel'
     | '/perfil-clinico'
     | '/sinais-vitais'
+    | '/sessoes/$sessionId'
     | '/substancias/$id'
+    | '/sessoes'
     | '/substancias'
   id:
     | '__root__'
@@ -249,11 +285,14 @@ export interface FileRouteTypes {
     | '/_authenticated/fontes'
     | '/_authenticated/inteligencia'
     | '/_authenticated/interacoes'
+    | '/_authenticated/interpretacao-clinica'
     | '/_authenticated/linha-do-tempo'
     | '/_authenticated/painel'
     | '/_authenticated/perfil-clinico'
     | '/_authenticated/sinais-vitais'
+    | '/_authenticated/sessoes/$sessionId'
     | '/_authenticated/substancias/$id'
+    | '/_authenticated/sessoes/'
     | '/_authenticated/substancias/'
   fileRoutesById: FileRoutesById
 }
@@ -357,6 +396,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedInteracoesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/interpretacao-clinica': {
+      id: '/_authenticated/interpretacao-clinica'
+      path: '/interpretacao-clinica'
+      fullPath: '/interpretacao-clinica'
+      preLoaderRoute: typeof AuthenticatedInterpretacaoClinicaRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/linha-do-tempo': {
       id: '/_authenticated/linha-do-tempo'
       path: '/linha-do-tempo'
@@ -383,6 +429,20 @@ declare module '@tanstack/react-router' {
       path: '/sinais-vitais'
       fullPath: '/sinais-vitais'
       preLoaderRoute: typeof AuthenticatedSinaisVitaisRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/sessoes/': {
+      id: '/_authenticated/sessoes/'
+      path: '/sessoes'
+      fullPath: '/sessoes/'
+      preLoaderRoute: typeof AuthenticatedSessoesIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/sessoes/$sessionId': {
+      id: '/_authenticated/sessoes/$sessionId'
+      path: '/sessoes/$sessionId'
+      fullPath: '/sessoes/$sessionId'
+      preLoaderRoute: typeof AuthenticatedSessoesSessionIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/substancias/': {
@@ -412,11 +472,14 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFontesRoute: typeof AuthenticatedFontesRoute
   AuthenticatedInteligenciaRoute: typeof AuthenticatedInteligenciaRoute
   AuthenticatedInteracoesRoute: typeof AuthenticatedInteracoesRoute
+  AuthenticatedInterpretacaoClinicaRoute: typeof AuthenticatedInterpretacaoClinicaRoute
   AuthenticatedLinhaDoTempoRoute: typeof AuthenticatedLinhaDoTempoRoute
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
   AuthenticatedPerfilClinicoRoute: typeof AuthenticatedPerfilClinicoRoute
   AuthenticatedSinaisVitaisRoute: typeof AuthenticatedSinaisVitaisRoute
+  AuthenticatedSessoesSessionIdRoute: typeof AuthenticatedSessoesSessionIdRoute
   AuthenticatedSubstanciasIdRoute: typeof AuthenticatedSubstanciasIdRoute
+  AuthenticatedSessoesIndexRoute: typeof AuthenticatedSessoesIndexRoute
   AuthenticatedSubstanciasIndexRoute: typeof AuthenticatedSubstanciasIndexRoute
 }
 
@@ -430,11 +493,15 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFontesRoute: AuthenticatedFontesRoute,
   AuthenticatedInteligenciaRoute: AuthenticatedInteligenciaRoute,
   AuthenticatedInteracoesRoute: AuthenticatedInteracoesRoute,
+  AuthenticatedInterpretacaoClinicaRoute:
+    AuthenticatedInterpretacaoClinicaRoute,
   AuthenticatedLinhaDoTempoRoute: AuthenticatedLinhaDoTempoRoute,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,
   AuthenticatedPerfilClinicoRoute: AuthenticatedPerfilClinicoRoute,
   AuthenticatedSinaisVitaisRoute: AuthenticatedSinaisVitaisRoute,
+  AuthenticatedSessoesSessionIdRoute: AuthenticatedSessoesSessionIdRoute,
   AuthenticatedSubstanciasIdRoute: AuthenticatedSubstanciasIdRoute,
+  AuthenticatedSessoesIndexRoute: AuthenticatedSessoesIndexRoute,
   AuthenticatedSubstanciasIndexRoute: AuthenticatedSubstanciasIndexRoute,
 }
 
