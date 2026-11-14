@@ -1,3 +1,4 @@
+import { PatientAnalysisGate } from "@/components/patients/PatientAnalysisGate";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -17,7 +18,7 @@ import { fromLocalInput, localTimeZone, toLocalInput } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/inteligencia")({
   head: () => ({ meta: [{ title: "Inteligência clínica — Norte Clinical Sync" }, { name: "description", content: "Interpretação de texto livre em registros estruturados, com revisão antes de salvar." }] }),
-  component: IntelligencePage,
+  component: ()=><PatientAnalysisGate area="Inteligência clínica"><IntelligencePage/></PatientAnalysisGate>,
 });
 
 const KIND: Record<ExtractedItem["kind"], string> = { dose: "Exposição", vital: "Sinais vitais", symptom: "Sintoma", note: "Nota do diário" };
