@@ -23,7 +23,7 @@ const blank = (): Draft => ({
 });
 
 /** Formulário de exposição. Nunca pré-preenche nem sugere quantidade. */
-export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId }: { ws: Workspace; dose?: DoseRow | null; trigger: ReactNode; onSaved?: (d: DoseRow) => void; preset?: Draft; presetPatientId?: string }) {
+export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId }: { ws: Workspace; dose?: DoseRow | null; trigger: ReactNode; onSaved?: (d: DoseRow, patientId?: string | null) => void; preset?: Draft; presetPatientId?: string }) {
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<Draft>(blank());
   const [reason, setReason] = useState("");
@@ -79,11 +79,11 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
         }catch(linkErr){
           toast.error("Exposição salva, mas vínculo com paciente falhou: "+(linkErr as Error).message+
             ". O registro permanece sem paciente e pode ser atribuído manualmente.");
-          setOpen(false);onSaved?.(saved as DoseRow);return;
+          setOpen(false);onSaved?.(saved as DoseRow,null);return;
         }
       }
       toast.success(dose ? "Exposição atualizada. Veja a análise no prontuário." : "Exposição registrada. Curvas e interações disponíveis no prontuário.");
-      setOpen(false); onSaved?.(saved as DoseRow);
+      setOpen(false); onSaved?.(saved as DoseRow,patientChoice||null);
     } catch (e) {
       if (createdSessionId) {
         try { await mutate(() => deleteRow("journal_entries", createdSessionId!)); }
