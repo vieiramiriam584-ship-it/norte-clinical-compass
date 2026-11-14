@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Disclaimer, EmptyState, LoadingBlock, PageHeader, Section } from "@/components/kit";
 import { useApp } from "@/lib/db/use-app";
+import { usePatientWorkspace } from "@/lib/db/patients";
 import { buildPdModels, buildPkSeries, pdValueAt, phaseMarkers, pkValueAt, sampleTimes, type PkSeries } from "@/lib/engine/curves";
 import { fmtDateTime } from "@/lib/format";
 import { Slider } from "@/components/ui/slider";
@@ -17,8 +18,27 @@ import { CoexposurePanel } from "@/components/interactions/CoexposurePanel";
 
 export const Route = createFileRoute("/_authenticated/curvas")({
   head: () => ({ meta: [{ title: "Curvas PK/PD — Norte Clinical Sync" }, { name: "description", content: "Exposição relativa modelada e evolução de efeitos ligadas aos registros reais." }] }),
-  component: CurvesPage,
+  component: CurvesLanding,
 });
+
+function CurvesLanding(){
+  const q=usePatientWorkspace();
+  if(q.isLoading)return <LoadingBlock/>;
+  if(q.error)return <p role="alert" className="text-destructive">Não foi possível carregar o escopo de pacientes: {String(q.error)}</p>;
+  const patients=q.data?.patients.filter(p=>!p.archived)??[];
+  if(!patients.length)return <CurvesPage/>;
+  return <div>
+    <PageHeader eyebrow="Curvas PK/PD" title="Escolha o paciente" description="Em um ambiente com vários pacientes, não é seguro combinar automaticamente doses, check-ins e contexto clínico de pessoas diferentes. Abra o prontuário para visualizar a curva individual e suas interações."/>
+    <div className="grid gap-3 sm:grid-cols-2">
+      {patients.map(p=><div key={p.id} className="rounded-xl border border-border bg-card p-4">
+        <p className="text-xs text-muted-foreground">{p.code}</p>
+        <h2 className="font-semibold">{p.display_label||"Paciente"}</h2>
+        <Button className="mt-3 w-full" asChild><Link to="/pacientes/$patientId" params={{patientId:p.id}}>Abrir curvas e interações individuais</Link></Button>
+      </div>)}
+    </div>
+    <p className="mt-4 text-xs text-muted-foreground">Exposições históricas ainda não atribuídas permanecem preservadas e podem ser vinculadas manualmente no prontuário correto.</p>
+  </div>;
+}
 
 const H = 3_600_000;
 const PALETTE = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--pk)", "var(--pd)"];
