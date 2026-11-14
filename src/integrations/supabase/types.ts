@@ -137,142 +137,63 @@ export type Database = {
       }
       clinical_patients: {
         Row: {
-          id: string
-          user_id: string
-          code: string
-          display_label: string
           age: number | null
-          psychiatric: string
-          confirmed_diagnoses: Json
-          neurodevelopmental: string
+          archived: boolean
+          care_notes: string
+          code: string
           cognitive_baseline: string
-          substance_use_history: string
+          confirmed_diagnoses: Json
+          created_at: string
           current_treatment: string
+          display_label: string
+          id: string
+          neurodevelopmental: string
+          psychiatric: string
           risk_history: string
           safety_plan: string
-          care_notes: string
-          archived: boolean
-          created_at: string
+          substance_use_history: string
           updated_at: string
+          user_id: string
         }
         Insert: {
-          id?: string
-          user_id?: string
+          age?: number | null
+          archived?: boolean
+          care_notes?: string
           code: string
-          display_label?: string
-          age?: number | null
-          psychiatric?: string
-          confirmed_diagnoses?: Json
-          neurodevelopmental?: string
           cognitive_baseline?: string
-          substance_use_history?: string
+          confirmed_diagnoses?: Json
+          created_at?: string
           current_treatment?: string
+          display_label?: string
+          id?: string
+          neurodevelopmental?: string
+          psychiatric?: string
           risk_history?: string
           safety_plan?: string
-          care_notes?: string
-          archived?: boolean
-          created_at?: string
+          substance_use_history?: string
           updated_at?: string
+          user_id?: string
         }
         Update: {
-          id?: string
-          user_id?: string
+          age?: number | null
+          archived?: boolean
+          care_notes?: string
           code?: string
-          display_label?: string
-          age?: number | null
-          psychiatric?: string
-          confirmed_diagnoses?: Json
-          neurodevelopmental?: string
           cognitive_baseline?: string
-          substance_use_history?: string
+          confirmed_diagnoses?: Json
+          created_at?: string
           current_treatment?: string
+          display_label?: string
+          id?: string
+          neurodevelopmental?: string
+          psychiatric?: string
           risk_history?: string
           safety_plan?: string
-          care_notes?: string
-          archived?: boolean
-          created_at?: string
+          substance_use_history?: string
           updated_at?: string
-        }
-        Relationships: [
-        ]
-      }
-      patient_exposure_links: {
-        Row: {
-          id: string
-          user_id: string
-          patient_id: string
-          dose_entry_id: string
-          created_at: string
-        }
-        Insert: {
-          id?: string
           user_id?: string
-          patient_id: string
-          dose_entry_id: string
-          created_at?: string
         }
-        Update: {
-          id?: string
-          user_id?: string
-          patient_id?: string
-          dose_entry_id?: string
-          created_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "patient_exposure_links_patient_id_fkey"
-            columns: ["patient_id"]
-            isOneToOne: false
-            referencedRelation: "clinical_patients"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "patient_exposure_links_dose_entry_id_fkey"
-            columns: ["dose_entry_id"]
-            isOneToOne: true
-            referencedRelation: "dose_entries"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      patient_checkin_links: {
-        Row: {
-          id: string
-          user_id: string
-          patient_id: string
-          checkin_id: string
-          created_at: string
-        }
-        Insert: {
-          id?: string
-          user_id?: string
-          patient_id: string
-          checkin_id: string
-          created_at?: string
-        }
-        Update: {
-          id?: string
-          user_id?: string
-          patient_id?: string
-          checkin_id?: string
-          created_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "patient_checkin_links_patient_id_fkey"
-            columns: ["patient_id"]
-            isOneToOne: false
-            referencedRelation: "clinical_patients"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "patient_checkin_links_checkin_id_fkey"
-            columns: ["checkin_id"]
-            isOneToOne: true
-            referencedRelation: "checkins"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
       clinical_profiles: {
         Row: {
@@ -1263,6 +1184,91 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      patient_checkin_links: {
+        Row: {
+          checkin_id: string
+          created_at: string
+          id: string
+          patient_id: string
+          user_id: string
+        }
+        Insert: {
+          checkin_id: string
+          created_at?: string
+          id?: string
+          patient_id: string
+          user_id?: string
+        }
+        Update: {
+          checkin_id?: string
+          created_at?: string
+          id?: string
+          patient_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "patient_checkin_links_checkin_id_fkey"
+            columns: ["checkin_id"]
+            isOneToOne: true
+            referencedRelation: "checkins"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patient_checkin_links_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "clinical_patients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      patient_exposure_links: {
+        Row: {
+          created_at: string
+          dose_entry_id: string
+          id: string
+          patient_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          dose_entry_id: string
+          id?: string
+          patient_id: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          dose_entry_id?: string
+          id?: string
+          patient_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "patient_exposure_links_dose_entry_id_fkey"
+            columns: ["dose_entry_id"]
+            isOneToOne: true
+            referencedRelation: "dose_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patient_exposure_links_dose_entry_id_fkey"
+            columns: ["dose_entry_id"]
+            isOneToOne: true
+            referencedRelation: "exposure_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patient_exposure_links_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "clinical_patients"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       pd_effect_profiles: {
         Row: {
