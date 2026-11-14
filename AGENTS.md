@@ -40,3 +40,4 @@ use the editor.
 - tsconfig omits `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess` and `noPropertyAccessFromIndexSignature` to match the inherited codebase the engines were written against.
 - Import child tables that have no `legacy_id` column must be listed in `src/lib/migration/tables.ts`; `src/test/import-tables.test.ts` checks the list against the generated schema because requesting a missing column aborts the import.
 - Each imported substance or rule is all-or-nothing: if its children fail, the parent row is deleted so a re-import retries it completely.
+- Theme tokens in `src/styles.css` are dark on `:root` (light is opt-in via `.light` on <html>) and Recharts defaults are re-themed there; components must use tokens so both stay consistent.

@@ -9,8 +9,8 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Norte Clinical Sync — identidade "caderno de laboratório clínico":
- * papel quente, tinta azul-petróleo profunda, títulos serifados, dados em monoespaçada.
+ * Norte Clinical Sync — diário farmacológico escuro: fundo quase preto, cartões grafite,
+ * cores vivas por substância, títulos serifados, dados em monoespaçada.
  */
 @theme inline {
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
@@ -78,17 +78,81 @@
 }
 
 :root {
-  --radius: 0.5rem;
-  --paper: oklch(0.975 0.009 85);
-  --ink: oklch(0.24 0.035 235);
-  --grid: oklch(0.9 0.012 200);
+  /* Tema escuro padrão: fundo quase preto, cartões #171a22, texto claro. Contraste WCAG AA verificado nos pares usados. */
+  color-scheme: dark;
+  --radius: 0.75rem;
+  --paper: oklch(0.16 0.01 265);
+  --ink: oklch(0.95 0.008 250);
+  --grid: oklch(0.27 0.014 265);
 
   --background: var(--paper);
   --foreground: var(--ink);
-  --card: oklch(0.993 0.004 85);
+  --card: oklch(0.215 0.014 268);
   --card-foreground: var(--ink);
-  --popover: oklch(0.993 0.004 85);
+  --popover: oklch(0.24 0.016 268);
   --popover-foreground: var(--ink);
+  --primary: oklch(0.8 0.12 190);
+  --primary-foreground: oklch(0.17 0.02 230);
+  --secondary: oklch(0.27 0.018 262);
+  --secondary-foreground: oklch(0.93 0.01 250);
+  --muted: oklch(0.25 0.015 268);
+  --muted-foreground: oklch(0.73 0.02 258);
+  --accent: oklch(0.29 0.035 215);
+  --accent-foreground: oklch(0.96 0.01 200);
+  --destructive: oklch(0.7 0.19 25);
+  --destructive-foreground: oklch(0.16 0.01 265);
+  --border: oklch(0.31 0.016 265);
+  --input: oklch(0.36 0.016 265);
+  --ring: oklch(0.8 0.12 190);
+
+  /* Cores por substância/série: vivas e distinguíveis sobre fundo escuro. */
+  --chart-1: oklch(0.8 0.12 190);
+  --chart-2: oklch(0.8 0.14 65);
+  --chart-3: oklch(0.75 0.15 330);
+  --chart-4: oklch(0.8 0.15 145);
+  --chart-5: oklch(0.74 0.13 275);
+  --chart-6: oklch(0.74 0.16 20);
+
+  --pk: oklch(0.78 0.11 215);
+  --pd: oklch(0.8 0.14 55);
+  --vital-bp: oklch(0.74 0.16 18);
+  --vital-hr: oklch(0.76 0.13 305);
+  --vital-rr: oklch(0.8 0.13 150);
+  --vital-spo2: oklch(0.78 0.11 240);
+  --vital-temp: oklch(0.82 0.14 70);
+
+  --sev-info: oklch(0.78 0.09 225);
+  --sev-attention: oklch(0.85 0.14 88);
+  --sev-moderate: oklch(0.8 0.14 60);
+  --sev-severe: oklch(0.74 0.17 35);
+  --sev-critical: oklch(0.52 0.2 25);
+  --sev-insufficient: oklch(0.7 0.02 260);
+  --emergency: oklch(0.72 0.19 25);
+  --emergency-foreground: oklch(0.985 0.003 250);
+  --success: oklch(0.8 0.14 150);
+  --warning: oklch(0.82 0.14 82);
+  --warning-foreground: oklch(0.92 0.1 90);
+
+  --sidebar: oklch(0.185 0.012 266);
+  --sidebar-foreground: oklch(0.84 0.015 255);
+  --sidebar-primary: oklch(0.8 0.12 190);
+  --sidebar-primary-foreground: oklch(0.17 0.02 230);
+  --sidebar-accent: oklch(0.255 0.02 262);
+  --sidebar-accent-foreground: oklch(0.97 0.008 250);
+  --sidebar-border: oklch(0.27 0.015 265);
+  --sidebar-ring: oklch(0.8 0.12 190);
+
+  --shadow-card: 0 1px 0 oklch(1 0 0 / 0.03) inset, 0 10px 28px -18px oklch(0 0 0 / 0.8);
+}
+
+/* Tema claro opcional (classe .light no <html>); o padrão é o escuro acima. */
+:root.light {
+  color-scheme: light;
+  --paper: oklch(0.975 0.009 85);
+  --ink: oklch(0.24 0.035 235);
+  --grid: oklch(0.9 0.012 200);
+  --card: oklch(0.993 0.004 85);
+  --popover: oklch(0.993 0.004 85);
   --primary: oklch(0.43 0.085 205);
   --primary-foreground: oklch(0.985 0.005 85);
   --secondary: oklch(0.935 0.018 195);
@@ -102,43 +166,11 @@
   --border: oklch(0.88 0.014 85);
   --input: oklch(0.86 0.016 85);
   --ring: oklch(0.55 0.09 205);
-
-  --chart-1: oklch(0.5 0.11 205);
-  --chart-2: oklch(0.66 0.15 55);
-  --chart-3: oklch(0.55 0.15 330);
-  --chart-4: oklch(0.6 0.13 145);
-  --chart-5: oklch(0.5 0.14 270);
-  --chart-6: oklch(0.62 0.16 20);
-
-  --pk: oklch(0.48 0.1 210);
-  --pd: oklch(0.6 0.15 40);
-  --vital-bp: oklch(0.5 0.15 20);
-  --vital-hr: oklch(0.52 0.13 300);
-  --vital-rr: oklch(0.55 0.11 150);
-  --vital-spo2: oklch(0.5 0.12 240);
-  --vital-temp: oklch(0.65 0.15 60);
-
-  --sev-info: oklch(0.6 0.06 220);
-  --sev-attention: oklch(0.72 0.13 85);
-  --sev-moderate: oklch(0.66 0.15 55);
-  --sev-severe: oklch(0.56 0.18 30);
-  --sev-critical: oklch(0.45 0.18 20);
-  --sev-insufficient: oklch(0.62 0.02 250);
+  --sev-moderate: oklch(0.55 0.15 55);
+  --sev-severe: oklch(0.5 0.18 30);
   --emergency: oklch(0.5 0.2 25);
-  --emergency-foreground: oklch(0.985 0.005 85);
-  --success: oklch(0.55 0.12 150);
-  --warning: oklch(0.8 0.13 80);
   --warning-foreground: oklch(0.3 0.06 60);
-
-  --sidebar: oklch(0.235 0.035 228);
-  --sidebar-foreground: oklch(0.9 0.015 195);
-  --sidebar-primary: oklch(0.78 0.11 190);
-  --sidebar-primary-foreground: oklch(0.2 0.03 228);
-  --sidebar-accent: oklch(0.3 0.04 222);
-  --sidebar-accent-foreground: oklch(0.97 0.01 195);
-  --sidebar-border: oklch(0.32 0.035 225);
-  --sidebar-ring: oklch(0.7 0.1 190);
-
+  --success: oklch(0.5 0.12 150);
   --shadow-card: 0 1px 0 oklch(0.88 0.014 85), 0 8px 24px -16px oklch(0.24 0.035 235 / 0.25);
 }
 
@@ -153,6 +185,12 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-feature-settings: "ss01", "tnum";
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Nativos (select/option, calendário) seguem o tema escuro, sem caixas brancas. */
+  option, optgroup {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
   }
   h1, h2, h3 {
     font-family: var(--font-serif);
@@ -199,3 +237,25 @@
 @utility animate-rise {
   animation: rise-in 0.35s ease-out both;
 }
+
+
+/* Recharts: elementos padrão (tooltip, eixos, grade, brush) herdam o tema em vez de branco/cinza fixo. */
+.recharts-default-tooltip {
+  background-color: var(--popover) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-md);
+  color: var(--popover-foreground);
+  box-shadow: 0 12px 28px -12px oklch(0 0 0 / 0.7);
+}
+.recharts-tooltip-label { color: var(--popover-foreground); }
+.recharts-cartesian-axis-tick-value { fill: var(--muted-foreground); }
+.recharts-cartesian-axis-line, .recharts-cartesian-axis-tick-line { stroke: var(--border); }
+.recharts-cartesian-grid line { stroke: var(--grid); }
+.recharts-legend-item-text { color: var(--foreground) !important; }
+.recharts-brush > rect:first-child { fill: var(--card); stroke: var(--border); }
+.recharts-brush-slide { fill: var(--primary); fill-opacity: 0.18; }
+.recharts-brush-traveller > rect { fill: var(--muted-foreground); }
+.recharts-brush-texts text { fill: var(--muted-foreground); }
+
+/* Barras de rolagem discretas no tema escuro. */
+* { scrollbar-color: var(--border) transparent; }

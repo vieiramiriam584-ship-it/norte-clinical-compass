@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { cloneElement, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Area, Brush, CartesianGrid, ComposedChart, Legend, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
 import { ZoomIn, ZoomOut } from "lucide-react";
@@ -134,7 +134,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
                 ])}
                 {(mode==="pd" || mode==="ambos") && visiblePd.map(m=><Line key={m.key} yAxisId="pd" dataKey={m.key} name={m.effect+" · "+m.substanceName} stroke={colorBySubstance(m.substanceId)} strokeWidth={1.5} strokeDasharray="4 4" dot={false} isAnimationActive={false}/>)}
                 {keysBySubstance.map(key=><Scatter key={"events:"+key} yAxisId="pk" name={"Registro · "+(doses.find(d=>keyOf(d)===key)?.substance_name||key)} data={visibleDoses.filter(d=>keyOf(d)===key).map(d=>({t:Date.parse(d.at),level:0.035}))} dataKey="level" fill={colorBySubstance(key)}/>)}
-                {cursorLines}
+                {cursorLines.map((l) => cloneElement(l, { yAxisId: "pk" }))}
               </ComposedChart>
             </ResponsiveContainer>
           </div>
