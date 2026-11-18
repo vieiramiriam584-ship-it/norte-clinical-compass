@@ -14,6 +14,8 @@ import { Slider } from "@/components/ui/slider";
 import { AssessmentView } from "@/components/interactions/AssessmentView";
 import { assessCombination } from "@/lib/engine/interactions";
 import { estimateCurve, phaseAt, relativeCurveAt } from "@/lib/pharma/curve-engine";
+import { exposureVisibility } from "@/lib/engine/exposure-visibility";
+import { MethylphenidateRouteSketch } from "@/components/curves/MethylphenidateRouteSketch";
 import { CoexposurePanel } from "@/components/interactions/CoexposurePanel";
 
 export const Route = createFileRoute("/_authenticated/curvas")({
@@ -46,7 +48,7 @@ const fmtTick = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-d
 
 export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const { ws, data, isLoading } = useApp();
-  const [hours, setHours] = useState(24);
+  const [hours, setHours] = useState(12);
   const [cursorValue, setCursorValue] = useState<number | null>(null);
   const [cursorB, setCursorB] = useState<number | null>(null);
   const [endIso, setEndIso] = useState("");
@@ -56,6 +58,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const [hiddenSeries, setHiddenSeries] = useState<string[]>([]);
   const [showVitals, setShowVitals] = useState(false);
   const [showAdvancedCharts, setShowAdvancedCharts] = useState(false);
+  const [includeHistory, setIncludeHistory] = useState(false);
   const [phaseDose, setPhaseDose] = useState("");
   const [sessA, setSessA] = useState("");
   const [sessB, setSessB] = useState("");
@@ -66,27 +69,31 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const earliest = sourceTimes.length ? Math.min(...sourceTimes) : latest;
   const requestedEnd = endIso ? Date.parse(endIso) : NaN;
   const now = Date.now();
-  const showCurrent = !sessionId && sourceTimes.some(t=>t<=now && t>=now-24*H);
-  // Historical sessions and historical imports initially focus their actual exposure times.
-  const endMs = Number.isFinite(requestedEnd) ? requestedEnd : (showCurrent ? Math.max(now,latest) + 2*H : latest+6*H);
+  // The main view always means NOW. Browsing old records requires explicit session or date.
+  const endMs = Number.isFinite(requestedEnd) ? requestedEnd : (sessionId ? latest+6*H : now+2*H);
   const spanHours = sessionId ? Math.max(hours, Math.min(720,Math.ceil((latest-earliest)/H)+12)) : hours;
   const startMs = endMs - spanHours*H;
-  const cursorMs = Math.max(startMs,Math.min(endMs,cursorValue ?? (showCurrent ? now : latest)));
+  const cursorMs = Math.max(startMs,Math.min(endMs,cursorValue ?? (sessionId ? latest : now)));
 
-  const doses = useMemo(() => sourceDoses
-    .filter(d => { const t=Date.parse(d.at); return t<=endMs && t>=startMs-30*24*H; })
+  const candidates = useMemo(() => sourceDoses
+    .filter(d => {const t=Date.parse(d.at);return Number.isFinite(t)&&t<=endMs&&t>=startMs-30*24*H;})
     .filter(d => !subFilter.length || (d.substance_id && subFilter.includes(d.substance_id)))
     .sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)),
     [ws.doses, sessionId, startMs, endMs, subFilter]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ids = doses.map((d) => d.id);
-  const cursorDoseIds = doses.filter(d => {
-    const t=Date.parse(d.at);
-    if(t>cursorMs)return false;
+  const statusByDose = new Map(candidates.map(d=>{
     const log=data.logs.find(x=>x.id===d.id);
-    const substance=data.substances.find(x=>x.id===log?.substanceId);
-    const e=log&&substance?estimateCurve(substance,log,cursorMs):null;
-    return e?e.endMs>=cursorMs:cursorMs-t<=12*H;
-  }).map(d=>d.id);
+    const substance=data.substances.find(s=>s.id===log?.substanceId);
+    return [d.id,log?exposureVisibility(log,substance,cursorMs):null] as const;
+  }));
+  const doses = candidates.filter(d=>sessionId||includeHistory||
+    ["current","uncertain"].includes(statusByDose.get(d.id)?.state??"history"));
+  const residualDoses = sessionId||includeHistory?[]:
+    candidates.filter(d=>statusByDose.get(d.id)?.state==="residual");
+  const ids = doses.map(d=>d.id);
+  // Hide stale history from the plotted legend, never from clinically relevant residual screening.
+  const cursorDoseIds = [...doses,...residualDoses]
+    .filter(d=>Date.parse(d.at)<=cursorMs).map(d=>d.id)
+    .filter((v,i,a)=>a.indexOf(v)===i);
   const assessment = useMemo(() => assessCombination(ws, data, { doseIds: cursorDoseIds, referenceTime: cursorMs }), [ws, data, cursorDoseIds.join(","), cursorMs]); // eslint-disable-line react-hooks/exhaustive-deps
   const pk = useMemo(() => buildPkSeries(data, ids, endMs), [data, ids.join(","), endMs]); // eslint-disable-line react-hooks/exhaustive-deps
   const allEffects = useMemo(() => [...new Set(buildPdModels(ws, data, ids).models.map((m) => m.effect))].sort(), [ws, data, ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -104,12 +111,13 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
 
   const vitals = ws.vitals.filter((v) => { const t = Date.parse(v.at); return t >= startMs && t <= endMs; }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const symptoms = ws.symptoms.filter((s) => { const t = Date.parse(s.at); return t >= startMs && t <= endMs && !s.negated; });
-  const visibleDoses = doses.filter((d) => Date.parse(d.at) >= startMs);
-  const keyOf = (d: typeof doses[number]) => data.logs.find(l=>l.id===d.id)?.substanceId ?? d.substance_name;
+  const visibleDoses = doses.filter((d) => Date.parse(d.at) >= startMs && Date.parse(d.at) <= endMs);
+  const keyOf = (d: typeof doses[number]) => (data.logs.find(l=>l.id===d.id)?.substanceId ?? d.substance_name) + "|" + (d.route||"sem via").toLowerCase();
   const keysBySubstance = [...new Set(doses.map(keyOf))];
   const vivid = ["#2796ff","#f97316","#a855f7","#ef4444","#16a34a","#eab308","#14b8a6","#ec4899"];
   const colorBySubstance = (key:string) => vivid[Math.max(0,keysBySubstance.indexOf(key))%vivid.length]!;
   const colorOf = (i: number) => PALETTE[i % PALETTE.length];
+  const colorForSeries=(s:PkSeries)=>colorBySubstance(keyOf(doses.find(d=>s.doseIds.includes(d.id)) ?? doses[0]!));
   const markers = phaseDose ? phaseMarkers(data, phaseDose) : null;
   const upcoming = doses.map(d => phaseMarkers(data, d.id)).filter((m): m is NonNullable<typeof m> => Boolean(m))
     .flatMap(m => ([["Início",m.onsetMs],["Tmax",m.plasmaPeakStartMs],["Pico subjetivo",m.subjectivePeakStartMs],["Fim do efeito",m.offsetEndMs]] as const)
@@ -138,8 +146,12 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
       <Disclaimer>Nenhuma curva é concentração plasmática individual. Substâncias diferentes nunca são somadas; administrações repetidas só são sobrepostas quando o perfil declara superposição validada.</Disclaimer>
 
 
+      {!sessionId && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-xs">
+        <div><strong>Agora · registros temporalmente relevantes</strong><span className="ml-2 text-muted-foreground">{doses.length} recentes · {residualDoses.length} residuais em revisão</span></div>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>setIncludeHistory(e.target.checked)}/>Exibir histórico no gráfico</label>
+      </div>}
       <Section className="mt-4" title="Gráfico integrado: linha do tempo" description="Linhas sólidas: exposição PK relativa ao pico de cada perfil, sem unidade clínica; linhas tracejadas: PD somente quando documentada. Pontos na base: registros de administração mesmo sem curva. Arraste a régua vertical ou toque no gráfico.">
-        {!doses.length ? <p className="text-sm text-muted-foreground">Nenhuma exposição nesta janela. Registre uma exposição ou altere o período.</p> : <>
+        {!doses.length ? <p className="text-sm text-muted-foreground">Nenhuma exposição classificada como recente/atual neste instante. Registros antigos permanecem disponíveis ao ativar “Exibir histórico no gráfico”.</p> : <>
           <div className="h-72 sm:h-96 w-full touch-pan-y">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={rows} margin={{left:2,right:8,top:14,bottom:8}} onClick={pickCursor}>
@@ -149,8 +161,8 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
                 <YAxis yAxisId="pd" orientation="right" domain={[0,100]} hide />
                 <Tooltip labelFormatter={v=>fmtDateTime(new Date(Number(v)).toISOString())} />
                 {(mode==="pk" || mode==="ambos") && visiblePk.flatMap(s=>[
-                  <Area key={s.key+":band"} yAxisId="pk" dataKey={s.key+":band"} stroke="none" fill={colorBySubstance(s.substanceId)} fillOpacity={0.11} isAnimationActive={false} legendType="none"/>,
-                  <Line key={s.key} yAxisId="pk" dataKey={s.key} name={s.label} stroke={colorBySubstance(s.substanceId)} strokeWidth={2.6} dot={false} isAnimationActive={false}/>,
+                  <Area key={s.key+":band"} yAxisId="pk" dataKey={s.key+":band"} stroke="none" fill={colorForSeries(s)} fillOpacity={0.11} isAnimationActive={false} legendType="none"/>,
+                  <Line key={s.key} yAxisId="pk" dataKey={s.key} name={s.label} stroke={colorForSeries(s)} strokeWidth={2.6} dot={false} isAnimationActive={false}/>,
                 ])}
                 {(mode==="pd" || mode==="ambos") && visiblePd.map(m=><Line key={m.key} yAxisId="pd" dataKey={m.key} name={m.effect+" · "+m.substanceName} stroke={colorBySubstance(m.substanceId)} strokeWidth={1.5} strokeDasharray="4 4" dot={false} isAnimationActive={false}/>)}
                 {keysBySubstance.map(key=><Scatter key={"events:"+key} yAxisId="pk" name={"Registro · "+(doses.find(d=>keyOf(d)===key)?.substance_name||key)} data={visibleDoses.filter(d=>keyOf(d)===key).map(d=>({t:Date.parse(d.at),level:0.035}))} dataKey="level" fill={colorBySubstance(key)}/>)}
@@ -158,11 +170,17 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
               </ComposedChart>
             </ResponsiveContainer>
           </div>
-          <div className="mt-2 flex flex-wrap gap-3 text-xs">{keysBySubstance.map(key=><span key={key} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{backgroundColor:colorBySubstance(key)}}/>{doses.find(d=>keyOf(d)===key)?.substance_name}</span>)}</div>
+          <div className="mt-2 flex flex-wrap gap-3 text-xs">{keysBySubstance.map(key=><span key={key} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{backgroundColor:colorBySubstance(key)}}/>{doses.find(d=>keyOf(d)===key)?.substance_name} · {doses.find(d=>keyOf(d)===key)?.route}</span>)}</div>
           {visiblePk.length===0 && <p className="mt-2 text-xs text-sev-moderate">Nenhuma curva PK válida para as exposições selecionadas. Pontos coloridos mostram as administrações; confira vínculos, via e perfis. Não inventamos curvas para substâncias sem parâmetros documentados.</p>}
           <p className="mt-1 text-xs text-muted-foreground">Linha vertical = {fmtDateTime(new Date(cursorMs).toISOString())}. 100% corresponde somente ao máximo do modelo relativo, não à ocupação de receptores, à potência clínica ou à segurança.</p>
         </>}
       </Section>
+      {doses.some(d=>/metilfenidato/i.test(d.substance_name)&&/intranasal/i.test(d.route)) &&
+        doses.some(d=>/metilfenidato/i.test(d.substance_name)&&/oral/i.test(d.route)) &&
+        <div className="mt-4"><MethylphenidateRouteSketch/></div>}
+      {!sessionId && !includeHistory && residualDoses.length>0 && <Section className="mt-4" title="Exposições residuais — separadas do gráfico atual" description="Resíduo PK não equivale a efeito clínico; estes registros continuam na triagem de interações.">
+        <div className="flex flex-wrap gap-2">{residualDoses.slice(-20).map(d=><span key={d.id} className="rounded-lg border border-border px-3 py-2 text-xs">{d.substance_name} · {d.is_unknown_dose?"quantidade desconhecida":d.amount+" "+d.unit} · {fmtDateTime(d.at)} · {Math.round((statusByDose.get(d.id)?.relative??0)*100)}% PK relativa</span>)}</div>
+      </Section>}
       <Section className="mt-4" title="Exposições e fases no cursor" description="Dose e horário originais; a percentagem é exposição relativa modelada, jamais percentagem de fase clínica.">
         {!doses.length ? <p className="text-sm text-muted-foreground">Sem exposições.</p> : <div className="grid gap-2 sm:grid-cols-2">
           {doses.filter(d=>Date.parse(d.at)<=cursorMs).slice(-60).map(d=>{
@@ -283,7 +301,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
 
         <Section className="mt-4" title="Interações no instante selecionado" description="As regras farmacológicas documentadas são confrontadas com as administrações, vias, formulações e fases estimadas. Sobreposição temporal não equivale à gravidade clínica.">
           {cursorDoseIds.length===0?<p className="text-sm text-muted-foreground">Nenhuma administração até este instante na janela selecionada.</p>:<AssessmentView res={assessment}/>}
-          <div className="mt-4 border-t border-border pt-4"><CoexposurePanel referenceTime={cursorMs} doseIds={sessionId ? doses.map(d=>d.id) : undefined} /></div>
+          <div className="mt-4 border-t border-border pt-4"><CoexposurePanel referenceTime={cursorMs} doseIds={cursorDoseIds} /></div>
           {pk.unavailable.length>0 && <p className="mt-3 text-xs text-muted-foreground">Exposições sem perfil farmacocinético adequado continuam incluídas como eventos registrados, mas sua sobreposição quantitativa é inconclusiva.</p>}
         </Section>
 

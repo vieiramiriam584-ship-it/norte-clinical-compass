@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,9 @@ import { AssessmentView } from "@/components/interactions/AssessmentView";
 import { useApp } from "@/lib/db/use-app";
 import { usePatientWorkspace, usePatientMutate, updatePatient, assignDose, unassignDose, scopeIds } from "@/lib/db/patients";
 import { buildPatientNarrative } from "@/lib/engine/patient-context";
+import { exposureVisibility } from "@/lib/engine/exposure-visibility";
+import { TreatmentInventoryPanel } from "@/components/patients/TreatmentInventoryPanel";
+import { MethylphenidateRouteSketch } from "@/components/curves/MethylphenidateRouteSketch";
 import { buildPkSeries, pkValueAt, sampleTimes } from "@/lib/engine/curves";
 import { estimateCurve, phaseAt, relativeCurveAt } from "@/lib/pharma/curve-engine";
 import { assessCombination } from "@/lib/engine/interactions";
@@ -40,6 +43,7 @@ function PatientPage(){
  const [saving,setSaving]=useState(false);
  const [assignId,setAssignId]=useState("");
  const [windowHours,setWindowHours]=useState(48);
+ const [showHistory,setShowHistory]=useState(false);
  const [at,setAt]=useState<number|null>(null);
  useEffect(()=>{
   if(!patient)return;
@@ -67,22 +71,24 @@ function PatientPage(){
  const end=recent?now+2*H:last+6*H;
  const start=end-windowHours*H;
  const cursor=Math.min(end,Math.max(start,at??(recent?now:last)));
- const pk=useMemo(()=>buildPkSeries(scopedData,doseRows.map(d=>d.id),end),[scopedData,doseRows.map(d=>d.id).join(","),end]); // eslint-disable-line react-hooks/exhaustive-deps
+ const classified=doseRows.map(d=>{
+   const log=scopedData.logs.find(l=>l.id===d.id);
+   const substance=scopedData.substances.find(s=>s.id===log?.substanceId);
+   return {d,state:log?exposureVisibility(log,substance,cursor).state:"history"};
+ });
+ const visible=classified.filter(x=>showHistory||x.state==="current"||x.state==="uncertain").map(x=>x.d);
+ const residual=classified.filter(x=>x.state==="residual").map(x=>x.d);
+ const pk=useMemo(()=>buildPkSeries(scopedData,visible.map(d=>d.id),end),[scopedData,visible.map(d=>d.id).join(","),end]); // eslint-disable-line react-hooks/exhaustive-deps
  const graph=useMemo(()=>sampleTimes(start,end,220).map(t=>{
   const result:Record<string,number>={t};
   pk.series.forEach((s,i)=>{result["s"+i]=Number(pkValueAt(s,scopedData,t).toFixed(4))});
   return result;
  }),[start,end,pk,scopedData]);
- const names=[...new Set(pk.series.map(s=>s.substanceId))];
+ const identity=(d:typeof doseRows[number])=>(d.substance_id||d.substance_name)+"|"+d.route.toLowerCase();
+ const names=[...new Set(visible.map(identity))];
  const color=(key:string)=>palette[Math.max(0,names.indexOf(key))%palette.length];
- const relevantIds=doseRows.filter(d=>{
-  const t=Date.parse(d.at);
-  if(t>cursor)return false;
-  const log=scopedData.logs.find(l=>l.id===d.id);
-  const sub=scopedData.substances.find(s=>s.id===log?.substanceId);
-  const estimate=log&&sub?estimateCurve(sub,log,cursor):null;
-  return estimate?cursor<=estimate.endMs:cursor-t<=12*H;
- }).map(d=>d.id);
+ const colorForDose=(d:typeof doseRows[number])=>color(identity(d));
+ const relevantIds=[...visible,...residual].filter(d=>Date.parse(d.at)<=cursor).map(d=>d.id);
  const assessment=useMemo(()=>assessCombination(scopedWs,scopedData,{doseIds:relevantIds,referenceTime:cursor}),
   [scopedWs,scopedData,relevantIds.join(","),cursor]); // eslint-disable-line react-hooks/exhaustive-deps
  const narratives=patient?buildPatientNarrative(patient,doseRows.map(d=>({id:d.id,at:d.at,name:d.substance_name,
@@ -115,23 +121,27 @@ function PatientPage(){
   <section className="flex flex-wrap gap-2">
     <DoseDialog ws={ws} presetPatientId={patientId} trigger={<Button>+ Registrar exposição</Button>}/>
     <MoodCheckinDialog patientId={patientId} trigger={<Button variant="secondary">+ Check-in</Button>}/>
+    <Button variant="outline" asChild><a href="#tratamento-estoque">Tratamento e estoque</a></Button>
   </section>
   <Section title="Exposição longitudinal: PK e eventos" description="O marcador indica horário registrado. A curva, quando existe, representa somente PK plasmática relativa e não intensidade clínica ou ocupação de receptores.">
    {!doseRows.length?<p className="text-sm text-muted-foreground">Nenhuma exposição atribuída. Registre uma nova ou vincule um histórico após conferência.</p>:<>
     <div className="mb-3 flex flex-wrap gap-2">{[24,48,72,168].map(n=><Button key={n} size="sm" variant={windowHours===n?"default":"outline"} onClick={()=>setWindowHours(n)}>{n<=72?n+" h":"7 dias"}</Button>)}</div>
+    <label className="mb-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={showHistory} onChange={e=>setShowHistory(e.target.checked)}/>Exibir histórico no gráfico (fora da seleção atual)</label>
+    <p className="mb-2 text-xs text-muted-foreground">{visible.length} administrações recentes/relevantes · {residual.length} exposições com resíduo PK separadas do gráfico</p>
     <div className="h-72 w-full">
      <ResponsiveContainer width="100%" height="100%"><ComposedChart data={graph} margin={{top:10,right:4,bottom:10,left:-16}}>
       <CartesianGrid stroke="var(--border)" strokeOpacity={0.35} vertical={false}/>
       <XAxis dataKey="t" type="number" domain={[start,end]} scale="time" tick={{fontSize:10}} tickFormatter={x=>new Date(Number(x)).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}/>
-      <YAxis domain={[0,1.1]} tickFormatter={x=>String(Math.round(Number(x)*100))} tick={{fontSize:10}}/>
+      <YAxis domain={[0,1.15]} tickFormatter={x=>String(Math.round(Number(x)*100))} tick={{fontSize:10}}/>
       <Tooltip labelFormatter={x=>fmtDateTime(new Date(Number(x)).toISOString())}/>
-      {pk.series.map((s,i)=><Area key={s.key} type="monotone" dataKey={"s"+i} name={s.label} fill={color(s.substanceId)} fillOpacity={0.1} stroke={color(s.substanceId)} strokeWidth={2} dot={false} isAnimationActive={false}/>)}
+      {pk.series.map((s,i)=><Area key={s.key} type="monotone" dataKey={"s"+i} name={s.label} fill={colorForDose(visible.find(d=>s.doseIds.includes(d.id))||visible[0]!)} fillOpacity={0.1} stroke={colorForDose(visible.find(d=>s.doseIds.includes(d.id))||visible[0]!)} strokeWidth={2} dot={false} isAnimationActive={false}/>)}
+      {visible.filter(d=>Date.parse(d.at)>=start&&Date.parse(d.at)<=end).map(d=><Scatter key={d.id} name={d.substance_name+" · "+d.route+" · administração"} dataKey="event" data={[{t:Date.parse(d.at),event:0.035}]} fill={colorForDose(d)} legendType="circle"/>)}
       <ReferenceLine x={cursor} stroke="#f8fafc" strokeWidth={2}/>
      </ComposedChart></ResponsiveContainer>
     </div>
     <input className="mt-1 w-full accent-primary" aria-label="Mover cursor temporal do paciente" type="range" min={start} max={end} step={60000} value={cursor} onChange={e=>setAt(Number(e.target.value))}/>
     <p className="text-xs text-muted-foreground">Cursor: {fmtDateTime(new Date(cursor).toISOString())} · {pk.series.length} curvas fundamentadas · {pk.unavailable.length} exposições sem curva válida</p>
-    <div className="mt-3 space-y-2">{doseRows.filter(d=>Date.parse(d.at)<=cursor).slice(-40).map(d=>{
+    <div className="mt-3 space-y-2">{visible.filter(d=>Date.parse(d.at)<=cursor).slice(-40).map(d=>{
       const log=scopedData.logs.find(l=>l.id===d.id);const substance=scopedData.substances.find(s=>s.id===log?.substanceId);
       const model=log&&substance?estimateCurve(substance,log,cursor):null;
       const phase=model?phaseAt(model.profile,(cursor-Date.parse(d.at))/60000):"não estimável";
@@ -141,7 +151,20 @@ function PatientPage(){
         <p className="text-xs text-muted-foreground">{fmtDateTime(d.at)} · {d.route} · {phase} · {idx!=null?Math.round(idx*100)+"% da curva PK relativa":"sem percentual estimável"}</p>
       </div>;
     })}</div>
-    {!!pk.unavailable.length&&<p className="mt-2 text-xs text-muted-foreground">{pk.unavailable.length} registro(s) sem perfil adequado. Permanecem na lista; nenhuma curva foi fabricada.</p>}
+    {!!pk.unavailable.length&&<p className="mt-2 text-xs text-muted-foreground">{pk.unavailable.length} registro(s) sem perfil adequado. Permanecem na lista; nenhuma curva PK foi fabricada.</p>}
+    <div className="mt-2 flex flex-wrap gap-2 text-xs">{visible.map(d=><span className="flex items-center gap-1" key={d.id}><i className="inline-block size-2 rounded-full" style={{backgroundColor:colorForDose(d)}}/>{d.substance_name} · {d.route}</span>)}</div>
+    {visible.some(d=>/metilfenidato/i.test(d.substance_name)&&/intranasal/i.test(d.route)) &&
+      visible.some(d=>/metilfenidato/i.test(d.substance_name)&&/oral/i.test(d.route)) &&
+      <div className="mt-3"><MethylphenidateRouteSketch/></div>}
+    {!showHistory&&residual.length>0&&<div className="mt-2 rounded-md border border-border p-3 text-xs">
+      <strong>Resíduos PK a revisar — continuam incluídos nas interações:</strong>
+      {residual.slice(-12).map(d=><p key={d.id}>{d.substance_name} · {fmtDateTime(d.at)}</p>)}
+    </div>}
+    {visible.some(d=>/metilfenidato/i.test(d.substance_name)&&/intranasal/i.test(d.route))&&<div className="mt-3 rounded-lg border border-border p-3">
+      <h3 className="text-sm font-semibold">Via intranasal: evidência quantitativa insuficiente</h3>
+      <p className="mt-1 text-xs text-muted-foreground">A administração intranasal foi registrada e diferenciada da oral. Há relatos de subida de efeitos mais rápida em uso não aprovado, mas não há base validada para indicar Tmax, concentração ou duração de comprimidos intranasais em escala cronológica. A linha oral não é reutilizada.</p>
+      <a className="text-xs underline" href="https://www.ncbi.nlm.nih.gov/books/NBK576550/" target="_blank" rel="noreferrer">SAMHSA — limitações das vias não aprovadas</a>
+    </div>}
    </>}
   </Section>
   <Section title="Interações no instante selecionado" description="A avaliação considera apenas exposições vinculadas a este paciente e não usa o perfil genérico da conta.">
@@ -158,6 +181,7 @@ function PatientPage(){
     <a className="mt-2 inline-block text-xs underline" href={n.source} target="_blank" rel="noreferrer">Diretriz de referência</a>
    </article>)}</div>
   </Section>
+  <div id="tratamento-estoque" className="scroll-mt-24"><TreatmentInventoryPanel patientId={patientId} ws={ws}/></div>
   <Section title="Anamnese e diagnósticos confirmados" description="Dados contextuais, com origem. A ausência de diagnóstico confirmado não equivale a ausência de doença.">
    <div className="grid gap-3 md:grid-cols-2">{([
     ["psychiatric","História psiquiátrica"],["neurodevelopmental","Neurodesenvolvimento e TDAH"],["cognitive_baseline","Linha de base neurocognitiva"],

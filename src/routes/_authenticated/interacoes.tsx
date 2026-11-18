@@ -13,6 +13,7 @@ import { AssessmentView } from "@/components/interactions/AssessmentView";
 import { useApp } from "@/lib/db/use-app";
 import { deleteRow, insertRow, useMutate, type RuleRow, type Workspace } from "@/lib/db/workspace";
 import { assessCombination, ENGINE_VERSION, type AssessmentInput, type AssessmentResult } from "@/lib/engine/interactions";
+import { exposureVisibility } from "@/lib/engine/exposure-visibility";
 import { EVIDENCE_QUALITY, INTERACTION_TYPES, normalize, REVIEW_STATUS, SEVERITIES } from "@/lib/domain";
 import { fmtDateTime, fromLocalInput, toLocalInput } from "@/lib/format";
 
@@ -66,7 +67,23 @@ function Assess({ ws }: { ws: Workspace }) {
   const [ref, setRef] = useState("");
   const [res, setRes] = useState<AssessmentResult | null>(null);
   const [days, setDays] = useState(3);
-  const recent = ws.doses.filter((d) => !d.archived && d.substance_id && Date.now() - Date.parse(d.at) <= days * 86400_000).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const [historical, setHistorical] = useState(false);
+  const referenceMs = ref ? Date.parse(ref) : Date.now();
+  const currentIds = ws.doses.filter(d=>!d.archived&&d.substance_id).filter(d=>{
+    const log=data.logs.find(l=>l.id===d.id);
+    const sub=data.substances.find(s=>s.id===log?.substanceId);
+    const phase=log?exposureVisibility(log,sub,referenceMs).state:"history";
+    return phase==="current"||phase==="uncertain"||phase==="residual";
+  }).map(d=>d.id);
+  const recent = ws.doses.filter(d=>!d.archived&&d.substance_id&&Date.parse(d.at)<=referenceMs&&
+    (historical ? referenceMs-Date.parse(d.at)<=days*86400_000 : currentIds.includes(d.id)))
+    .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+  const evaluateCurrent = () => {
+    if(currentIds.length<2){toast.error("Menos de duas exposições atuais ou residuais disponíveis para esta avaliação.");return;}
+    setDoseIds(currentIds);
+    try{setRes(assessCombination(ws,data,{doseIds:currentIds,referenceTime:referenceMs}));}
+    catch(e){toast.error((e as Error).message)}
+  };
   const run = () => {
     if (doseIds.length + hyp.length < 2) { toast.error("Selecione pelo menos duas exposições (reais ou hipotéticas)."); return; }
     try { setRes(assessCombination(ws, data, { doseIds, hypothetical: hyp, referenceTime: ref ? Date.parse(ref) : undefined })); } catch (e) { toast.error((e as Error).message); }
@@ -87,7 +104,10 @@ function Assess({ ws }: { ws: Workspace }) {
   return (
     <div className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-2">
-        <Section title="Exposições registradas" actions={<select className="h-8 rounded border border-input bg-card px-2 text-xs" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[1, 3, 7, 30, 365].map((d) => <option key={d} value={d}>últimos {d} d</option>)}</select>}>
+        <Section title="Exposições registradas" actions={<div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={historical} onChange={e=>{setHistorical(e.target.checked);setDoseIds([]);setRes(null)}}/>Histórico</label>
+          {historical&&<select className="h-8 rounded border border-input bg-card px-2 text-xs" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[1,3,7,30,365].map(d=><option key={d} value={d}>últimos {d} d</option>)}</select>}
+        </div>}>
           {recent.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma exposição vinculada a ficha no período.</p> : (
             <ul className="max-h-72 space-y-1 overflow-y-auto">{recent.map((d) => (
               <li key={d.id}><label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted">
@@ -114,9 +134,10 @@ function Assess({ ws }: { ws: Workspace }) {
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <div><p className="eyebrow mb-1">Momento de referência</p><Input type="datetime-local" className="w-56" value={ref} onChange={(e) => setRef(e.target.value)} /></div>
-        <Button onClick={run}><Play />Avaliar</Button>
+        <Button onClick={evaluateCurrent}><Play />Analisar contexto atual</Button>
+        <Button variant="secondary" onClick={run}>Avaliar seleção</Button>
         {res && <Button variant="outline" onClick={save}><Save />Salvar avaliação</Button>}
-        <span className="text-xs text-muted-foreground">Sem momento informado, usa o horário atual.</span>
+        <span className="text-xs text-muted-foreground">O modo padrão lista apenas recentes/residuais, sem descartar riscos farmacológicos por ausência de curva. O histórico é opcional.</span>
       </div>
       {res && <AssessmentView res={res} />}
     </div>
