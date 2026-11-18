@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildReferenceSubstances } from "@/lib/pharma/catalog-seeds";
 import { resolveExposureData } from "@/lib/engine/exposure-resolution";
-import { buildPkSeries, pkValueAt } from "@/lib/engine/curves";
+import { buildPkSeries } from "@/lib/engine/curves";
 import { matchCurveProfile } from "@/lib/pharma/curve-engine";
 import { evaluateClinicalHypotheses } from "@/lib/engine/clinical-hypotheses";
 import type { AppData, DoseLog } from "@/lib/pharma/types";
@@ -15,7 +15,7 @@ const app=(logs:DoseLog[],subs:AppData["substances"]=[]):AppData=>({
   version:1,substances:subs,logs,vitals:[],settings:{displayName:"",units:[],effectCategories:[],tags:[],releaseTypes:[]},
 });
 describe("restauração de curvas e associação não mutável",()=>{
-  it("recupera curva PK de clonazepam oral importado com formulação ausente",()=>{
+  it("recupera vínculo de clonazepam oral sem inventar PK quantitativa a partir de Tmax e meia-vida",()=>{
     const raw=app([dose("Clonazepam","d1","Oral")]);
     const {data,resolvedIds}=resolveExposureData(raw);
     expect(resolvedIds).toEqual(["d1"]);
@@ -23,16 +23,18 @@ describe("restauração de curvas e associação não mutável",()=>{
     const s=data.substances.find(x=>x.id===data.logs[0]?.substanceId)!;
     expect(matchCurveProfile(s,data.logs[0]!)).not.toBeNull();
     const pk=buildPkSeries(data,["d1"],Date.parse(at)+12*3_600_000);
-    expect(pk.series).toHaveLength(1);
-    expect(pkValueAt(pk.series[0]!,data,Date.parse(at)+2*3_600_000)).toBeGreaterThan(0);
+    expect(pk.series).toHaveLength(0);
+    expect(pk.unavailable).toHaveLength(1);
+    expect(pk.unavailable[0]!.doseId).toBe("d1");
+    expect(pk.unavailable[0]!.reason).toMatch(/modelo quantitativo indisponível|fonte PK|parâmetros plasmáticos/i);
   });
-  it("recupera curvas únicas por via e não fabrica curva de etanol",()=>{
+  it("não fabrica curvas PK para cocaína intranasal nem etanol sem modelo quantitativo sustentado",()=>{
     const x=app([dose("Cocaína","d1","Intranasal"),dose("Álcool","d2","Oral")]);
     const {data}=resolveExposureData(x);
     const pk=buildPkSeries(data,["d1","d2"],Date.parse(at)+12*3_600_000);
-    expect(pk.series.some(x=>x.doseIds.includes("d1"))).toBe(true);
-    expect(pk.series.some(x=>x.doseIds.includes("d2"))).toBe(false);
-    expect(pk.unavailable.some(x=>x.doseId==="d2")).toBe(true);
+    expect(pk.series).toHaveLength(0);
+    expect(pk.unavailable.map(x=>x.doseId).sort()).toEqual(["d1","d2"]);
+    expect(pk.unavailable.every(x=>Boolean(x.reason))).toBe(true);
   });
   it("mantém nomes ambíguos sem vínculo arbitrário",()=>{
     const clonazepam=buildReferenceSubstances().find(s=>s.generic==="Clonazepam")!;
