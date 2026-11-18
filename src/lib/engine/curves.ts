@@ -96,7 +96,7 @@ function phasesFromCurve(p: CurveProfile) {
   const offset = mid(p.offsetDurationMin, p.offsetDurationMax);
   const after = mid(p.afterEffectsMin, p.afterEffectsMax);
   if (onset == null || comeUp == null || peak == null || offset == null) return null;
-  return { onset, comeUpEnd: onset + comeUp, peakEnd: onset + comeUp + peak, offsetEnd: onset + comeUp + peak + offset, residualEnd: after == null ? null : onset + comeUp + peak + offset + after };
+  return { onset, comeUpEnd: onset + comeUp, peakEnd: onset + comeUp + peak + plateau, offsetEnd: onset + comeUp + peak + plateau + offset, residualEnd: after == null ? null : onset + comeUp + peak + plateau + offset + after };
 }
 
 export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], effectFilter?: string[]) {
