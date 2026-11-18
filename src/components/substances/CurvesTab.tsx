@@ -85,7 +85,7 @@ export function CurvesTab({ substanceId, curves, pdProfiles, formulations }: { s
                   <Line dataKey="low" stroke="var(--pk)" strokeOpacity={0.35} dot={false} strokeDasharray="4 3" name="limite inferior" />
                 </LineChart>
               </ResponsiveContainer></div>
-            ) : <p className="text-sm text-muted-foreground">Perfil incompleto ou inválido para pré-visualização (precisa de Tmax e meia-vida válidos).</p>}
+            ) : <p className="text-sm text-muted-foreground">Perfil ainda não elegível para curva plasmática: registre Tmax, meia-vida, via/formulação e fonte PK verificável. Dados parciais permanecem salvos.</p>}
             <p className="mt-1 text-xs text-muted-foreground">Exposição relativa modelada — não é concentração plasmática.</p>
           </div>
         )}
