@@ -48,7 +48,7 @@ const fmtTick = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-d
 
 export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const { ws, data, isLoading } = useApp();
-  const [hours, setHours] = useState(24);
+  const [hours, setHours] = useState(12);
   const [cursorValue, setCursorValue] = useState<number | null>(null);
   const [cursorB, setCursorB] = useState<number | null>(null);
   const [endIso, setEndIso] = useState("");
@@ -69,12 +69,11 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const earliest = sourceTimes.length ? Math.min(...sourceTimes) : latest;
   const requestedEnd = endIso ? Date.parse(endIso) : NaN;
   const now = Date.now();
-  const showCurrent = !sessionId && sourceTimes.some(t=>t<=now && t>=now-24*H);
-  // Historical sessions and historical imports initially focus their actual exposure times.
-  const endMs = Number.isFinite(requestedEnd) ? requestedEnd : (showCurrent ? Math.max(now,latest) + 2*H : latest+6*H);
+  // The main view always means NOW. Browsing old records requires explicit session or date.
+  const endMs = Number.isFinite(requestedEnd) ? requestedEnd : (sessionId ? latest+6*H : now+2*H);
   const spanHours = sessionId ? Math.max(hours, Math.min(720,Math.ceil((latest-earliest)/H)+12)) : hours;
   const startMs = endMs - spanHours*H;
-  const cursorMs = Math.max(startMs,Math.min(endMs,cursorValue ?? (showCurrent ? now : latest)));
+  const cursorMs = Math.max(startMs,Math.min(endMs,cursorValue ?? (sessionId ? latest : now)));
 
   const candidates = useMemo(() => sourceDoses
     .filter(d => {const t=Date.parse(d.at);return Number.isFinite(t)&&t<=endMs&&t>=startMs-30*24*H;})
