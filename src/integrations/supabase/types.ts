@@ -135,166 +135,6 @@ export type Database = {
           },
         ]
       }
-      patient_medications: {
-        Row: {
-          id: string
-          user_id: string
-          patient_id: string
-          substance_id: string | null
-          medication_name: string
-          indication: string
-          formulation: string
-          route: string
-          prescribed_dose: string
-          frequency: string
-          prescriber: string
-          start_date: string | null
-          end_date: string | null
-          status: string
-          notes: string
-          created_at: string
-          updated_at: string
-        }
-        Insert: {
-          id?: string
-          user_id?: string
-          patient_id: string
-          substance_id?: string | null
-          medication_name: string
-          indication?: string
-          formulation?: string
-          route?: string
-          prescribed_dose?: string
-          frequency?: string
-          prescriber?: string
-          start_date?: string | null
-          end_date?: string | null
-          status?: string
-          notes?: string
-          created_at?: string
-          updated_at?: string
-        }
-        Update: {
-          id?: string
-          user_id?: string
-          patient_id?: string
-          substance_id?: string | null
-          medication_name?: string
-          indication?: string
-          formulation?: string
-          route?: string
-          prescribed_dose?: string
-          frequency?: string
-          prescriber?: string
-          start_date?: string | null
-          end_date?: string | null
-          status?: string
-          notes?: string
-          created_at?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "patient_medications_patient_id_fkey"
-            columns: ["patient_id"]
-            isOneToOne: false
-            referencedRelation: "clinical_patients"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "patient_medications_substance_id_fkey"
-            columns: ["substance_id"]
-            isOneToOne: false
-            referencedRelation: "substances"
-            referencedColumns: ["id"]
-          }
-        ]
-      }
-      medication_inventory_lots: {
-        Row: {
-          id: string
-          user_id: string
-          patient_medication_id: string
-          lot_code: string
-          expiry_date: string | null
-          unit: string
-          opening_quantity: number
-          low_stock_threshold: number
-          storage_notes: string
-          created_at: string
-        }
-        Insert: {
-          id?: string
-          user_id?: string
-          patient_medication_id: string
-          lot_code?: string
-          expiry_date?: string | null
-          unit?: string
-          opening_quantity?: number
-          low_stock_threshold?: number
-          storage_notes?: string
-          created_at?: string
-        }
-        Update: {
-          id?: string
-          user_id?: string
-          patient_medication_id?: string
-          lot_code?: string
-          expiry_date?: string | null
-          unit?: string
-          opening_quantity?: number
-          low_stock_threshold?: number
-          storage_notes?: string
-          created_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "medication_inventory_lots_patient_medication_id_fkey"
-            columns: ["patient_medication_id"]
-            isOneToOne: false
-            referencedRelation: "patient_medications"
-            referencedColumns: ["id"]
-          }
-        ]
-      }
-      medication_inventory_movements: {
-        Row: {
-          id: string
-          user_id: string
-          lot_id: string
-          delta: number
-          reason: string
-          recorded_at: string
-          notes: string
-        }
-        Insert: {
-          id?: string
-          user_id?: string
-          lot_id: string
-          delta: number
-          reason: string
-          recorded_at?: string
-          notes?: string
-        }
-        Update: {
-          id?: string
-          user_id?: string
-          lot_id?: string
-          delta?: number
-          reason?: string
-          recorded_at?: string
-          notes?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "medication_inventory_movements_lot_id_fkey"
-            columns: ["lot_id"]
-            isOneToOne: false
-            referencedRelation: "medication_inventory_lots"
-            referencedColumns: ["id"]
-          }
-        ]
-      }
       clinical_patients: {
         Row: {
           age: number | null
@@ -1312,6 +1152,91 @@ export type Database = {
         }
         Relationships: []
       }
+      medication_inventory_lots: {
+        Row: {
+          created_at: string
+          expiry_date: string | null
+          id: string
+          lot_code: string
+          low_stock_threshold: number
+          opening_quantity: number
+          patient_medication_id: string
+          storage_notes: string
+          unit: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          expiry_date?: string | null
+          id?: string
+          lot_code?: string
+          low_stock_threshold?: number
+          opening_quantity?: number
+          patient_medication_id: string
+          storage_notes?: string
+          unit?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          expiry_date?: string | null
+          id?: string
+          lot_code?: string
+          low_stock_threshold?: number
+          opening_quantity?: number
+          patient_medication_id?: string
+          storage_notes?: string
+          unit?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "medication_inventory_lots_patient_medication_id_fkey"
+            columns: ["patient_medication_id"]
+            isOneToOne: false
+            referencedRelation: "patient_medications"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      medication_inventory_movements: {
+        Row: {
+          delta: number
+          id: string
+          lot_id: string
+          notes: string
+          reason: string
+          recorded_at: string
+          user_id: string
+        }
+        Insert: {
+          delta: number
+          id?: string
+          lot_id: string
+          notes?: string
+          reason: string
+          recorded_at?: string
+          user_id?: string
+        }
+        Update: {
+          delta?: number
+          id?: string
+          lot_id?: string
+          notes?: string
+          reason?: string
+          recorded_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "medication_inventory_movements_lot_id_fkey"
+            columns: ["lot_id"]
+            isOneToOne: false
+            referencedRelation: "medication_inventory_lots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orthostatic_measurements: {
         Row: {
           created_at: string
@@ -1426,6 +1351,81 @@ export type Database = {
             columns: ["patient_id"]
             isOneToOne: false
             referencedRelation: "clinical_patients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      patient_medications: {
+        Row: {
+          created_at: string
+          end_date: string | null
+          formulation: string
+          frequency: string
+          id: string
+          indication: string
+          medication_name: string
+          notes: string
+          patient_id: string
+          prescribed_dose: string
+          prescriber: string
+          route: string
+          start_date: string | null
+          status: string
+          substance_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          end_date?: string | null
+          formulation?: string
+          frequency?: string
+          id?: string
+          indication?: string
+          medication_name: string
+          notes?: string
+          patient_id: string
+          prescribed_dose?: string
+          prescriber?: string
+          route?: string
+          start_date?: string | null
+          status?: string
+          substance_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          end_date?: string | null
+          formulation?: string
+          frequency?: string
+          id?: string
+          indication?: string
+          medication_name?: string
+          notes?: string
+          patient_id?: string
+          prescribed_dose?: string
+          prescriber?: string
+          route?: string
+          start_date?: string | null
+          status?: string
+          substance_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "patient_medications_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "clinical_patients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patient_medications_substance_id_fkey"
+            columns: ["substance_id"]
+            isOneToOne: false
+            referencedRelation: "substances"
             referencedColumns: ["id"]
           },
         ]
@@ -1742,12 +1742,6 @@ export type Database = {
       }
       pk_curve_profiles: {
         Row: {
-          timeline_units: Json
-          steady_state_min: number | null
-          steady_state_max: number | null
-          steady_state_source: string
-          plateau_min: number | null
-          plateau_max: number | null
           absorption_lag_max: number | null
           absorption_lag_min: number | null
           after_effects_max: number | null
@@ -1784,28 +1778,28 @@ export type Database = {
           offset_duration_min: number | null
           peak_duration_max: number | null
           peak_duration_min: number | null
+          plateau_max: number | null
+          plateau_min: number | null
           population: string
           reference_dose: number | null
           release: string
           route: string
           source: string
           source_system: string
+          steady_state_max: number | null
+          steady_state_min: number | null
+          steady_state_source: string
           subjective_total_max: number | null
           subjective_total_min: number | null
           substance_id: string
           superposition_validated: boolean
+          timeline_units: Json
           tmax_max: number | null
           tmax_min: number | null
           updated_at: string
           user_id: string
         }
         Insert: {
-          timeline_units?: Json
-          steady_state_min?: number | null
-          steady_state_max?: number | null
-          steady_state_source?: string
-          plateau_min?: number | null
-          plateau_max?: number | null
           absorption_lag_max?: number | null
           absorption_lag_min?: number | null
           after_effects_max?: number | null
@@ -1842,28 +1836,28 @@ export type Database = {
           offset_duration_min?: number | null
           peak_duration_max?: number | null
           peak_duration_min?: number | null
+          plateau_max?: number | null
+          plateau_min?: number | null
           population?: string
           reference_dose?: number | null
           release?: string
           route?: string
           source?: string
           source_system?: string
+          steady_state_max?: number | null
+          steady_state_min?: number | null
+          steady_state_source?: string
           subjective_total_max?: number | null
           subjective_total_min?: number | null
           substance_id: string
           superposition_validated?: boolean
+          timeline_units?: Json
           tmax_max?: number | null
           tmax_min?: number | null
           updated_at?: string
           user_id?: string
         }
         Update: {
-          timeline_units?: Json
-          steady_state_min?: number | null
-          steady_state_max?: number | null
-          steady_state_source?: string
-          plateau_min?: number | null
-          plateau_max?: number | null
           absorption_lag_max?: number | null
           absorption_lag_min?: number | null
           after_effects_max?: number | null
@@ -1900,16 +1894,22 @@ export type Database = {
           offset_duration_min?: number | null
           peak_duration_max?: number | null
           peak_duration_min?: number | null
+          plateau_max?: number | null
+          plateau_min?: number | null
           population?: string
           reference_dose?: number | null
           release?: string
           route?: string
           source?: string
           source_system?: string
+          steady_state_max?: number | null
+          steady_state_min?: number | null
+          steady_state_source?: string
           subjective_total_max?: number | null
           subjective_total_min?: number | null
           substance_id?: string
           superposition_validated?: boolean
+          timeline_units?: Json
           tmax_max?: number | null
           tmax_min?: number | null
           updated_at?: string
