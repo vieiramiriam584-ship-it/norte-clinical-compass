@@ -1,3 +1,4 @@
+import {Link} from "@tanstack/react-router";
 import {useState} from "react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
@@ -103,7 +104,7 @@ export function TreatmentInventoryPanel({patientId,ws}:{patientId:string;ws:Work
      const balances=medicationStockTotal(m.id,lots,movements);
      return <article className="rounded-xl border border-border bg-card p-3" key={m.id}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-       <div><h4 className="font-semibold">{m.medication_name}</h4><p className="text-xs text-muted-foreground">{m.formulation||"Formulação não informada"} · {m.route||"via não informada"}</p></div>
+       <div><h4 className="font-semibold">{m.medication_name}</h4><p className="text-xs text-muted-foreground">{m.formulation||"Formulação não informada"} · {m.route||"via não informada"}</p>{m.substance_id&&<Link to="/substancias/$id" params={{id:m.substance_id}} className="mt-1 inline-block text-xs underline">Abrir farmacologia integrada →</Link>}</div>
        <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline">{m.status}</Badge>
         <select aria-label={"Status do tratamento para "+m.medication_name} value={m.status}
