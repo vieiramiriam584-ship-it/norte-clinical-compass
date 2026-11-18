@@ -1,0 +1,702 @@
+[
+  {
+    "entity_name": "ClinicalSubstance",
+    "entity_schema": {
+      "name": "ClinicalSubstance",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": ""
+        },
+        "name": {
+          "type": "string",
+          "description": ""
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "drug_class": {
+          "type": "string",
+          "description": ""
+        },
+        "mechanism": {
+          "type": "string",
+          "description": ""
+        },
+        "indications": {
+          "type": "string",
+          "description": ""
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "metabolism": {
+          "type": "string",
+          "description": ""
+        },
+        "warnings": {
+          "type": "string",
+          "description": ""
+        },
+        "monitoring": {
+          "type": "string",
+          "description": ""
+        },
+        "source_url": {
+          "type": "string",
+          "description": ""
+        },
+        "review_status": {
+          "type": "string",
+          "description": ""
+        },
+        "source_quality": {
+          "type": "string",
+          "description": ""
+        },
+        "notes": {
+          "type": "string",
+          "description": ""
+        }
+      },
+      "required": [
+        "key",
+        "name"
+      ],
+      "rls": {
+        "read": {},
+        "create": {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        "update": {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        "delete": {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      }
+    }
+  },
+  {
+    "entity_name": "PKProfile",
+    "entity_schema": {
+      "name": "PKProfile",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": ""
+        },
+        "substance_key": {
+          "type": "string",
+          "description": ""
+        },
+        "formulation": {
+          "type": "string",
+          "description": ""
+        },
+        "release": {
+          "type": "string",
+          "description": ""
+        },
+        "route": {
+          "type": "string",
+          "description": ""
+        },
+        "route_approved": {
+          "type": "boolean"
+        },
+        "model_status": {
+          "type": "string",
+          "description": ""
+        },
+        "tmax_low_h": {
+          "type": "number",
+          "description": ""
+        },
+        "tmax_high_h": {
+          "type": "number",
+          "description": ""
+        },
+        "half_life_low_h": {
+          "type": "number",
+          "description": ""
+        },
+        "half_life_high_h": {
+          "type": "number",
+          "description": ""
+        },
+        "onset_min": {
+          "type": "number",
+          "description": ""
+        },
+        "onset_max": {
+          "type": "number",
+          "description": ""
+        },
+        "comeup_min": {
+          "type": "number",
+          "description": ""
+        },
+        "comeup_max": {
+          "type": "number",
+          "description": ""
+        },
+        "peak_min": {
+          "type": "number",
+          "description": ""
+        },
+        "peak_max": {
+          "type": "number",
+          "description": ""
+        },
+        "offset_min": {
+          "type": "number",
+          "description": ""
+        },
+        "offset_max": {
+          "type": "number",
+          "description": ""
+        },
+        "after_min": {
+          "type": "number",
+          "description": ""
+        },
+        "after_max": {
+          "type": "number",
+          "description": ""
+        },
+        "source_pk": {
+          "type": "string",
+          "description": ""
+        },
+        "source_subjective": {
+          "type": "string",
+          "description": ""
+        },
+        "limitations": {
+          "type": "string",
+          "description": ""
+        },
+        "review_status": {
+          "type": "string",
+          "description": ""
+        }
+      },
+      "required": [
+        "key",
+        "substance_key",
+        "route"
+      ],
+      "rls": {
+        "read": {},
+        "create": {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        "update": {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        "delete": {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      }
+    }
+  },
+  {
+    "entity_name": "ClinicalPatient",
+    "entity_schema": {
+      "name": "ClinicalPatient",
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": ""
+        },
+        "code": {
+          "type": "string",
+          "description": ""
+        },
+        "birth_year": {
+          "type": "number",
+          "description": ""
+        },
+        "diagnoses": {
+          "type": "string",
+          "description": ""
+        },
+        "clinical_notes": {
+          "type": "string",
+          "description": ""
+        },
+        "status": {
+          "type": "string",
+          "description": ""
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "rls": {
+        "create": {
+          "created_by_id": "{{user.id}}"
+        },
+        "read": {
+          "created_by_id": "{{user.id}}"
+        },
+        "update": {
+          "created_by_id": "{{user.id}}"
+        },
+        "delete": {
+          "created_by_id": "{{user.id}}"
+        }
+      }
+    }
+  },
+  {
+    "entity_name": "ClinicalSession",
+    "entity_schema": {
+      "name": "ClinicalSession",
+      "type": "object",
+      "properties": {
+        "patient_id": {
+          "type": "string",
+          "description": ""
+        },
+        "name": {
+          "type": "string",
+          "description": ""
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "notes": {
+          "type": "string",
+          "description": ""
+        }
+      },
+      "required": [
+        "patient_id",
+        "name"
+      ],
+      "rls": {
+        "create": {
+          "created_by_id": "{{user.id}}"
+        },
+        "read": {
+          "created_by_id": "{{user.id}}"
+        },
+        "update": {
+          "created_by_id": "{{user.id}}"
+        },
+        "delete": {
+          "created_by_id": "{{user.id}}"
+        }
+      }
+    }
+  },
+  {
+    "entity_name": "ClinicalExposure",
+    "entity_schema": {
+      "name": "ClinicalExposure",
+      "type": "object",
+      "properties": {
+        "patient_id": {
+          "type": "string",
+          "description": ""
+        },
+        "session_id": {
+          "type": "string",
+          "description": ""
+        },
+        "substance_key": {
+          "type": "string",
+          "description": ""
+        },
+        "profile_key": {
+          "type": "string",
+          "description": ""
+        },
+        "route": {
+          "type": "string",
+          "description": ""
+        },
+        "formulation": {
+          "type": "string",
+          "description": ""
+        },
+        "amount": {
+          "type": "number",
+          "description": ""
+        },
+        "unit": {
+          "type": "string",
+          "description": ""
+        },
+        "administered_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "notes": {
+          "type": "string",
+          "description": ""
+        },
+        "source_type": {
+          "type": "string",
+          "description": ""
+        }
+      },
+      "required": [
+        "patient_id",
+        "substance_key",
+        "amount",
+        "unit",
+        "administered_at"
+      ],
+      "rls": {
+        "create": {
+          "created_by_id": "{{user.id}}"
+        },
+        "read": {
+          "created_by_id": "{{user.id}}"
+        },
+        "update": {
+          "created_by_id": "{{user.id}}"
+        },
+        "delete": {
+          "created_by_id": "{{user.id}}"
+        }
+      }
+    }
+  },
+  {
+    "entity_name": "ClinicalTreatment",
+    "entity_schema": {
+      "name": "ClinicalTreatment",
+      "type": "object",
+      "properties": {
+        "patient_id": {
+          "type": "string",
+          "description": ""
+        },
+        "substance_key": {
+          "type": "string",
+          "description": ""
+        },
+        "formulation": {
+          "type": "string",
+          "description": ""
+        },
+        "indication": {
+          "type": "string",
+          "description": ""
+        },
+        "prescribed_dose": {
+          "type": "string",
+          "description": ""
+        },
+        "schedule": {
+          "type": "string",
+          "description": ""
+        },
+        "prescriber": {
+          "type": "string",
+          "description": ""
+        },
+        "status": {
+          "type": "string",
+          "description": ""
+        },
+        "start_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "notes": {
+          "type": "string",
+          "description": ""
+        }
+      },
+      "required": [
+        "patient_id",
+        "substance_key"
+      ],
+      "rls": {
+        "create": {
+          "created_by_id": "{{user.id}}"
+        },
+        "read": {
+          "created_by_id": "{{user.id}}"
+        },
+        "update": {
+          "created_by_id": "{{user.id}}"
+        },
+        "delete": {
+          "created_by_id": "{{user.id}}"
+        }
+      }
+    }
+  },
+  {
+    "entity_name": "ClinicalStockLot",
+    "entity_schema": {
+      "name": "ClinicalStockLot",
+      "type": "object",
+      "properties": {
+        "patient_id": {
+          "type": "string",
+          "description": ""
+        },
+        "treatment_id": {
+          "type": "string",
+          "description": ""
+        },
+        "lot_code": {
+          "type": "string",
+          "description": ""
+        },
+        "unit": {
+          "type": "string",
+          "description": ""
+        },
+        "initial_quantity": {
+          "type": "number",
+          "description": ""
+        },
+        "threshold": {
+          "type": "number",
+          "description": ""
+        },
+        "expiry": {
+          "type": "string",
+          "format": "date"
+        },
+        "notes": {
+          "type": "string",
+          "description": ""
+        }
+      },
+      "required": [
+        "patient_id",
+        "treatment_id",
+        "initial_quantity"
+      ],
+      "rls": {
+        "create": {
+          "created_by_id": "{{user.id}}"
+        },
+        "read": {
+          "created_by_id": "{{user.id}}"
+        },
+        "update": {
+          "created_by_id": "{{user.id}}"
+        },
+        "delete": {
+          "created_by_id": "{{user.id}}"
+        }
+      }
+    }
+  },
+  {
+    "entity_name": "ClinicalStockMove",
+    "entity_schema": {
+      "name": "ClinicalStockMove",
+      "type": "object",
+      "properties": {
+        "patient_id": {
+          "type": "string",
+          "description": ""
+        },
+        "lot_id": {
+          "type": "string",
+          "description": ""
+        },
+        "delta": {
+          "type": "number",
+          "description": ""
+        },
+        "reason": {
+          "type": "string",
+          "description": ""
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "patient_id",
+        "lot_id",
+        "delta",
+        "reason"
+      ],
+      "rls": {
+        "create": {
+          "created_by_id": "{{user.id}}"
+        },
+        "read": {
+          "created_by_id": "{{user.id}}"
+        },
+        "update": {
+          "created_by_id": "{{user.id}}"
+        },
+        "delete": {
+          "created_by_id": "{{user.id}}"
+        }
+      }
+    }
+  },
+  {
+    "entity_name": "ClinicalMood",
+    "entity_schema": {
+      "name": "ClinicalMood",
+      "type": "object",
+      "properties": {
+        "patient_id": {
+          "type": "string",
+          "description": ""
+        },
+        "recorded_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "mood": {
+          "type": "number",
+          "description": ""
+        },
+        "anxiety": {
+          "type": "number",
+          "description": ""
+        },
+        "sleep_hours": {
+          "type": "number",
+          "description": ""
+        },
+        "energy": {
+          "type": "number",
+          "description": ""
+        },
+        "craving": {
+          "type": "number",
+          "description": ""
+        },
+        "symptoms": {
+          "type": "string",
+          "description": ""
+        },
+        "note": {
+          "type": "string",
+          "description": ""
+        }
+      },
+      "required": [
+        "patient_id",
+        "recorded_at"
+      ],
+      "rls": {
+        "create": {
+          "created_by_id": "{{user.id}}"
+        },
+        "read": {
+          "created_by_id": "{{user.id}}"
+        },
+        "update": {
+          "created_by_id": "{{user.id}}"
+        },
+        "delete": {
+          "created_by_id": "{{user.id}}"
+        }
+      }
+    }
+  },
+  {
+    "entity_name": "ClinicalInteraction",
+    "entity_schema": {
+      "name": "ClinicalInteraction",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": ""
+        },
+        "a_key": {
+          "type": "string",
+          "description": ""
+        },
+        "b_key": {
+          "type": "string",
+          "description": ""
+        },
+        "title": {
+          "type": "string",
+          "description": ""
+        },
+        "severity": {
+          "type": "string",
+          "description": ""
+        },
+        "mechanism": {
+          "type": "string",
+          "description": ""
+        },
+        "clinical_significance": {
+          "type": "string",
+          "description": ""
+        },
+        "monitoring": {
+          "type": "string",
+          "description": ""
+        },
+        "source_url": {
+          "type": "string",
+          "description": ""
+        },
+        "evidence_level": {
+          "type": "string",
+          "description": ""
+        }
+      },
+      "required": [
+        "key",
+        "a_key",
+        "b_key"
+      ],
+      "rls": {
+        "read": {},
+        "create": {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        "update": {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        "delete": {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      }
+    }
+  }
+]
