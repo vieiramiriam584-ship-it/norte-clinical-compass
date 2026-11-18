@@ -7,7 +7,7 @@ const T0 = "2026-11-09T08:00:00.000Z";
 const at = (min: number) => new Date(Date.parse(T0) + min * 60_000).toISOString();
 
 describe("motor contextual de interações", () => {
-  it("clonidina + clonazepam: encontra regra específica do par, com sobreposição temporal estimada", () => {
+  it("clonidina + clonazepam: mantém regra específica, mas não estima sobreposição sem PK quantitativa", () => {
     const ws = referenceWorkspace();
     const a = dose(ws, "clonidina", at(0), { amount: "0.1" });
     const b = dose(ws, "clonazepam", at(60), { amount: "0.5" });
@@ -15,7 +15,7 @@ describe("motor contextual de interações", () => {
     const pair = r.pairs[0]!;
     expect(pair.evidence).toBe("especifica");
     expect(pair.rules.length).toBeGreaterThan(0);
-    expect(pair.temporal.status).toBe("sobreposição estimada");
+    expect(pair.temporal.status).toBe("inconclusiva");
     expect(["moderada", "grave", "atencao", "potencialmente_critica"]).toContain(r.maxSeverity);
   });
 
@@ -50,12 +50,12 @@ describe("motor contextual de interações", () => {
     expect(r.groups[0]!.statement).toMatch(/Nenhuma interação múltipla foi criada pela soma dos pares/);
   });
 
-  it("dependência temporal: exposições separadas por dias não têm sobreposição estimada", () => {
+  it("dependência temporal: sem perfis PK quantitativos a sobreposição permanece inconclusiva", () => {
     const ws = referenceWorkspace();
     const a = dose(ws, "clonidina", at(0));
     const b = dose(ws, "clonazepam", at(60 * 24 * 12));
     const r = assessCombination(ws, toAppData(ws), { doseIds: [a, b], referenceTime: Date.parse(at(60 * 24 * 12 + 30)) });
-    expect(r.pairs[0]!.temporal.status).toBe("sem sobreposição estimada");
+    expect(r.pairs[0]!.temporal.status).toBe("inconclusiva");
     // A regra continua listada: ausência de sobreposição não significa ausência de interação.
     expect(r.pairs[0]!.rules.length).toBeGreaterThan(0);
   });
