@@ -18,3 +18,38 @@ export function preferredExposureUnit(s: {name:string;custom:unknown}|null|undef
   const unit=info && typeof info.value==="string"?info.value:"";
   return ["mg","µg","ug","mcg"].includes(unit)?unit:/clonidina|clonidine/i.test(s?.name??"")?"µg":"mg";
 }
+
+/**
+ * Release (IR/XR) and route (oral/intranasal) are independent dimensions.
+ * Never re-use an oral formulation when a different route is selected.
+ * A formulation in the database is documentary, not an approval for that route.
+ */
+export function canonicalExposureRoute(route:string):string{
+ const r=normalize(route);
+ if(/intranasal|nasal/.test(r))return "intranasal";
+ if(/oral|\\bvo\\b/.test(r))return "oral";
+ if(/intravenosa|intravenous|\\biv\\b/.test(r))return "intravenous";
+ return r;
+}
+export function routeFormulationChoice(ws:Pick<Workspace,"formulations">,substanceId:string,route:string){
+ const target=canonicalExposureRoute(route);
+ const choices=ws.formulations.filter(f=>f.substance_id===substanceId&&canonicalExposureRoute(f.route)===target);
+ return choices.length===1?choices[0]:null;
+}
+export function isMethylphenidate(s:{name:string;generic:string}|null|undefined):boolean{
+ return /metilfenidat|methylphenidat/.test(normalize((s?.name??"")+" "+(s?.generic??"")));
+}
+export function exposureFormulationLabel(
+ sub:{name:string;generic:string}|null|undefined,
+ form:{label:string;route:string;release_type:string}|null|undefined,
+):string{
+ if(!form)return "";
+ if(isMethylphenidate(sub)&&canonicalExposureRoute(form.route)==="intranasal")
+   return "Comprimido IR — uso intranasal (não aprovado)";
+ return form.label;
+}
+export function exposureRouteLabel(sub:{name:string;generic:string}|null|undefined,route:string):string{
+ if(isMethylphenidate(sub)&&canonicalExposureRoute(route)==="intranasal")
+  return "Intranasal · comprimido IR (não aprovado)";
+ return route;
+}
