@@ -3,17 +3,14 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { ChildTable, type FieldSpec } from "@/components/forms";
 import { Section } from "@/components/kit";
 import { curveRowToProfile } from "@/lib/db/adapter";
+import { TemporalRangeEditor } from "@/components/substances/TemporalRangeEditor";
+import { validateTemporalRanges } from "@/lib/pharma/temporal-ranges";
 import { validateCurveProfile } from "@/lib/pharma/pharmacology-validation";
 import { relativeCurveAt } from "@/lib/pharma/curve-engine";
 import type { CurveRow, FormulationRow, PdProfileRow, SourceRow } from "@/lib/db/workspace";
 import { CONFIDENCE, RELEASE_TYPES, ROUTES } from "@/lib/domain";
 
 const conf = [{ value: "verificado", label: "Verificado" }, { value: "parcial", label: "Parcial" }, { value: "nao_verificado", label: "Não verificado" }];
-const mm = (key: string, label: string): FieldSpec[] => [
-  { key: `${key}_min`, label: `${label} — mín. (min)`, type: "number" },
-  { key: `${key}_max`, label: `${label} — máx. (min)`, type: "number" },
-];
-
 export function CurvesTab({ substanceId, curves, pdProfiles, formulations }: { substanceId: string; curves: CurveRow[]; pdProfiles: PdProfileRow[]; formulations: FormulationRow[]; sources: SourceRow[] }) {
   const curveSpecs: FieldSpec[] = [
     { key: "label", label: "Rótulo" }, { key: "route", label: "Via", type: "select", options: ROUTES, allowCustom: true },
@@ -23,9 +20,6 @@ export function CurvesTab({ substanceId, curves, pdProfiles, formulations }: { s
     { key: "model", label: "Modelo", type: "select", options: [{ value: "temporal_proxy", label: "Proxy temporal" }, { value: "first_order", label: "Primeira ordem (Bateman)" }] },
     { key: "ka_per_min", label: "Ka (min⁻¹) — só primeira ordem", type: "number" },
     { key: "model_source", label: "Fonte do modelo" },
-    ...mm("absorption_lag", "Lag de absorção"), ...mm("effect_onset", "Início do efeito"), ...mm("tmax", "Tmax"), ...mm("half_life", "Meia-vida"),
-    ...mm("effect_duration", "Duração do efeito"), ...mm("come_up", "Subida (come-up)"), ...mm("peak_duration", "Platô/pico subjetivo"),
-    ...mm("offset_duration", "Declínio (offset)"), ...mm("after_effects", "Efeitos residuais"), ...mm("subjective_total", "Duração subjetiva total"),
     { key: "dose_scaling", label: "Escala de dose", type: "select", options: [{ value: "shape_only", label: "Apenas forma temporal" }, { value: "proportional_in_range", label: "Proporcional na faixa publicada" }, { value: "not_estimable", label: "Não estimável" }] },
     { key: "dose_range_min", label: "Faixa de dose — mín.", type: "number" }, { key: "dose_range_max", label: "Faixa de dose — máx.", type: "number" },
     { key: "dose_range_unit", label: "Unidade da faixa" }, { key: "reference_dose", label: "Dose de referência", type: "number" },
@@ -54,17 +48,27 @@ export function CurvesTab({ substanceId, curves, pdProfiles, formulations }: { s
     const end = p.tmaxMax + 4 * p.halfLifeMax;
     return Array.from({ length: 121 }, (_, i) => { const t = (end * i) / 120; return { h: +(t / 60).toFixed(2), central: relativeCurveAt(p, t, 1, "central"), low: relativeCurveAt(p, t, 1, "low"), high: relativeCurveAt(p, t, 1, "high") }; });
   }, [preview]);
-  const validate = (v: Record<string, unknown>) => validateCurveProfile(curveRowToProfile({ ...(v as unknown as CurveRow) }));
+  const validate = (v: Record<string, unknown>) => [
+    ...(!String(v["label"] ?? "").trim() ? ["Informe o nome do perfil."] : []),
+    ...(!String(v["route"] ?? "").trim() ? ["Selecione a via de administração."] : []),
+    ...validateTemporalRanges(v as unknown as Partial<CurveRow>),
+  ]; // Incomplete science is a SAVEABLE DRAFT, never a fictional curve.
+
 
   return (
     <div className="space-y-4">
-      <Section title="Perfis de curva PK" description="Todos os tempos em minutos. Um perfil vale apenas para a via/formulação/liberação indicadas.">
-        <ChildTable table="pk_curve_profiles" title="Perfis" rows={curves as never} specs={curveSpecs} defaults={{ substance_id: substanceId, model: "temporal_proxy", dose_scaling: "shape_only", confidence: "nao_verificado" }}
+      <Section title="Perfis PK e cronologia PD" description="Crie primeiro a identidade da apresentação. Em seguida, abra ‘Editar tempos e unidades’ para informar mínimo, máximo e unidade de cada fase. Dados incompletos podem ser salvos como rascunho.">
+        <ChildTable table="pk_curve_profiles" title="Perfis" rows={curves as never} specs={curveSpecs} defaults={{ substance_id: substanceId, model: "temporal_proxy", dose_scaling: "shape_only", confidence: "nao_verificado", effect_timeline_confidence: "nao_verificado" }}
           validate={validate}
           columns={[{ key: "label", label: "Perfil" }, { key: "route", label: "Via" }, { key: "formulation", label: "Formulação" },
             { key: "tmax", label: "Tmax (min)", render: (r) => <span className="font-data">{String(r["tmax_min"] ?? "—")}–{String(r["tmax_max"] ?? "—")}</span> },
             { key: "hl", label: "t½ (min)", render: (r) => <span className="font-data">{String(r["half_life_min"] ?? "—")}–{String(r["half_life_max"] ?? "—")}</span> },
             { key: "confidence", label: "Confiança" }, { key: "src", label: "Fonte", render: (r) => (r["source"] ? "✓" : <span className="text-sev-moderate">ausente</span>) }]} />
+        {curves.length>0 && <div className="mt-4 space-y-3">
+          <p className="text-sm font-medium">Editor temporal por via/formulação</p>
+          <p className="text-xs text-muted-foreground">Unidades exibidas individualmente (segundos, minutos, horas ou dias), armazenamento canônico em minutos. Efeitos subjetivos, PK plasmática e steady state não são tratados como sinônimos.</p>
+          {curves.map(row=><TemporalRangeEditor row={row} key={row.id}/>)}
+        </div>}
         {curves.length > 0 && (
           <div className="mt-4">
             <div className="mb-2 flex flex-wrap items-center gap-2"><p className="eyebrow">Pré-visualização</p>
