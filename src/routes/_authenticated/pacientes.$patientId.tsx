@@ -121,6 +121,7 @@ function PatientPage(){
   <section className="flex flex-wrap gap-2">
     <DoseDialog ws={ws} presetPatientId={patientId} trigger={<Button>+ Registrar exposição</Button>}/>
     <MoodCheckinDialog patientId={patientId} trigger={<Button variant="secondary">+ Check-in</Button>}/>
+    <Button variant="outline" asChild><a href="#tratamento-estoque">Tratamento e estoque</a></Button>
   </section>
   <Section title="Exposição longitudinal: PK e eventos" description="O marcador indica horário registrado. A curva, quando existe, representa somente PK plasmática relativa e não intensidade clínica ou ocupação de receptores.">
    {!doseRows.length?<p className="text-sm text-muted-foreground">Nenhuma exposição atribuída. Registre uma nova ou vincule um histórico após conferência.</p>:<>
@@ -180,7 +181,7 @@ function PatientPage(){
     <a className="mt-2 inline-block text-xs underline" href={n.source} target="_blank" rel="noreferrer">Diretriz de referência</a>
    </article>)}</div>
   </Section>
-  <TreatmentInventoryPanel patientId={patientId} ws={ws}/>
+  <div id="tratamento-estoque" className="scroll-mt-24"><TreatmentInventoryPanel patientId={patientId} ws={ws}/></div>
   <Section title="Anamnese e diagnósticos confirmados" description="Dados contextuais, com origem. A ausência de diagnóstico confirmado não equivale a ausência de doença.">
    <div className="grid gap-3 md:grid-cols-2">{([
     ["psychiatric","História psiquiátrica"],["neurodevelopmental","Neurodesenvolvimento e TDAH"],["cognitive_baseline","Linha de base neurocognitiva"],
