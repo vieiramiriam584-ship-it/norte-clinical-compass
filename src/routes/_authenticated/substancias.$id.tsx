@@ -11,6 +11,7 @@ import { ProfileTab, PdProfileFields, SafetyTab } from "@/components/substances/
 import { EffectsEditor } from "@/components/substances/EffectsTab";
 import { CurvesTab } from "@/components/substances/CurvesTab";
 import { PharmacologyOverview } from "@/components/substances/PharmacologyOverview";
+import { TemporalRangeEditor } from "@/components/substances/TemporalRangeEditor";
 import { AdvancedTab } from "@/components/substances/AdvancedTab";
 import { duplicateSubstance, exportSubstances } from "@/components/substances/clone";
 import { useApp } from "@/lib/db/use-app";
@@ -143,6 +144,12 @@ function SubstancePage() {
                 { key: "value", label: "Valor", render: (r) => <span className="font-data">{r["value_numeric"] != null ? `${r["value_numeric"]} ${r["unit"]}` : String(r["value_text"] || "—").slice(0, 80)}{r["range_min"] != null ? ` (${r["range_min"]}–${r["range_max"]})` : ""}</span> },
                 { key: "route", label: "Via" }, { key: "confidence", label: "Confiança" },
                 { key: "src", label: "Fonte", render: (r) => r["evidence_source_id"] || r["source_text"] ? "✓" : r["value_numeric"] != null ? <Badge variant="outline" className="border-sev-moderate text-sev-moderate">sem fonte</Badge> : "—" }]} />
+          </Section>
+          <Section title="Tempos PK, fases subjetivas e steady state" description="Editor orientado por via/formulação. Cada intervalo tem mínimo, máximo e unidade própria. Os campos podem ser preenchidos aos poucos; os modelos só usam dados suficientemente documentados.">
+            <div className="space-y-3">
+              {ws.curves.filter(p=>p.substance_id===id).map(p=><TemporalRangeEditor key={p.id} row={p}/>)}
+              {!ws.curves.some(p=>p.substance_id===id) && <p className="text-sm text-muted-foreground">Cadastre primeiro uma apresentação/perfil na aba Curvas; em seguida, os intervalos aparecerão aqui.</p>}
+            </div>
           </Section>
           {legacyPk.length > 0 && <Section title="Eventos temporais do registro original" description="Preservados da ficha original (unidades conforme registradas).">
             <table className="w-full text-sm"><tbody>{legacyPk.map((e, i) => <tr key={i} className="border-t border-border"><td className="py-1">{String(e["label"])}</td><td className="font-data">{String(e["min"] ?? "—")}–{String(e["max"] ?? "—")} {String(e["unit"] ?? "")}</td><td className="text-xs text-muted-foreground">{String(e["notes"] ?? "")} {String(e["ref"] ?? "")}</td></tr>)}</tbody></table>
