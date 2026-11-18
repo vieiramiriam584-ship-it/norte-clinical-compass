@@ -23,6 +23,7 @@ export function curveUnavailableReason(log: DoseLog, substance: Substance | unde
   if (!log.route) return "Via não informada no registro.";
   const p = matchCurveProfile(substance, log);
   if (!p) return "Nenhum perfil único compatível com a via/formulação/liberação registradas.";
+  if (!p.source?.trim()) return "Sem fonte científica PK específica desta via e formulação; somente cronologia subjetiva documental, quando disponível.";
   const errs = validateCurveProfile(p);
   if (errs.length) return "Perfil inválido: " + errs.join(" ");
   if (p.tmaxMin == null || p.halfLifeMin == null) return "Perfil sem Tmax e meia-vida documentados.";
@@ -91,10 +92,12 @@ function phasesFromCurve(p: CurveProfile) {
   const onset = mid(p.effectOnsetMin, p.effectOnsetMax);
   const comeUp = mid(p.comeUpDurationMin, p.comeUpDurationMax);
   const peak = mid(p.peakDurationMin, p.peakDurationMax);
+  // An optional distinct plateau extends the high-intensity phase, not plasma Cmax.
+  const plateau = mid(p.plateauDurationMin, p.plateauDurationMax) ?? 0;
   const offset = mid(p.offsetDurationMin, p.offsetDurationMax);
   const after = mid(p.afterEffectsMin, p.afterEffectsMax);
   if (onset == null || comeUp == null || peak == null || offset == null) return null;
-  return { onset, comeUpEnd: onset + comeUp, peakEnd: onset + comeUp + peak, offsetEnd: onset + comeUp + peak + offset, residualEnd: after == null ? null : onset + comeUp + peak + offset + after };
+  return { onset, comeUpEnd: onset + comeUp, peakEnd: onset + comeUp + peak + plateau, offsetEnd: onset + comeUp + peak + plateau + offset, residualEnd: after == null ? null : onset + comeUp + peak + plateau + offset + after };
 }
 
 export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], effectFilter?: string[]) {

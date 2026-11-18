@@ -231,6 +231,13 @@ export interface CurveProfile {
   comeUpDurationMax?: number | null;
   peakDurationMin?: number | null;
   peakDurationMax?: number | null;
+  /** Optional subjective plateau IN ADDITION to peak, not a Cmax plateau. */
+  plateauDurationMin?: number | null;
+  plateauDurationMax?: number | null;
+  /** Chronic repeated-dose state; never used in an individual single-dose curve. */
+  steadyStateMin?: number | null;
+  steadyStateMax?: number | null;
+  steadyStateSource?: string;
   offsetDurationMin?: number | null;
   offsetDurationMax?: number | null;
   afterEffectsMin?: number | null;

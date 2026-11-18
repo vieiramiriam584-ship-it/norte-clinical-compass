@@ -9,9 +9,18 @@ export function parseNonnegative(value: string): number | null {
 
 export function validateCurveProfile(p: CurveProfile): string[] {
   const errors: string[] = [];
-  const pairs = [["Tmax", p.tmaxMin, p.tmaxMax], ["Meia-vida", p.halfLifeMin, p.halfLifeMax], ["Lag", p.absorptionLagMin, p.absorptionLagMax], ["Início", p.effectOnsetMin, p.effectOnsetMax], ["Duração", p.effectDurationMin, p.effectDurationMax], ["Faixa de dose", p.doseRangeMin, p.doseRangeMax]] as const;
+  const pairs = [
+    ["Tmax", p.tmaxMin, p.tmaxMax], ["Meia-vida", p.halfLifeMin, p.halfLifeMax],
+    ["Lag", p.absorptionLagMin, p.absorptionLagMax], ["Início", p.effectOnsetMin, p.effectOnsetMax],
+    ["Duração", p.effectDurationMin, p.effectDurationMax], ["Come-up", p.comeUpDurationMin, p.comeUpDurationMax],
+    ["Pico subjetivo", p.peakDurationMin, p.peakDurationMax], ["Platô", p.plateauDurationMin, p.plateauDurationMax],
+    ["Offset", p.offsetDurationMin, p.offsetDurationMax], ["After-effects", p.afterEffectsMin, p.afterEffectsMax],
+    ["Duração total", p.subjectiveTotalMin, p.subjectiveTotalMax],
+    ["Steady state", p.steadyStateMin, p.steadyStateMax],
+    ["Faixa de dose", p.doseRangeMin, p.doseRangeMax]
+  ] as const;
   for (const [label, min, max] of pairs) {
-    if ([min, max].some((v) => v != null && (!Number.isFinite(v) || v < 0 || ((label === "Meia-vida" || label === "Tmax") && v === 0)))) errors.push(`${label}: valores devem ser finitos e ${label === "Meia-vida" || label === "Tmax" ? "positivos" : "não negativos"}.`);
+    if ([min, max].some((v) => v != null && (!Number.isFinite(v) || v < 0 || ((label === "Meia-vida" || label === "Tmax" || label === "Steady state") && v === 0)))) errors.push(`${label}: valores devem ser finitos e ${label === "Meia-vida" || label === "Tmax" ? "positivos" : "não negativos"}.`);
     if (min != null && max != null && min > max) errors.push(`${label}: mínimo maior que máximo.`);
   }
   if (p.absorptionLagMax != null && p.tmaxMin != null && p.absorptionLagMax >= p.tmaxMin) errors.push("Lag deve preceder Tmax.");
