@@ -1742,6 +1742,12 @@ export type Database = {
       }
       pk_curve_profiles: {
         Row: {
+          timeline_units: Json
+          steady_state_min: number | null
+          steady_state_max: number | null
+          steady_state_source: string
+          plateau_min: number | null
+          plateau_max: number | null
           absorption_lag_max: number | null
           absorption_lag_min: number | null
           after_effects_max: number | null
@@ -1794,6 +1800,12 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          timeline_units?: Json
+          steady_state_min?: number | null
+          steady_state_max?: number | null
+          steady_state_source?: string
+          plateau_min?: number | null
+          plateau_max?: number | null
           absorption_lag_max?: number | null
           absorption_lag_min?: number | null
           after_effects_max?: number | null
@@ -1846,6 +1858,12 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          timeline_units?: Json
+          steady_state_min?: number | null
+          steady_state_max?: number | null
+          steady_state_source?: string
+          plateau_min?: number | null
+          plateau_max?: number | null
           absorption_lag_max?: number | null
           absorption_lag_min?: number | null
           after_effects_max?: number | null
