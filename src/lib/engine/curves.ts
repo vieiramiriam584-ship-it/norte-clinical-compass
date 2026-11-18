@@ -91,6 +91,8 @@ function phasesFromCurve(p: CurveProfile) {
   const onset = mid(p.effectOnsetMin, p.effectOnsetMax);
   const comeUp = mid(p.comeUpDurationMin, p.comeUpDurationMax);
   const peak = mid(p.peakDurationMin, p.peakDurationMax);
+  // An optional distinct plateau extends the high-intensity phase, not plasma Cmax.
+  const plateau = mid(p.plateauDurationMin, p.plateauDurationMax) ?? 0;
   const offset = mid(p.offsetDurationMin, p.offsetDurationMax);
   const after = mid(p.afterEffectsMin, p.afterEffectsMax);
   if (onset == null || comeUp == null || peak == null || offset == null) return null;
