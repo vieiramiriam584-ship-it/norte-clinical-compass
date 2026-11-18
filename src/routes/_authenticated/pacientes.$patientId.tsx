@@ -47,6 +47,7 @@ function PatientPage(){
  const [activeTab,setActiveTab]=useState("prontuario");
  const hash=useLocation({select:l=>l.hash});
  useEffect(()=>{
+  if(hash==="#curvas"||hash==="curvas")setActiveTab("curvas");
   if(hash==="#interpretacao"||hash==="interpretacao")setActiveTab("interpretacao");
   if(hash==="#tratamento-estoque"||hash==="tratamento-estoque")setActiveTab("tratamento");
  },[hash]);
