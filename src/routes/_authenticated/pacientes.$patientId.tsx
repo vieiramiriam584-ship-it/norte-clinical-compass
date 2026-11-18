@@ -16,7 +16,7 @@ import { usePatientWorkspace, usePatientMutate, updatePatient, assignDose, unass
 import { buildPatientNarrative } from "@/lib/engine/patient-context";
 import { exposureVisibility } from "@/lib/engine/exposure-visibility";
 import { TreatmentInventoryPanel } from "@/components/patients/TreatmentInventoryPanel";
-import { MethylphenidateRouteSketch } from "@/components/curves/MethylphenidateRouteSketch";
+import { SubjectiveTimelineAtCursor } from "@/components/curves/SubjectiveTimelineAtCursor";
 import { buildPkSeries, pkValueAt, sampleTimes } from "@/lib/engine/curves";
 import { estimateCurve, phaseAt, relativeCurveAt } from "@/lib/pharma/curve-engine";
 import { assessCombination } from "@/lib/engine/interactions";
@@ -171,16 +171,15 @@ function PatientPage(){
     })}</div>
     {!!pk.unavailable.length&&<p className="mt-2 text-xs text-muted-foreground">{pk.unavailable.length} registro(s) sem perfil adequado. Permanecem na lista; nenhuma curva PK foi fabricada.</p>}
     <div className="mt-2 flex flex-wrap gap-2 text-xs">{visible.map(d=><span className="flex items-center gap-1" key={d.id}><i className="inline-block size-2 rounded-full" style={{backgroundColor:colorForDose(d)}}/>{d.substance_name} · {d.route}</span>)}</div>
-    {visible.some(d=>/metilfenidato/i.test(d.substance_name)&&/intranasal/i.test(d.route)) &&
-      visible.some(d=>/metilfenidato/i.test(d.substance_name)&&/oral/i.test(d.route)) &&
-      <div className="mt-3"><MethylphenidateRouteSketch/></div>}
+    <div className="mt-3"><SubjectiveTimelineAtCursor data={scopedData}
+      logs={scopedData.logs.filter(l=>visible.some(d=>d.id===l.id))} cursorMs={cursor}/></div>
     {!showHistory&&residual.length>0&&<div className="mt-2 rounded-md border border-border p-3 text-xs">
       <strong>Resíduos PK a revisar — continuam incluídos nas interações:</strong>
       {residual.slice(-12).map(d=><p key={d.id}>{d.substance_name} · {fmtDateTime(d.at)}</p>)}
     </div>}
     {visible.some(d=>/metilfenidato/i.test(d.substance_name)&&/intranasal/i.test(d.route))&&<div className="mt-3 rounded-lg border border-border p-3">
       <h3 className="text-sm font-semibold">Via intranasal: evidência quantitativa insuficiente</h3>
-      <p className="mt-1 text-xs text-muted-foreground">A administração intranasal foi registrada e diferenciada da oral. Há relatos de subida de efeitos mais rápida em uso não aprovado, mas não há base validada para indicar Tmax, concentração ou duração de comprimidos intranasais em escala cronológica. A linha oral não é reutilizada.</p>
+      <p className="mt-1 text-xs text-muted-foreground">A via intranasal está separada da oral. A tabela comunitária pode oferecer faixas de efeitos subjetivos por fase, mas não parâmetros PK validados para comprimidos administrados por via não aprovada; a linha oral não é reutilizada.</p>
       <a className="text-xs underline" href="https://www.ncbi.nlm.nih.gov/books/NBK576550/" target="_blank" rel="noreferrer">SAMHSA — limitações das vias não aprovadas</a>
     </div>}
    </>}
