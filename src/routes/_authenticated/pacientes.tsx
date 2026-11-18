@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Plus, ShieldCheck, UserRound, Link2Off } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,16 +9,24 @@ import { EmptyState, LoadingBlock, PageHeader, Section } from "@/components/kit"
 import { useApp } from "@/lib/db/use-app";
 import { createPatient, unassignedDoseIds, usePatientMutate, usePatientWorkspace } from "@/lib/db/patients";
 import { fmtDateTime } from "@/lib/format";
-export const Route=createFileRoute("/_authenticated/pacientes")({component:PatientsPage});
+// This is a parent route. Without <Outlet/> its /$patientId child silently never renders.
+export const Route=createFileRoute("/_authenticated/pacientes")({component:PatientsLayout});
+export function PatientsLayout(){
+ const pathname=useLocation({select:l=>l.pathname});
+ return /^\/pacientes\/[^/]+\/?$/.test(pathname)
+   ? <Outlet/>
+   : <PatientsPage/>;
+}
 function PatientsPage(){
  const {ws,isLoading:loadingWs}=useApp();
  const {data,isLoading,error}=usePatientWorkspace();
  const mutate=usePatientMutate();
+ const navigate=useNavigate();
  const [code,setCode]=useState("");const [label,setLabel]=useState("");const [busy,setBusy]=useState(false);
  const create=async()=>{
   if(!code.trim()){toast.error("Informe um código pseudônimo.");return;}
   setBusy(true);
-  try{await mutate(()=>createPatient({code,display_label:label}));setCode("");setLabel("");toast.success("Paciente criado. Registros antigos continuam não vinculados.");}
+  try{const created=await mutate(()=>createPatient({code,display_label:label}));setCode("");setLabel("");toast.success("Paciente criado. Prontuário individual disponível.");await navigate({to:"/pacientes/$patientId",params:{patientId:created.id}});}
   catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
  };
  if(isLoading||loadingWs)return <LoadingBlock/>;

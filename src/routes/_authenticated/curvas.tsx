@@ -35,7 +35,7 @@ function CurvesLanding(){
       {patients.map(p=><div key={p.id} className="rounded-xl border border-border bg-card p-4">
         <p className="text-xs text-muted-foreground">{p.code}</p>
         <h2 className="font-semibold">{p.display_label||"Paciente"}</h2>
-        <Button className="mt-3 w-full" asChild><Link to="/pacientes/$patientId" params={{patientId:p.id}}>Abrir curvas e interações individuais</Link></Button>
+        <Button className="mt-3 w-full" asChild><Link to="/pacientes/$patientId" params={{patientId:p.id}} hash="curvas">Abrir curvas e interações individuais</Link></Button>
       </div>)}
     </div>
     <p className="mt-4 text-xs text-muted-foreground">Exposições históricas ainda não atribuídas permanecem preservadas e podem ser vinculadas manualmente no prontuário correto.</p>

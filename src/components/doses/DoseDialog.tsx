@@ -12,7 +12,7 @@ import { fromLocalInput, localTimeZone, toLocalInput } from "@/lib/format";
 import { calculateAlcoholEthanol, isAlcoholSubstance } from "@/lib/pharma/alcohol";
 import { validateExposure } from "@/lib/pharma/pharmacology-validation";
 import { doseRowToLog } from "@/lib/db/adapter";
-import { resolveSubstanceForExposure, preferredExposureUnit } from "@/lib/pharma/dose-selection";
+import { resolveSubstanceForExposure, preferredExposureUnit, routeFormulationChoice, canonicalExposureRoute, exposureFormulationLabel, isMethylphenidate } from "@/lib/pharma/dose-selection";
 import { assignDose, usePatientWorkspace, usePatientMutate } from "@/lib/db/patients";
 
 type Draft = Partial<DoseRow>;
@@ -47,7 +47,7 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
     const resolved = resolveSubstanceForExposure(ws, text);
     const match=resolved.substance, form=resolved.formulation;
     set({ substance_name: match?.name ?? text, substance_id: match?.id ?? null,
-      formulation:form?.label||"", formulation_id:form?.id??null,
+      formulation:exposureFormulationLabel(match,form), formulation_id:form?.id??null,
       route:form?.route||"Oral", unit:preferredExposureUnit(match) });
     if(resolved.ambiguity)toast.error("Há múltiplas fichas ativas equivalentes. Selecione uma sem ambiguidade no cadastro.");
   };
@@ -119,12 +119,35 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
             <label className="flex items-center gap-2"><Checkbox checked={!!v.is_unknown_dose} onCheckedChange={(c) => set({ is_unknown_dose: !!c, amount: c ? "" : v.amount })} />Quantidade desconhecida</label>
             <label className="flex items-center gap-2"><Checkbox checked={!!v.is_dose_estimate} onCheckedChange={(c) => set({ is_dose_estimate: !!c })} />Quantidade estimada</label>
           </div>
-          <Field label="Formulação">
-            <Input list="dose-forms" value={v.formulation ?? ""} onChange={(e) => { const f = forms.find((x) => (x.label || x.presentation) === e.target.value); set({ formulation: e.target.value, formulation_id: f?.id ?? null }); }} />
-            <datalist id="dose-forms">{[...forms.map((f) => f.label || f.presentation), ...new Set(curves.map((c) => [c.formulation, c.release].filter(Boolean).join(" ")))].map((f) => <option key={f} value={f} />)}</datalist>
+          <Field label="Via de administração" hint="Via e tipo de liberação (IR/XR) são dimensões independentes.">
+            <Input list="dose-routes" value={v.route ?? ""} onChange={e=>{
+              const route=e.target.value;
+              const form=v.substance_id?routeFormulationChoice(ws,v.substance_id,route):null;
+              set({route,formulation:exposureFormulationLabel(sub,form),formulation_id:form?.id??null});
+            }}/>
+            <datalist id="dose-routes">{ROUTES.map(r=><option key={r} value={r}/>)}</datalist>
           </Field>
-          <Field label="Via"><Input list="dose-routes" value={v.route ?? ""} onChange={(e) => set({ route: e.target.value })} /><datalist id="dose-routes">{ROUTES.map((r) => <option key={r} value={r} />)}</datalist></Field>
-          {v.substance_id && <p className="text-xs text-muted-foreground md:col-span-2">{compat.length ? `Perfis de curva para esta via: ${compat.map((c) => c.label || `${c.formulation} ${c.release}`).join("; ")}. A curva só é calculada quando via + formulação + liberação forem compatíveis.` : "Nenhum perfil de curva compatível com esta via — a exposição será registrada, mas sem curva."}</p>}
+          <Field label="Apresentação e liberação" hint={isMethylphenidate(sub) ? "IR significa liberação imediata do comprimido, não via de uso." : undefined}>
+            <Input list="dose-forms" value={v.formulation ?? ""} onChange={e=>{
+              const form=forms.find(x=>exposureFormulationLabel(sub,x)===e.target.value||x.label===e.target.value);
+              set({formulation:e.target.value,formulation_id:form?.id??null,...(form?{route:form.route}:{})});
+            }}/>
+            <datalist id="dose-forms">
+              {forms.filter(f=>canonicalExposureRoute(f.route)===canonicalExposureRoute(v.route||""))
+                .map(f=><option key={f.id} value={exposureFormulationLabel(sub,f)}/>)}
+            </datalist>
+          </Field>
+          {isMethylphenidate(sub)&&canonicalExposureRoute(v.route||"")==="intranasal"&&
+            <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-xs md:col-span-2">
+              <strong>Metilfenidato de comprimido IR por via intranasal (não aprovada).</strong> A via é apenas documental.
+              Não há curva quantitativa validada para esta apresentação/via; não reutilize o Tmax oral.
+              Pode produzir lesão de mucosa e toxicidade sistêmica e elevar o risco de uso problemático.
+            </p>}
+          {v.substance_id && <p className="text-xs text-muted-foreground md:col-span-2">
+            {compat.length
+              ? "Perfis PK para esta via: "+compat.map(c=>c.label||c.formulation).join("; ")+". A curva só é gerada quando via e formulação são compatíveis."
+              : "Via documentada sem perfil PK específico validado. Administração aparece como evento, sem curva numérica."}
+          </p>}
           {alcohol && <>
             <Field label="Bebida"><Input value={v.alcohol_beverage_name ?? ""} onChange={(e) => set({ alcohol_beverage_name: e.target.value })} /></Field>
             <Field label="Teor alcoólico (% v/v)"><Input inputMode="decimal" value={v.alcohol_abv_percent ?? ""} onChange={(e) => set({ alcohol_abv_percent: e.target.value === "" ? null : Number(e.target.value.replace(",", ".")) })} /></Field>

@@ -1,11 +1,12 @@
 import { useMemo, useState, useEffect } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LoadingBlock, PageHeader, Section } from "@/components/kit";
 import { DoseDialog } from "@/components/doses/DoseDialog";
 import { MoodCheckinDialog } from "@/components/journal/MoodCheckinDialog";
@@ -43,6 +44,13 @@ function PatientPage(){
  const [saving,setSaving]=useState(false);
  const [assignId,setAssignId]=useState("");
  const [windowHours,setWindowHours]=useState(48);
+ const [activeTab,setActiveTab]=useState("prontuario");
+ const hash=useLocation({select:l=>l.hash});
+ useEffect(()=>{
+  if(hash==="#curvas"||hash==="curvas")setActiveTab("curvas");
+  if(hash==="#interpretacao"||hash==="interpretacao")setActiveTab("interpretacao");
+  if(hash==="#tratamento-estoque"||hash==="tratamento-estoque")setActiveTab("tratamento");
+ },[hash]);
  const [showHistory,setShowHistory]=useState(false);
  const [at,setAt]=useState<number|null>(null);
  useEffect(()=>{
@@ -121,8 +129,18 @@ function PatientPage(){
   <section className="flex flex-wrap gap-2">
     <DoseDialog ws={ws} presetPatientId={patientId} trigger={<Button>+ Registrar exposição</Button>}/>
     <MoodCheckinDialog patientId={patientId} trigger={<Button variant="secondary">+ Check-in</Button>}/>
-    <Button variant="outline" asChild><a href="#tratamento-estoque">Tratamento e estoque</a></Button>
+    <Button variant="outline" onClick={()=>setActiveTab("tratamento")}>Tratamento e estoque</Button>
   </section>
+  <Tabs value={activeTab} onValueChange={setActiveTab}>
+   <div className="-mx-1 overflow-x-auto px-1 mb-4">
+    <TabsList className="h-auto min-h-10 w-max flex-wrap">
+     <TabsTrigger value="prontuario">Prontuário</TabsTrigger>
+     <TabsTrigger value="curvas">Curvas e interações</TabsTrigger>
+     <TabsTrigger value="tratamento">Tratamento e estoque</TabsTrigger>
+     <TabsTrigger value="interpretacao">Interpretação clínica</TabsTrigger>
+    </TabsList>
+   </div>
+   <TabsContent value="curvas" className="space-y-4">
   <Section title="Exposição longitudinal: PK e eventos" description="O marcador indica horário registrado. A curva, quando existe, representa somente PK plasmática relativa e não intensidade clínica ou ocupação de receptores.">
    {!doseRows.length?<p className="text-sm text-muted-foreground">Nenhuma exposição atribuída. Registre uma nova ou vincule um histórico após conferência.</p>:<>
     <div className="mb-3 flex flex-wrap gap-2">{[24,48,72,168].map(n=><Button key={n} size="sm" variant={windowHours===n?"default":"outline"} onClick={()=>setWindowHours(n)}>{n<=72?n+" h":"7 dias"}</Button>)}</div>
@@ -170,6 +188,8 @@ function PatientPage(){
   <Section title="Interações no instante selecionado" description="A avaliação considera apenas exposições vinculadas a este paciente e não usa o perfil genérico da conta.">
    <AssessmentView res={assessment}/>
   </Section>
+   </TabsContent>
+   <TabsContent value="interpretacao" className="space-y-4">
   <Section title="Interpretação clínica contextualizada" description="Distingue eventos recentes, risco longitudinal, diagnósticos confirmados e ausência de evidência. Não faz diagnóstico causal nem recomenda desmame automático.">
    <div className="space-y-3">{narratives.map(n=><article key={n.id} className="rounded-xl border border-border bg-card p-4">
     <div className="flex flex-wrap gap-2"><Badge variant="outline">{n.area}</Badge>{n.severity==="crítico"&&<Badge variant="destructive">Avaliar segurança</Badge>}</div>
@@ -181,7 +201,11 @@ function PatientPage(){
     <a className="mt-2 inline-block text-xs underline" href={n.source} target="_blank" rel="noreferrer">Diretriz de referência</a>
    </article>)}</div>
   </Section>
-  <div id="tratamento-estoque" className="scroll-mt-24"><TreatmentInventoryPanel patientId={patientId} ws={ws}/></div>
+   </TabsContent>
+   <TabsContent value="tratamento" className="space-y-4">
+   <div id="tratamento-estoque" className="scroll-mt-24"><TreatmentInventoryPanel patientId={patientId} ws={ws}/></div>
+   </TabsContent>
+   <TabsContent value="prontuario" className="space-y-4">
   <Section title="Anamnese e diagnósticos confirmados" description="Dados contextuais, com origem. A ausência de diagnóstico confirmado não equivale a ausência de doença.">
    <div className="grid gap-3 md:grid-cols-2">{([
     ["psychiatric","História psiquiátrica"],["neurodevelopmental","Neurodesenvolvimento e TDAH"],["cognitive_baseline","Linha de base neurocognitiva"],
@@ -210,5 +234,7 @@ function PatientPage(){
     try{await mutate(()=>unassignDose(d.id));toast.success("Vínculo retirado, histórico preservado.");}catch(e){toast.error((e as Error).message)}
    }}>Desvincular {d.substance_name} · {new Date(d.at).toLocaleDateString("pt-BR")}</Button>)}</div>
   </Section>
+   </TabsContent>
+  </Tabs>
  </div>;
 }
