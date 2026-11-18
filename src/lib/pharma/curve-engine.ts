@@ -226,7 +226,8 @@ export function relativeCurveAt(profile: CurveProfile, elapsedMinutes: number, a
 
 export function estimateCurve(substance: Substance, log: DoseLog, nowMs = Date.now()): CurveEstimate | null {
   const profile = matchCurveProfile(substance, log);
-  if (!profile || profile.tmaxMin === null || profile.tmaxMax === null || profile.halfLifeMin === null || profile.halfLifeMax === null) return null;
+  if (!profile || !profile.source?.trim() || profile.tmaxMin === null || profile.tmaxMax === null || profile.halfLifeMin === null || profile.halfLifeMax === null) return null;
+  // A documented subjective timeline without PK evidence can still be displayed as phases; never as a plasma curve.
   if (validateCurveProfile(profile).length) return null;
   const startMs = new Date(log.at).getTime();
   if (!Number.isFinite(startMs) || startMs > nowMs) return null;
