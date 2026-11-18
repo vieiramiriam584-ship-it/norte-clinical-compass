@@ -135,6 +135,166 @@ export type Database = {
           },
         ]
       }
+      patient_medications: {
+        Row: {
+          id: string
+          user_id: string
+          patient_id: string
+          substance_id: string | null
+          medication_name: string
+          indication: string
+          formulation: string
+          route: string
+          prescribed_dose: string
+          frequency: string
+          prescriber: string
+          start_date: string | null
+          end_date: string | null
+          status: string
+          notes: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id?: string
+          patient_id: string
+          substance_id?: string | null
+          medication_name: string
+          indication?: string
+          formulation?: string
+          route?: string
+          prescribed_dose?: string
+          frequency?: string
+          prescriber?: string
+          start_date?: string | null
+          end_date?: string | null
+          status?: string
+          notes?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          patient_id?: string
+          substance_id?: string | null
+          medication_name?: string
+          indication?: string
+          formulation?: string
+          route?: string
+          prescribed_dose?: string
+          frequency?: string
+          prescriber?: string
+          start_date?: string | null
+          end_date?: string | null
+          status?: string
+          notes?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "patient_medications_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "clinical_patients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patient_medications_substance_id_fkey"
+            columns: ["substance_id"]
+            isOneToOne: false
+            referencedRelation: "substances"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      medication_inventory_lots: {
+        Row: {
+          id: string
+          user_id: string
+          patient_medication_id: string
+          lot_code: string
+          expiry_date: string | null
+          unit: string
+          opening_quantity: number
+          low_stock_threshold: number
+          storage_notes: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id?: string
+          patient_medication_id: string
+          lot_code?: string
+          expiry_date?: string | null
+          unit?: string
+          opening_quantity?: number
+          low_stock_threshold?: number
+          storage_notes?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          patient_medication_id?: string
+          lot_code?: string
+          expiry_date?: string | null
+          unit?: string
+          opening_quantity?: number
+          low_stock_threshold?: number
+          storage_notes?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "medication_inventory_lots_patient_medication_id_fkey"
+            columns: ["patient_medication_id"]
+            isOneToOne: false
+            referencedRelation: "patient_medications"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      medication_inventory_movements: {
+        Row: {
+          id: string
+          user_id: string
+          lot_id: string
+          delta: number
+          reason: string
+          recorded_at: string
+          notes: string
+        }
+        Insert: {
+          id?: string
+          user_id?: string
+          lot_id: string
+          delta: number
+          reason: string
+          recorded_at?: string
+          notes?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          lot_id?: string
+          delta?: number
+          reason?: string
+          recorded_at?: string
+          notes?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "medication_inventory_movements_lot_id_fkey"
+            columns: ["lot_id"]
+            isOneToOne: false
+            referencedRelation: "medication_inventory_lots"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       clinical_patients: {
         Row: {
           age: number | null
