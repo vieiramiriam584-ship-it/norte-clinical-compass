@@ -23,6 +23,7 @@ export function curveUnavailableReason(log: DoseLog, substance: Substance | unde
   if (!log.route) return "Via não informada no registro.";
   const p = matchCurveProfile(substance, log);
   if (!p) return "Nenhum perfil único compatível com a via/formulação/liberação registradas.";
+  if (!p.source?.trim()) return "Sem fonte científica PK específica desta via e formulação; somente cronologia subjetiva documental, quando disponível.";
   const errs = validateCurveProfile(p);
   if (errs.length) return "Perfil inválido: " + errs.join(" ");
   if (p.tmaxMin == null || p.halfLifeMin == null) return "Perfil sem Tmax e meia-vida documentados.";
