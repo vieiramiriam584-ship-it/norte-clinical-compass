@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -45,6 +45,11 @@ function PatientPage(){
  const [assignId,setAssignId]=useState("");
  const [windowHours,setWindowHours]=useState(48);
  const [activeTab,setActiveTab]=useState("prontuario");
+ const hash=useLocation({select:l=>l.hash});
+ useEffect(()=>{
+  if(hash==="#interpretacao"||hash==="interpretacao")setActiveTab("interpretacao");
+  if(hash==="#tratamento-estoque"||hash==="tratamento-estoque")setActiveTab("tratamento");
+ },[hash]);
  const [showHistory,setShowHistory]=useState(false);
  const [at,setAt]=useState<number|null>(null);
  useEffect(()=>{
