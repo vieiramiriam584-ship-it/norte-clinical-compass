@@ -15,6 +15,7 @@ import { AssessmentView } from "@/components/interactions/AssessmentView";
 import { assessCombination } from "@/lib/engine/interactions";
 import { estimateCurve, phaseAt, relativeCurveAt } from "@/lib/pharma/curve-engine";
 import { exposureVisibility } from "@/lib/engine/exposure-visibility";
+import { MethylphenidateRouteSketch } from "@/components/curves/MethylphenidateRouteSketch";
 import { CoexposurePanel } from "@/components/interactions/CoexposurePanel";
 
 export const Route = createFileRoute("/_authenticated/curvas")({
@@ -175,6 +176,9 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
           <p className="mt-1 text-xs text-muted-foreground">Linha vertical = {fmtDateTime(new Date(cursorMs).toISOString())}. 100% corresponde somente ao máximo do modelo relativo, não à ocupação de receptores, à potência clínica ou à segurança.</p>
         </>}
       </Section>
+      {doses.some(d=>/metilfenidato/i.test(d.substance_name)&&/intranasal/i.test(d.route)) &&
+        doses.some(d=>/metilfenidato/i.test(d.substance_name)&&/oral/i.test(d.route)) &&
+        <div className="mt-4"><MethylphenidateRouteSketch/></div>}
       {!sessionId && !includeHistory && residualDoses.length>0 && <Section className="mt-4" title="Exposições residuais — separadas do gráfico atual" description="Resíduo PK não equivale a efeito clínico; estes registros continuam na triagem de interações.">
         <div className="flex flex-wrap gap-2">{residualDoses.slice(-20).map(d=><span key={d.id} className="rounded-lg border border-border px-3 py-2 text-xs">{d.substance_name} · {d.is_unknown_dose?"quantidade desconhecida":d.amount+" "+d.unit} · {fmtDateTime(d.at)} · {Math.round((statusByDose.get(d.id)?.relative??0)*100)}% PK relativa</span>)}</div>
       </Section>}
