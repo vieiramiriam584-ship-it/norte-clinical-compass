@@ -1,0 +1,592 @@
+{
+  "version": "2026-11-18",
+  "notice": "Somente dados de referência. Sem registros pessoais ou pacientes.",
+  "entities": {
+    "ClinicalSubstance": [
+      {
+        "key": "quetiapine_ir",
+        "name": "Quetiapina IR",
+        "aliases": [
+          "Seroquel",
+          "quetiapina"
+        ],
+        "drug_class": "Antipsicótico atípico",
+        "mechanism": "Antagonismo de receptores 5-HT2A/D2, histaminérgicos H1 e adrenérgicos α1; metabólito norquetiapina com atividade farmacológica distinta.",
+        "indications": "Esquizofrenia, transtorno bipolar e outras indicações conforme formulação e jurisdição.",
+        "targets": [
+          "5-HT2A",
+          "D2",
+          "H1",
+          "α1"
+        ],
+        "metabolism": "CYP3A4; formação de norquetiapina e outros metabólitos.",
+        "warnings": "Sedação, hipotensão, síndrome metabólica, efeitos cardiovasculares e interações por CYP3A4.",
+        "monitoring": "Peso, IMC, glicemia, lipídios, PA, sedação e parâmetros clínicos.",
+        "source_url": "https://dailymed.nlm.nih.gov/dailymed/search.cfm?query=quetiapine",
+        "review_status": "revisao_pendente",
+        "source_quality": "bula",
+        "notes": "Perfil inicial: revisar rotulagem, população, formulação e jurisdição antes de validar clinicamente."
+      },
+      {
+        "key": "cocaine",
+        "name": "Cocaína (substância; uso não médico)",
+        "aliases": [
+          "cocaína",
+          "cocaine"
+        ],
+        "drug_class": "Estimulante catecolaminérgico · anestésico local",
+        "mechanism": "Inibição da recaptação de dopamina, noradrenalina e serotonina (DAT, NET, SERT), além do bloqueio de canais de sódio dependentes de voltagem. A cinética varia intensamente por via, composição e contexto.",
+        "indications": "Existem preparações médicas tópicas específicas em contextos restritos; o produto recreativo não tem indicação terapêutica.",
+        "targets": [
+          "DAT",
+          "NET",
+          "SERT",
+          "canais de sódio voltagem-dependentes"
+        ],
+        "metabolism": "Hidrólise por esterases plasmáticas e hepáticas; formação de benzoilecgonina, ecgonina metil éster e outros metabólitos; com etanol, formação de cocaetileno.",
+        "warnings": "Arritmias, isquemia/infarto, AVC, convulsões, hipertermia, dependência e transmissão de infecções por injeção. Vias recreativas não são endossadas pelo aplicativo.",
+        "monitoring": "Toxicidade cardiovascular e neurológica, temperatura, sinais de intoxicação e comorbidades.",
+        "source_url": "https://www.ncbi.nlm.nih.gov/books/NBK430769/",
+        "review_status": "revisao_pendente",
+        "source_quality": "revisao_pendente",
+        "notes": "Perfil inicial: revisar rotulagem, população, formulação e jurisdição antes de validar clinicamente."
+      },
+      {
+        "key": "sertraline",
+        "name": "Sertralina",
+        "aliases": [
+          "Zoloft",
+          "sertralina"
+        ],
+        "drug_class": "ISRS",
+        "mechanism": "Inibição preferencial da recaptação de serotonina via SERT, com efeitos clínicos mediados por adaptações ao longo de semanas.",
+        "indications": "Transtornos depressivos, de ansiedade e outros conforme bula.",
+        "targets": [
+          "SERT/SLC6A4"
+        ],
+        "metabolism": "Metabolismo hepático por múltiplas vias, com desmetilsertralina de menor atividade clínica.",
+        "warnings": "Descontinuação, hiponatremia, sangramento, síndrome serotoninérgica, mudança de humor/ativação.",
+        "monitoring": "Humor, ativação, sono, efeitos gastrointestinais, sódio quando indicado.",
+        "source_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f515d1e7-5803-4797-b3cc-8dbea85d96e5",
+        "review_status": "revisao_pendente",
+        "source_quality": "bula",
+        "notes": "Perfil inicial: revisar rotulagem, população, formulação e jurisdição antes de validar clinicamente."
+      },
+      {
+        "key": "trazodone_ir",
+        "name": "Trazodona IR",
+        "aliases": [
+          "trazodona",
+          "Donaren"
+        ],
+        "drug_class": "Antidepressivo serotoninérgico com antagonismo 5-HT2",
+        "mechanism": "Modulação serotoninérgica incluindo antagonismo 5-HT2A e inibição de SERT, com antagonismo H1 e α1 relevante para sedação e hipotensão. Magnitudes dependem de dose e concentração.",
+        "indications": "Transtorno depressivo maior; uso como hipnótico é off-label em diversos locais.",
+        "targets": [
+          "5-HT2A",
+          "SERT",
+          "H1",
+          "α1"
+        ],
+        "metabolism": "Biotransformação hepática envolvendo CYP3A4, incluindo formação de mCPP.",
+        "warnings": "Sonolência, hipotensão ortostática, síncope, síndrome serotoninérgica, prolongamento QT e priapismo.",
+        "monitoring": "Sedação, pressão ortostática, quedas, fatores de QTc, sintomas serotoninérgicos.",
+        "source_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=a57da4f8-151d-4a74-8710-6158d1da3852",
+        "review_status": "revisao_pendente",
+        "source_quality": "bula",
+        "notes": "Perfil inicial: revisar rotulagem, população, formulação e jurisdição antes de validar clinicamente."
+      },
+      {
+        "key": "desvenlafaxine_xr",
+        "name": "Desvenlafaxina XR",
+        "aliases": [
+          "Pristiq",
+          "desvenlafaxina"
+        ],
+        "drug_class": "ISRSN",
+        "mechanism": "Inibição dos transportadores SERT e NET, com aumento da transmissão serotoninérgica e noradrenérgica. Não equivale a efeitos clínicos imediatos em cada pico plasmático.",
+        "indications": "Transtorno depressivo maior, conforme bula.",
+        "targets": [
+          "SERT/SLC6A4",
+          "NET/SLC6A2"
+        ],
+        "metabolism": "Metabolismo predominante por conjugação; oxidação menor envolvendo CYP3A4. Excreção renal relevante e alterações de exposição na insuficiência renal.",
+        "warnings": "Síndrome de descontinuação, hipertensão, síndrome serotoninérgica, alterações de humor; atenção à insuficiência renal.",
+        "monitoring": "PA, humor, risco suicida, sintomas serotoninérgicos e função renal quando indicado.",
+        "source_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=617476f9-62d7-40ef-a1b1-c349d4ad706f",
+        "review_status": "revisao_pendente",
+        "source_quality": "bula",
+        "notes": "Perfil inicial: revisar rotulagem, população, formulação e jurisdição antes de validar clinicamente."
+      },
+      {
+        "key": "lisdexamfetamine",
+        "name": "Lisdexanfetamina (cápsula)",
+        "aliases": [
+          "Vyvanse",
+          "Venvanse",
+          "lisdexanfetamina"
+        ],
+        "drug_class": "Pró-fármaco de dextroanfetamina · psicoestimulante",
+        "mechanism": "Após absorção oral, é hidrolisada principalmente no sangue por eritrócitos, liberando dextroanfetamina, que modula o transporte vesicular e a disponibilidade extracelular de catecolaminas; distinguir cinética do pró-fármaco e do metabólito ativo.",
+        "indications": "TDAH; outras indicações variam por país e produto.",
+        "targets": [
+          "DAT/NET: ação indireta da dextroanfetamina",
+          "VMAT2: efeitos indiretos"
+        ],
+        "metabolism": "Bioconversão hematológica a dextroanfetamina e lisina; cinética do metabólito ativo é diferente da molécula precursora.",
+        "warnings": "Insônia, anorexia, elevação de PA/FC, ansiedade, efeitos psiquiátricos e potencial de uso problemático. Não converter miligramas entre psicoestimulantes por equipotência simples.",
+        "monitoring": "PA, FC, apetite, peso, sono, sintomas psiquiátricos e adesão.",
+        "source_url": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/021977s052lbl.pdf",
+        "review_status": "revisao_pendente",
+        "source_quality": "bula",
+        "notes": "Perfil inicial: revisar rotulagem, população, formulação e jurisdição antes de validar clinicamente."
+      },
+      {
+        "key": "methadone",
+        "name": "Metadona comprimido",
+        "aliases": [
+          "metadona",
+          "methadone"
+        ],
+        "drug_class": "Opioide de ação prolongada",
+        "mechanism": "Agonismo de receptores µ-opioides com analgesia e depressão do SNC; efeitos adicionais envolvendo NMDA são descritos, mas não devem ser usados para estimar intensidade clínica individual.",
+        "indications": "Analgesia e tratamento de transtorno por uso de opioides conforme modalidade e regulamentação local.",
+        "targets": [
+          "Receptor µ-opioide",
+          "NMDA (efeitos descritos em modelos experimentais)"
+        ],
+        "metabolism": "Metabolismo hepático com participação de CYP2B6 e outras isoenzimas; variabilidade elevada, inclusive entre enantiômeros.",
+        "warnings": "Depressão respiratória tardia, acúmulo, QT prolongado/TdP, overdose; combinação com benzodiazepínicos ou álcool aumenta risco de sedação profunda e morte.",
+        "monitoring": "Respiração/sedação, QTc quando indicado, sinais de intoxicação e adesão, interações e função hepática.",
+        "source_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c54baaee-8ea4-45f5-a5c8-bb84cf86832f",
+        "review_status": "revisao_pendente",
+        "source_quality": "bula"
+      },
+      {
+        "key": "clonidine_ir",
+        "name": "Clonidina IR",
+        "aliases": [
+          "clonidina",
+          "Catapres"
+        ],
+        "drug_class": "Agonista adrenérgico α2 central",
+        "mechanism": "Agonismo α2-adrenérgico central com redução do efluxo simpático. Pode reduzir pressão arterial e frequência cardíaca e produzir sedação.",
+        "indications": "Hipertensão e outros usos conforme contexto, incluindo usos off-label que exigem verificação.",
+        "targets": [
+          "α2A",
+          "α2B",
+          "α2C",
+          "receptores imidazolínicos (hipótese contextual)"
+        ],
+        "metabolism": "Eliminação renal relevante com fração não metabolizada; cinética alterável por disfunção renal.",
+        "warnings": "Bradicardia, hipotensão, sedação e hipertensão de rebote após retirada abrupta. Unidade preferencial microgramas (µg).",
+        "monitoring": "PA ortostática, FC, sonolência, adesão e sinais de retirada.",
+        "source_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=547beb0f-0c12-2ef4-e063-6394a90a6a73",
+        "review_status": "revisao_pendente",
+        "source_quality": "bula"
+      },
+      {
+        "key": "venlafaxine_xr",
+        "name": "Venlafaxina XR",
+        "aliases": [
+          "Effexor XR",
+          "venlafaxina LP"
+        ],
+        "drug_class": "ISRSN",
+        "mechanism": "Inibidor da recaptação de serotonina e noradrenalina; O-desmetilvenlafaxina (ODV) é metabólito ativo. Não equivale a um perfil de efeito agudo após cada dose.",
+        "indications": "Transtornos depressivos e ansiosos conforme rotulagem.",
+        "targets": [
+          "SERT/SLC6A4",
+          "NET/SLC6A2"
+        ],
+        "metabolism": "CYP2D6 produz ODV; vias adicionais de biotransformação; eliminação renal importante de fármaco/metabólitos.",
+        "warnings": "Descontinuação, hipertensão dose-dependente, síndrome serotoninérgica e interações relevantes.",
+        "monitoring": "Pressão arterial, sintomas de retirada, humor, efeitos adversos, função renal/hepática quando relevante.",
+        "source_url": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2017/020699s110s111lbl.pdf",
+        "review_status": "revisao_pendente",
+        "source_quality": "bula"
+      },
+      {
+        "key": "clonazepam",
+        "name": "Clonazepam",
+        "aliases": [
+          "Klonopin",
+          "Rivotril"
+        ],
+        "drug_class": "Benzodiazepínico",
+        "mechanism": "Modulador alostérico positivo de receptores GABA-A no sítio benzodiazepínico, aumentando a eficácia da neurotransmissão inibitória em presença de GABA.",
+        "indications": "Transtornos convulsivos e transtorno de pânico conforme rotulagem local.",
+        "targets": [
+          "GABA-A receptor"
+        ],
+        "metabolism": "Biotransformação hepática, com envolvimento de CYP3A.",
+        "warnings": "Sedação, depressão psicomotora, dependência e abstinência potencialmente grave. Somação de risco com opioides, álcool e outros depressores do SNC.",
+        "monitoring": "Sedação, respiração, quedas, cognição, dependência e retirada gradual quando aplicável.",
+        "source_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=2fe0d214-9c4d-4a0c-9024-c2076c092c1a",
+        "review_status": "revisao_pendente",
+        "source_quality": "bula"
+      },
+      {
+        "key": "methylphenidate",
+        "name": "Metilfenidato IR",
+        "aliases": [
+          "Ritalin",
+          "metilfenidato",
+          "methylphenidate"
+        ],
+        "drug_class": "Estimulante do SNC · inibidor de recaptação catecolaminérgica",
+        "mechanism": "Bloqueia transportadores DAT e NET, elevando a disponibilidade sináptica de dopamina e noradrenalina. O perfil de efeitos depende da via e formulação; não é possível inferir ocupação de transportadores a partir de porcentagem de curva plasmática.",
+        "indications": "TDAH e narcolepsia conforme indicação e rotulagem local.",
+        "targets": [
+          "DAT/SLC6A3",
+          "NET/SLC6A2"
+        ],
+        "metabolism": "Hidrólise predominante por CES1 a ácido ritalínico; isomeria d/l relevante.",
+        "warnings": "Elevação de frequência cardíaca e pressão arterial, ansiedade, insônia, potencial de uso problemático; administração intranasal de comprimidos não aprovada e com danos locais potenciais.",
+        "monitoring": "PA, FC, sono, apetite, sintomas de uso problemático e eventos cardiovasculares.",
+        "source_url": "https://www.medicines.org.uk/emc/product/15987/smpc",
+        "review_status": "revisao_pendente",
+        "source_quality": "bula",
+        "notes": "A informação intranasal descreve via não aprovada, não formulação nasal aprovada."
+      }
+    ],
+    "PKProfile": [
+      {
+        "key": "clonidine_transdermal",
+        "substance_key": "clonidine_ir",
+        "formulation": "Adesivo transdérmico · forma farmacêutica distinta do IR",
+        "release": "transdermica",
+        "route": "transdérmica",
+        "route_approved": true,
+        "model_status": "sem_pk_quantitativa",
+        "source_pk": "",
+        "source_subjective": "",
+        "limitations": "Perfil para formulação transdérmica específica; não transferir os parâmetros de absorção do comprimido IR. Necessária documentação da marca/apresentação.",
+        "review_status": "revisao_pendente"
+      },
+      {
+        "key": "cocaine_intravenous_recreational",
+        "substance_key": "cocaine",
+        "formulation": "Produto não estéril de composição desconhecida · administração intravenosa não médica",
+        "release": "NA",
+        "route": "intravenosa",
+        "route_approved": false,
+        "model_status": "sem_pk_quantitativa",
+        "source_pk": "",
+        "source_subjective": "",
+        "limitations": "Registro documental, sem curva PK quantitativa ou recomendações de dose; não extrapolar estudos clínicos para produto de rua.",
+        "review_status": "revisao_pendente"
+      },
+      {
+        "key": "cocaine_intranasal_recreational",
+        "substance_key": "cocaine",
+        "formulation": "Produto sem padronização farmacêutica · administração intranasal não médica",
+        "release": "NA",
+        "route": "intranasal",
+        "route_approved": false,
+        "model_status": "sem_pk_quantitativa",
+        "source_pk": "",
+        "source_subjective": "",
+        "limitations": "Registro documental de exposição, sem extrapolar formulação anestésica tópica nem presumir pureza ou farmacocinética.",
+        "review_status": "revisao_pendente"
+      },
+      {
+        "key": "quetiapine_ir_oral",
+        "substance_key": "quetiapine_ir",
+        "formulation": "Comprimido de liberação imediata",
+        "release": "IR",
+        "route": "oral",
+        "route_approved": true,
+        "model_status": "sem_pk_quantitativa",
+        "source_pk": "https://dailymed.nlm.nih.gov/dailymed/search.cfm?query=quetiapine",
+        "source_subjective": "",
+        "limitations": "Referência geral; parâmetros quantitativos específicos pendentes de revisão de bula e formulação.",
+        "review_status": "revisao_pendente"
+      },
+      {
+        "key": "sertraline_oral",
+        "substance_key": "sertraline",
+        "formulation": "Comprimido oral",
+        "release": "IR",
+        "route": "oral",
+        "route_approved": true,
+        "model_status": "pk_referencia_populacional",
+        "tmax_low_h": 4.5,
+        "tmax_high_h": 8.4,
+        "half_life_low_h": 26,
+        "half_life_high_h": 26,
+        "source_pk": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f515d1e7-5803-4797-b3cc-8dbea85d96e5",
+        "source_subjective": "",
+        "limitations": "Tmax 4,5–8,4 h após dose repetida (condições da bula); t½ ~26 h. Curva é proxy não validado para trajetória individual.",
+        "review_status": "revisao_pendente"
+      },
+      {
+        "key": "trazodone_ir_oral",
+        "substance_key": "trazodone_ir",
+        "formulation": "Comprimido imediato",
+        "release": "IR",
+        "route": "oral",
+        "route_approved": true,
+        "model_status": "sem_pk_quantitativa",
+        "source_pk": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=a57da4f8-151d-4a74-8710-6158d1da3852",
+        "source_subjective": "",
+        "limitations": "Tmax, formulação, alimentação, t½ e população dependem de estudo; sem proxy até parâmetros comparáveis serem validados.",
+        "review_status": "revisao_pendente"
+      },
+      {
+        "key": "desvenlafaxine_xr_oral",
+        "substance_key": "desvenlafaxine_xr",
+        "formulation": "Comprimido de liberação prolongada (formulação da fonte)",
+        "release": "XR",
+        "route": "oral",
+        "route_approved": true,
+        "model_status": "pk_referencia_populacional",
+        "tmax_low_h": 7.5,
+        "tmax_high_h": 7.5,
+        "half_life_low_h": 11,
+        "half_life_high_h": 11,
+        "source_pk": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=617476f9-62d7-40ef-a1b1-c349d4ad706f",
+        "source_subjective": "",
+        "limitations": "Tmax aproximado de 7,5 h e meia-vida de cerca de 11 h no rótulo de referência. Proxy visual, não concentração personalizada.",
+        "review_status": "revisao_pendente"
+      },
+      {
+        "key": "lisdexamfetamine_capsule_oral",
+        "substance_key": "lisdexamfetamine",
+        "formulation": "Cápsula oral · pró-fármaco",
+        "release": "IR",
+        "route": "oral",
+        "route_approved": true,
+        "model_status": "sem_pk_quantitativa",
+        "source_pk": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/021977s052lbl.pdf",
+        "source_subjective": "",
+        "limitations": "Tmax de lisdexanfetamina ≠ Tmax de dextroanfetamina; curva quantitativa requer molécula e modelo PK explicitamente separados.",
+        "review_status": "revisao_pendente"
+      },
+      {
+        "key": "methadone_oral",
+        "substance_key": "methadone",
+        "formulation": "Comprimido",
+        "release": "IR",
+        "route": "oral",
+        "route_approved": true,
+        "model_status": "pk_referencia_populacional_alta_variabilidade",
+        "tmax_low_h": 1,
+        "tmax_high_h": 7.5,
+        "half_life_low_h": 8,
+        "half_life_high_h": 59,
+        "source_pk": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c54baaee-8ea4-45f5-a5c8-bb84cf86832f",
+        "limitations": "Meia-vida terminal 8–59h em estudos heterogêneos; proxy não serve para titular dose ou prever toxicidade individual. Acúmulo e metabolismo variável.",
+        "review_status": "revisao_pendente"
+      },
+      {
+        "key": "clonidine_ir_oral",
+        "substance_key": "clonidine_ir",
+        "formulation": "Comprimido IR",
+        "release": "IR",
+        "route": "oral",
+        "route_approved": true,
+        "model_status": "pk_referencia_populacional",
+        "tmax_low_h": 1,
+        "tmax_high_h": 3,
+        "half_life_low_h": 12,
+        "half_life_high_h": 16,
+        "source_pk": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=547beb0f-0c12-2ef4-e063-6394a90a6a73",
+        "limitations": "12–16h deriva de dados de disposição intravenosa na bula; valor de eliminação sistêmica é contextual e não indica duração dos efeitos.",
+        "review_status": "revisao_pendente"
+      },
+      {
+        "key": "venlafaxine_xr_oral",
+        "substance_key": "venlafaxine_xr",
+        "formulation": "Cápsula XR",
+        "release": "XR",
+        "route": "oral",
+        "route_approved": true,
+        "model_status": "pk_incompleta_sem_tmax_apresentacao",
+        "half_life_low_h": 3,
+        "half_life_high_h": 7,
+        "source_pk": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2017/020699s110s111lbl.pdf",
+        "limitations": "Meia-vida da venlafaxina ≈5±2h; ODV ~11±2h é separado. Não atribuir Tmax de comprimido XR ou cápsula diferente; sem curva até validar apresentação e tmax.",
+        "review_status": "revisao_pendente"
+      },
+      {
+        "key": "clonazepam_oral",
+        "substance_key": "clonazepam",
+        "formulation": "Comprimido",
+        "release": "IR",
+        "route": "oral",
+        "route_approved": true,
+        "model_status": "pk_referencia_populacional",
+        "tmax_low_h": 1,
+        "tmax_high_h": 4,
+        "half_life_low_h": 30,
+        "half_life_high_h": 40,
+        "source_pk": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=2fe0d214-9c4d-4a0c-9024-c2076c092c1a",
+        "limitations": "Valores populacionais. Meia-vida não corresponde a duração subjetiva.",
+        "review_status": "revisao_pendente"
+      },
+      {
+        "key": "mph_nasal_tablet",
+        "substance_key": "methylphenidate",
+        "formulation": "Comprimido IR administrado intranasalmente (uso não aprovado)",
+        "release": "IR",
+        "route": "intranasal",
+        "route_approved": false,
+        "model_status": "sem_pk_quantitativa",
+        "source_subjective": "https://psychonautwiki.org/wiki/Methylphenidate",
+        "limitations": "Sem Tmax/Ka/biodisponibilidade de comprimido IR intranasal validados. Não reutilizar PK oral. Relatos subjetivos não constituem parâmetros plasmáticos.",
+        "review_status": "revisao_pendente"
+      },
+      {
+        "key": "mph_oral_ir",
+        "substance_key": "methylphenidate",
+        "formulation": "Comprimido IR",
+        "release": "IR",
+        "route": "oral",
+        "route_approved": true,
+        "model_status": "pk_referencia_populacional",
+        "tmax_low_h": 1,
+        "tmax_high_h": 2,
+        "half_life_low_h": 2,
+        "half_life_high_h": 2,
+        "source_pk": "https://www.medicines.org.uk/emc/product/15987/smpc",
+        "limitations": "Tmax e meia-vida populacionais; curva apenas proxy relativo. Não representa concentração individual.",
+        "review_status": "revisao_pendente"
+      }
+    ],
+    "ClinicalInteraction": [
+      {
+        "key": "cocaine_methylphenidate",
+        "a_key": "cocaine",
+        "b_key": "methylphenidate",
+        "title": "Somação de estimulantes e efeitos autonômicos",
+        "severity": "alta",
+        "mechanism": "Ambos podem inibir DAT e NET, aumentando catecolaminas; cocaína também bloqueia canais de sódio.",
+        "clinical_significance": "Potencialização de taquicardia, hipertensão, agitação, arritmia e complicações isquêmicas.",
+        "monitoring": "PA, FC, dor torácica, estado mental, temperatura e ECG quando clinicamente indicado.",
+        "source_url": "https://www.ncbi.nlm.nih.gov/books/NBK430769/",
+        "evidence_level": "farmacologia_mecanistica"
+      },
+      {
+        "key": "cocaine_methadone",
+        "a_key": "cocaine",
+        "b_key": "methadone",
+        "title": "Estimulante não médico + opioide",
+        "severity": "critica",
+        "mechanism": "Combinação de exposição opioide com toxicidade simpaticomimética; a estimulação percebida não reverte depressão respiratória opioide, e toxicidade cardiovascular pode ser grave.",
+        "clinical_significance": "Risco de arritmia, isquemia, convulsões e depressão respiratória; não interpretar alerta subjetivo como proteção.",
+        "monitoring": "Sinais vitais, ventilação, ECG e avaliação urgente diante de sinais de intoxicação.",
+        "source_url": "https://www.ncbi.nlm.nih.gov/books/NBK430769/",
+        "evidence_level": "mecanismo_e_toxicologia"
+      },
+      {
+        "key": "methylphenidate_lisdexamfetamine",
+        "a_key": "methylphenidate",
+        "b_key": "lisdexamfetamine",
+        "title": "Dois estimulantes catecolaminérgicos",
+        "severity": "alta",
+        "mechanism": "Efeitos simpaticomiméticos potencialmente aditivos sobre FC, PA, ansiedade e sono, apesar dos mecanismos transportadores distintos.",
+        "clinical_significance": "Não interpretar diferenças de potência por miligramas como medida de segurança ou equivalência entre fármacos.",
+        "monitoring": "PA, FC, sono, apetite, sintomas cardiovasculares e comportamento.",
+        "source_url": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/021977s052lbl.pdf",
+        "evidence_level": "rotulagem_mecanistica"
+      },
+      {
+        "key": "sertraline_trazodone_ir",
+        "a_key": "sertraline",
+        "b_key": "trazodone_ir",
+        "title": "Dois fármacos serotoninérgicos",
+        "severity": "alta",
+        "mechanism": "Aumento de carga serotoninérgica; possível sedação e interações clínicas conforme exposição, comorbidades e coadministrações.",
+        "clinical_significance": "Avaliar sintomas de síndrome serotoninérgica e risco de quedas; risco absoluto não estimado pela regra.",
+        "monitoring": "Tremor, clônus, hiperreflexia, temperatura, estado mental e outros serotoninérgicos.",
+        "source_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=a57da4f8-151d-4a74-8710-6158d1da3852",
+        "evidence_level": "rotulagem"
+      },
+      {
+        "key": "methadone_desvenlafaxine_xr",
+        "a_key": "methadone",
+        "b_key": "desvenlafaxine_xr",
+        "title": "Metadona + desvenlafaxina",
+        "severity": "alta",
+        "mechanism": "Possível contribuição serotoninérgica e interação de efeitos autonômicos; avaliar contexto e outros fármacos.",
+        "clinical_significance": "A possibilidade de síndrome serotoninérgica não é predita por dose isolada nem por coincidência de Tmax.",
+        "monitoring": "Sintomas de hiperatividade autonômica e neuromuscular, PA, QTc se fatores de risco.",
+        "source_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=617476f9-62d7-40ef-a1b1-c349d4ad706f",
+        "evidence_level": "rotulagem_mecanistica"
+      },
+      {
+        "key": "methadone_trazodone_ir",
+        "a_key": "methadone",
+        "b_key": "trazodone_ir",
+        "title": "Opioide + antidepressivo sedativo",
+        "severity": "alta",
+        "mechanism": "Potencial somação de depressão do SNC, hipotensão e fatores de risco para prolongamento QT; atividade serotoninérgica pode aumentar risco clínico em suscetíveis.",
+        "clinical_significance": "Monitorar sedação e ventilação, revisar outros prolongadores QT e sintomas neuromusculares/autonômicos quando relevante.",
+        "monitoring": "Estado mental, frequência respiratória, PA ortostática, ECG/QTc se indicado.",
+        "source_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=a57da4f8-151d-4a74-8710-6158d1da3852",
+        "evidence_level": "rotulagem_e_mecanismo"
+      },
+      {
+        "key": "methylphenidate_clonidine_ir",
+        "a_key": "methylphenidate",
+        "b_key": "clonidine_ir",
+        "title": "Estimulante + agonista α2",
+        "severity": "contextual",
+        "mechanism": "Efeitos autonômicos em direções diferentes não equivalem a neutralização de risco.",
+        "clinical_significance": "Atenção a pressão arterial, frequência cardíaca e efeitos centrais; coexistência pode fazer parte de tratamento monitorado.",
+        "monitoring": "PA, FC, sintomas cardiovasculares e adesão.",
+        "source_url": "https://www.medicines.org.uk/emc/product/15987/smpc",
+        "evidence_level": "farmacologia_mecanistica"
+      },
+      {
+        "key": "methadone_venlafaxine_xr",
+        "a_key": "methadone",
+        "b_key": "venlafaxine_xr",
+        "title": "Opioide + ISRSN",
+        "severity": "alta",
+        "mechanism": "Possíveis efeitos serotoninérgicos e fatores proarrítmicos dependendo de exposição e contexto.",
+        "clinical_significance": "Avaliar sinais serotoninérgicos e fatores de QTc; não atribuir risco numérico sem fatores individuais.",
+        "monitoring": "Estado neuromuscular/autonômico, medicações adicionais, ECG quando clinicamente indicado.",
+        "source_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c54baaee-8ea4-45f5-a5c8-bb84cf86832f",
+        "evidence_level": "rotulagem_mecanistica"
+      },
+      {
+        "key": "methadone_clonidine_ir",
+        "a_key": "methadone",
+        "b_key": "clonidine_ir",
+        "title": "Metadona + clonidina",
+        "severity": "alta",
+        "mechanism": "Efeitos sedativos e hipotensores potencialmente somatórios.",
+        "clinical_significance": "Pode aumentar sedação, tontura, hipotensão e comprometer a avaliação do estado clínico.",
+        "monitoring": "Nível de consciência, PA, FC, ventilação.",
+        "source_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c54baaee-8ea4-45f5-a5c8-bb84cf86832f",
+        "evidence_level": "mecanistica"
+      },
+      {
+        "key": "clonidine_ir_clonazepam",
+        "a_key": "clonidine_ir",
+        "b_key": "clonazepam",
+        "title": "Clonidina + benzodiazepínico",
+        "severity": "moderada",
+        "mechanism": "Efeitos aditivos sobre sedação e redução da vigilância; hipotensão possível.",
+        "clinical_significance": "Possível aumento de sonolência, tontura e queda; risco varia conforme contexto e paciente.",
+        "monitoring": "PA, FC, sedação e ortostatismo.",
+        "source_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=547beb0f-0c12-2ef4-e063-6394a90a6a73",
+        "evidence_level": "mecanistica_bulas"
+      },
+      {
+        "key": "methadone_clonazepam",
+        "a_key": "methadone",
+        "b_key": "clonazepam",
+        "title": "Opioide + benzodiazepínico",
+        "severity": "critica",
+        "mechanism": "Depressão farmacodinâmica aditiva do SNC, sedação e ventilação; não depende de coincidência dos picos.",
+        "clinical_significance": "Aumenta risco de depressão respiratória, sedação profunda, coma e morte, inclusive quando um componente está em fase residual.",
+        "monitoring": "Avaliar estado mental, frequência respiratória e sinais de intoxicação; medidas clínicas de emergência diante de depressão respiratória.",
+        "source_url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c54baaee-8ea4-45f5-a5c8-bb84cf86832f",
+        "evidence_level": "rotulagem"
+      }
+    ]
+  }
+}
