@@ -10,7 +10,7 @@ UPDATE public.pk_curve_profiles c SET
 FROM public.substances s
 WHERE c.substance_id=s.id AND s.name='Metadona'
  AND c.source_system='norte_current_medications_v1' AND lower(c.route)='oral'
- AND s.source_system='norte_current_medications_v1' AND NOT s.archived;
+ AND NOT s.archived;
 -- Regulatory wording: steady-state and full analgesic effects NOT reached until at
 -- least 3-5 days on a given dose, possibly longer. Store ONLY lower bound of 3 days.
 UPDATE public.pk_curve_profiles c SET
@@ -22,6 +22,6 @@ UPDATE public.pk_curve_profiles c SET
 FROM public.substances s
 WHERE c.substance_id=s.id AND s.name='Venlafaxina XR'
  AND c.source_system='norte_current_medications_v1' AND lower(c.route)='oral'
- AND s.source_system='norte_current_medications_v1' AND NOT s.archived;
+ AND NOT s.archived;
 -- Regulatory wording: venlafaxine and ODV steady state attained WITHIN 3 days
 -- under repeated oral dosing. This is an upper bound, not onset of clinical response.
