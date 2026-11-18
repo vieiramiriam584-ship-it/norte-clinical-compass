@@ -107,7 +107,7 @@ export const RELEASE_TYPES = ["IR", "XR", "ER", "SR", "CR", "DR", "OROS", "Depot
 
 export const ROUTES = ["Oral", "Sublingual", "Bucal", "Intranasal", "Inalatória", "Intravenosa", "Intramuscular", "Subcutânea", "Transdérmica", "Retal", "Tópica", "Outra"];
 
-export const UNITS = ["mg", "mcg", "g", "mL", "gotas", "comprimido(s)", "cápsula(s)", "UI", "adesivo(s)", "dose(s)", "outro"];
+export const UNITS = ["mg", "µg", "ug", "mcg", "g", "mL", "gotas", "comprimido(s)", "cápsula(s)", "UI", "adesivo(s)", "dose(s)", "outro"];
 
 export const POSITIONS = [
   { value: "deitado", label: "Deitado" },

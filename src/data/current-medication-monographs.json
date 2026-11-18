@@ -1,0 +1,841 @@
+{
+  "version": "2026-11-18",
+  "sourceStatus": "nao_verificado",
+  "scope": "reference-only-no-doses-no-patient-assignment",
+  "monographs": [
+    {
+      "key": "metilfenidato-ir",
+      "name": "Metilfenidato IR",
+      "generic": "Cloridrato de metilfenidato",
+      "synonyms": [
+        "Metilfenidato",
+        "Methylphenidate",
+        "Methylphenidate hydrochloride",
+        "Ritalina IR"
+      ],
+      "brands": [
+        "Ritalina (apresentação IR conforme produto)"
+      ],
+      "drugClass": "Psicoestimulante do SNC; inibidor de recaptação de dopamina/noradrenalina",
+      "subclasses": [
+        "Fenidato",
+        "Inibidor DAT/NET"
+      ],
+      "categories": [
+        "TDAH",
+        "Psicoestimulante"
+      ],
+      "mechanism": "Bloqueia os transportadores DAT (SLC6A3) e NET (SLC6A2), reduzindo a recaptação neuronal de dopamina e noradrenalina; na região pré-frontal, NET contribui também para depuração de dopamina. Não é classificado como agente liberador vesicular primário. Efeitos clínicos não podem ser deduzidos diretamente do Tmax ou da proporção de curva plasmática.",
+      "targets": [
+        "DAT",
+        "NET"
+      ],
+      "indications": "Tratamento de TDAH e narcolepsia em apresentações e condições previstas na bula aplicável. O uso intranasal de comprimidos NÃO é uma via aprovada.",
+      "forms": [
+        "Comprimido oral de liberação imediata"
+      ],
+      "routes": [
+        "Oral",
+        "Intranasal"
+      ],
+      "presentation": "Comprimidos IR de metilfenidato. A via intranasal está habilitada SOMENTE para registrar exposição ocorrida, e não corresponde a formulação nasal aprovada.",
+      "release": [
+        "Imediata (IR)"
+      ],
+      "warnings": "Aumentos de pressão arterial e frequência cardíaca; ansiedade, agitação, insônia, perda de apetite; risco de uso problemático, eventos cardiovasculares e sintomas psicóticos/mania em predispostos. Via intranasal de comprimidos não aprovada e potencialmente mais arriscada, com exposição imprevisível e lesão de mucosa. Não converter parâmetros orais para uso intranasal.",
+      "contraindications": "Confirmar rotulagem do produto: hipersensibilidade; IMAO concomitante ou exposição recente; avaliar doença cardiovascular grave e contraindicações específicas.",
+      "emergencySigns": "Dor torácica, síncope, convulsão, hipertermia, agitação grave, confusão, arritmia ou hipertensão importante requerem avaliação urgente.",
+      "profileNotes": "Metabolização predominantemente por CES1 em ácido ritalínico, de atividade farmacológica muito menor. Etanol pode modificar a exposição e favorecer formação de etilfenidato; considerar interações com outros estimulantes e antidepressivos noradrenérgicos. Via intranasal permitida apenas como classificação de exposição; SEM curva PK estimável nesta via.",
+      "sourceLinks": [
+        "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c0bf0835-6a2f-4067-a158-8b86c4b0668a",
+        "https://www.ncbi.nlm.nih.gov/books/NBK576550/",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC11609911/"
+      ],
+      "tags": [
+        "MEDICAMENTO",
+        "IR",
+        "TDAH",
+        "REGISTRO INTRANASAL NAO APROVADO",
+        "REVISÃO NECESSÁRIA"
+      ],
+      "doseUnit": "mg",
+      "formulations": [
+        {
+          "label": "Comprimido IR",
+          "route": "Oral",
+          "releaseType": "Imediata (IR)",
+          "presentation": "Comprimido de liberação imediata",
+          "releaseMechanism": "Desintegração e absorção gastrointestinal de forma convencional.",
+          "absorptionNotes": "Para comprimido IR, pico plasmático geralmente em torno de 2h, com dispersão interindividual.",
+          "foodEffect": "Conferir rótulo da apresentação; a alimentação pode modificar a velocidade de absorção.",
+          "manipulationCautions": "Não utilizar via intranasal; esta opção no app é exclusivamente documental.",
+          "source": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c0bf0835-6a2f-4067-a158-8b86c4b0668a"
+        }
+      ],
+      "curves": [
+        {
+          "label": "Metilfenidato IR — oral (PK relativa)",
+          "route": "Oral",
+          "formulation": "Comprimido IR",
+          "release": "Imediata (IR)",
+          "model": "temporal_proxy",
+          "tmaxMin": 90,
+          "tmaxMax": 150,
+          "halfLifeMin": 150,
+          "halfLifeMax": 210,
+          "confidence": "parcial",
+          "source": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c0bf0835-6a2f-4067-a158-8b86c4b0668a",
+          "limitations": "Tmax aproximado; meia-vida terminal ~2–3,5h. Curva relativa não prevê resposta individual. NÃO extrapolar para via intranasal.",
+          "notes": "Formulação oral IR; sem modelo para administração nasal de comprimidos."
+        }
+      ],
+      "pk": [
+        {
+          "parameter": "Tmax",
+          "category": "absorção",
+          "value_numeric": 120,
+          "unit": "min",
+          "range_min": 90,
+          "range_max": 150,
+          "route": "Oral",
+          "formulation_label": "Comprimido IR",
+          "source_text": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c0bf0835-6a2f-4067-a158-8b86c4b0668a",
+          "limitations": "Valor representativo agregado, não estimativa individual."
+        },
+        {
+          "parameter": "Meia-vida de eliminação",
+          "category": "eliminação",
+          "value_numeric": 2.8,
+          "unit": "h",
+          "range_min": 2.5,
+          "range_max": 3.5,
+          "route": "Oral",
+          "formulation_label": "Comprimido IR",
+          "source_text": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c0bf0835-6a2f-4067-a158-8b86c4b0668a",
+          "limitations": "Variação por população, estereoisômeros e estudo; fonte Ritalin."
+        },
+        {
+          "parameter": "Via intranasal — PK",
+          "category": "absorção",
+          "value_text": "Não estimável: comprimido não é formulação intranasal aprovada. Sem curva ou Tmax genérico transferível.",
+          "route": "Intranasal",
+          "formulation_label": "Comprimido IR (via não aprovada)",
+          "source_text": "https://www.ncbi.nlm.nih.gov/books/NBK576550/"
+        }
+      ],
+      "pd": [
+        {
+          "target": "DAT (SLC6A3)",
+          "target_type": "transportador",
+          "action": "Inibição da recaptação",
+          "system": "Dopaminérgico",
+          "source_text": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c0bf0835-6a2f-4067-a158-8b86c4b0668a"
+        },
+        {
+          "target": "NET (SLC6A2)",
+          "target_type": "transportador",
+          "action": "Inibição da recaptação",
+          "system": "Noradrenérgico",
+          "source_text": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c0bf0835-6a2f-4067-a158-8b86c4b0668a"
+        }
+      ],
+      "evidence": [
+        {
+          "title": "Ritalin — bula regulatória (metilfenidato IR)",
+          "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c0bf0835-6a2f-4067-a158-8b86c4b0668a",
+          "organization": "DailyMed",
+          "study_type": "Bula regulatória",
+          "limitations": "PK apenas para via oral registrada."
+        },
+        {
+          "title": "SAMHSA — aspectos médicos dos estimulantes",
+          "url": "https://www.ncbi.nlm.nih.gov/books/NBK576550/",
+          "organization": "SAMHSA/NCBI",
+          "study_type": "Revisão clínica",
+          "limitations": "Evidência quantitativa insuficiente para PK intranasal de comprimidos."
+        },
+        {
+          "title": "Methylphenidate misuse — systematic review",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11609911/",
+          "organization": "Frontiers in Psychiatry",
+          "study_type": "Revisão sistemática",
+          "limitations": "Dados heterogêneos sobre usos não aprovados."
+        }
+      ],
+      "advanced": {
+        "metabolicFactors": [
+          {
+            "name": "CES1",
+            "role": "Hidrólise",
+            "effect": "Principal via para ácido ritalínico"
+          }
+        ],
+        "metabolites": [
+          {
+            "name": "Ácido ritalínico",
+            "active": false,
+            "relevance": "Principal metabólito"
+          }
+        ],
+        "monitoring": [
+          {
+            "parameter": "PA, FC, sono, apetite, sintomas psicóticos/maniformes",
+            "rationale": "Segurança e resposta clínica"
+          }
+        ],
+        "interactions": [
+          "Álcool: possível formação de etilfenidato e alterações de exposição; outros simpaticomiméticos: efeitos cardiovasculares aditivos; IMAO: evitar conforme bula."
+        ]
+      }
+    },
+    {
+      "key": "clonazepam-oral",
+      "name": "Clonazepam",
+      "generic": "Clonazepam",
+      "synonyms": [
+        "Klonopin",
+        "Rivotril",
+        "Clonazepam IR"
+      ],
+      "brands": [
+        "Rivotril"
+      ],
+      "drugClass": "Benzodiazepínico de ação prolongada",
+      "subclasses": [
+        "Modulador alostérico positivo GABA-A"
+      ],
+      "categories": [
+        "Benzodiazepínico",
+        "Ansiolítico",
+        "Anticonvulsivante"
+      ],
+      "mechanism": "Modulador alostérico positivo de receptores GABA-A sensíveis a benzodiazepínicos na interface α/γ. Na presença de GABA aumenta a probabilidade/frequência de abertura do canal de cloreto; potencia a neurotransmissão inibitória. Sedação, anticonvulsão, ansiedade e memória resultam de redes e exposição, sem inferência a partir de percentuais de curva.",
+      "targets": [
+        "Receptor GABA-A (sítio benzodiazepínico)"
+      ],
+      "indications": "Transtorno do pânico e determinadas síndromes convulsivas conforme bula e jurisdição. Usos adicionais requerem avaliação individual.",
+      "forms": [
+        "Comprimido IR",
+        "Comprimido orodispersível (produto específico)"
+      ],
+      "routes": [
+        "Oral"
+      ],
+      "presentation": "Comprimido de liberação imediata; outras apresentações precisam de ficha/formulação própria.",
+      "release": [
+        "Imediata (IR)"
+      ],
+      "warnings": "Sedação, amnésia anterógrada, prejuízo psicomotor e cognitivo, tolerância/dependência e abstinência potencialmente grave; risco de depressão respiratória com opioides, álcool e outros depressores. Não suspender abruptamente em uso prolongado.",
+      "contraindications": "Conferir bula: hipersensibilidade a benzodiazepínicos, comprometimento hepático grave em algumas rotulagens, glaucoma agudo de ângulo fechado e demais situações dependentes da apresentação.",
+      "emergencySigns": "Respiração lenta, não despertar, colapso, confusão intensa, convulsões na retirada requerem emergência.",
+      "profileNotes": "Absorção oral com Tmax 1–4h e t½ terminal típica de 30–40h; metabolismo hepático com participação de CYP3A. A meia-vida longa não equivale à duração subjetiva da sedação. Atenção especial à metadona e à clonidina.",
+      "sourceLinks": [
+        "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=cfa0d79a-843c-4b88-95a1-e9511d649ca1"
+      ],
+      "tags": [
+        "MEDICAMENTO",
+        "BENZODIAZEPINICO",
+        "REVISÃO NECESSÁRIA"
+      ],
+      "doseUnit": "mg",
+      "formulations": [
+        {
+          "label": "Comprimido IR",
+          "route": "Oral",
+          "releaseType": "Imediata (IR)",
+          "presentation": "Comprimido oral",
+          "releaseMechanism": "Liberação convencional",
+          "absorptionNotes": "Tmax oral de 1–4h",
+          "foodEffect": "Conferir apresentação",
+          "manipulationCautions": "Não modificar formulação sem conferir bula",
+          "source": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=cfa0d79a-843c-4b88-95a1-e9511d649ca1"
+        }
+      ],
+      "curves": [
+        {
+          "label": "Clonazepam IR — oral (PK relativa)",
+          "route": "Oral",
+          "formulation": "Comprimido IR",
+          "release": "Imediata (IR)",
+          "model": "temporal_proxy",
+          "tmaxMin": 60,
+          "tmaxMax": 240,
+          "halfLifeMin": 1800,
+          "halfLifeMax": 2400,
+          "confidence": "parcial",
+          "source": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=cfa0d79a-843c-4b88-95a1-e9511d649ca1",
+          "limitations": "Grande variabilidade, uso crônico com acúmulo; efeito clínico não é igual à meia-vida.",
+          "notes": "Concentração relativa, não sedação."
+        }
+      ],
+      "pk": [
+        {
+          "parameter": "Tmax",
+          "category": "absorção",
+          "range_min": 1,
+          "range_max": 4,
+          "unit": "h",
+          "route": "Oral",
+          "formulation_label": "Comprimido IR",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=cfa0d79a-843c-4b88-95a1-e9511d649ca1"
+        },
+        {
+          "parameter": "Meia-vida de eliminação",
+          "category": "eliminação",
+          "range_min": 30,
+          "range_max": 40,
+          "unit": "h",
+          "route": "Oral",
+          "formulation_label": "Comprimido IR",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=cfa0d79a-843c-4b88-95a1-e9511d649ca1"
+        },
+        {
+          "parameter": "Metabolismo",
+          "category": "metabolismo",
+          "value_text": "Metabolismo hepático com participação do CYP3A.",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=cfa0d79a-843c-4b88-95a1-e9511d649ca1"
+        }
+      ],
+      "pd": [
+        {
+          "target": "GABA-A / sítio benzodiazepínico",
+          "target_type": "receptor",
+          "action": "Modulador alostérico positivo",
+          "system": "GABAérgico",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=cfa0d79a-843c-4b88-95a1-e9511d649ca1"
+        }
+      ],
+      "evidence": [
+        {
+          "title": "Klonopin — bula regulatória",
+          "url": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=cfa0d79a-843c-4b88-95a1-e9511d649ca1",
+          "organization": "DailyMed",
+          "study_type": "Bula regulatória",
+          "limitations": "Dados populacionais não predizem sedação e abstinência individual."
+        }
+      ],
+      "advanced": {
+        "metabolicFactors": [
+          {
+            "name": "CYP3A",
+            "role": "Participação no metabolismo hepático"
+          }
+        ],
+        "monitoring": [
+          {
+            "parameter": "Sedação, cognição, quedas, respiração, dependência e retirada",
+            "rationale": "Risco de uso prolongado e coexposição"
+          }
+        ],
+        "interactions": [
+          "Metadona e outros opioides: depressão do SNC e ventilatória aditiva, potencialmente fatal.",
+          "Clonidina: sedação e hipotensão aditivas.",
+          "Venlafaxina: vigiar sedação e fatores individuais; não inferir neutralização de efeitos."
+        ]
+      }
+    },
+    {
+      "key": "venlafaxina-xr",
+      "name": "Venlafaxina XR",
+      "generic": "Cloridrato de venlafaxina",
+      "synonyms": [
+        "Venlafaxina",
+        "Venlafaxine",
+        "Effexor XR",
+        "Venlafaxina LP"
+      ],
+      "brands": [
+        "Efexor XR (depende do mercado)"
+      ],
+      "drugClass": "Antidepressivo ISRSN/IRSN",
+      "subclasses": [
+        "Inibidor de recaptação de serotonina e noradrenalina"
+      ],
+      "categories": [
+        "Antidepressivo",
+        "IRSN"
+      ],
+      "mechanism": "Inibe recaptação de serotonina via SERT e noradrenalina via NET; o metabólito O-desmetilvenlafaxina (ODV; desvenlafaxina) é farmacologicamente ativo. Modulação do NET tende a ganhar importância com exposição/dose, mas a resposta individual não pode ser deduzida diretamente de dose ou Tmax. O efeito antidepressivo não coincide com pico plasmático.",
+      "targets": [
+        "SERT",
+        "NET"
+      ],
+      "indications": "Depressão maior, ansiedade generalizada, ansiedade social e transtorno do pânico conforme bula e jurisdição.",
+      "forms": [
+        "Cápsula de liberação prolongada XR"
+      ],
+      "routes": [
+        "Oral"
+      ],
+      "presentation": "Cápsula XR de liberação prolongada. A forma farmacêutica deve ser conferida; não usar perfil IR como se fosse XR.",
+      "release": [
+        "Prolongada (XR/ER)"
+      ],
+      "warnings": "Síndrome serotoninérgica com agentes serotoninérgicos, hipertensão dose-dependente, taquicardia, hiponatremia/SIADH, sangramento com AINEs/antiagregantes, ativação maníaca, descontinuação problemática se retirada abrupta. Atenção a interações com metadona e estimulantes.",
+      "contraindications": "Uso com IMAO e alergia aos componentes; conferir intervalos de washout específicos da rotulagem.",
+      "emergencySigns": "Hipertermia, rigidez, clônus, confusão, instabilidade autonômica e convulsão (síndrome serotoninérgica potencial); alterações cardiovasculares graves requerem avaliação urgente.",
+      "profileNotes": "Via oral XR: Tmax aproximado de 5,5h para venlafaxina e 9h para ODV, em dados de bula. Meia-vida da venlafaxina ~5±2h e ODV ~11±2h. Não modelar resposta antidepressiva nem confundir curva do fármaco-mãe com a soma da fração ativa; monitorar PAD/PA e sintomas de descontinuação.",
+      "sourceLinks": [
+        "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f89bcae0-e714-599a-e053-6294a90a2c3a",
+        "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f2f03495-12b6-457a-901f-958b9c844bfd"
+      ],
+      "tags": [
+        "MEDICAMENTO",
+        "XR",
+        "IRSN",
+        "REVISÃO NECESSÁRIA"
+      ],
+      "doseUnit": "mg",
+      "formulations": [
+        {
+          "label": "Cápsula XR",
+          "route": "Oral",
+          "releaseType": "Prolongada (XR/ER)",
+          "presentation": "Cápsula oral de liberação prolongada",
+          "releaseMechanism": "Liberação estendida pelo sistema farmacotécnico do produto",
+          "absorptionNotes": "Tmax venlafaxina cerca de 5,5h; ODV aproximadamente 9h.",
+          "foodEffect": "A rotulagem do produto deve orientar administração com alimentos.",
+          "manipulationCautions": "Não triturar nem mastigar grânulos de liberação prolongada; conferir bula do produto antes de abrir cápsulas.",
+          "source": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f89bcae0-e714-599a-e053-6294a90a2c3a"
+        }
+      ],
+      "curves": [
+        {
+          "label": "Venlafaxina XR — fármaco-mãe (PK relativa)",
+          "route": "Oral",
+          "formulation": "Cápsula XR",
+          "release": "Prolongada (XR/ER)",
+          "model": "temporal_proxy",
+          "tmaxMin": 300,
+          "tmaxMax": 360,
+          "halfLifeMin": 180,
+          "halfLifeMax": 420,
+          "confidence": "parcial",
+          "source": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f89bcae0-e714-599a-e053-6294a90a2c3a",
+          "limitations": "Representa apenas venlafaxina plasmática após cápsula XR, não ODV ativo nem resposta terapêutica; variabilidade metabólica de CYP2D6.",
+          "notes": "Tmax bula 5,5h; curva qualitativa de forma, não concentração absoluta."
+        }
+      ],
+      "pk": [
+        {
+          "parameter": "Tmax venlafaxina XR",
+          "category": "absorção",
+          "value_numeric": 5.5,
+          "unit": "h",
+          "route": "Oral",
+          "formulation_label": "Cápsula XR",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f89bcae0-e714-599a-e053-6294a90a2c3a"
+        },
+        {
+          "parameter": "Tmax O-desmetilvenlafaxina (ODV)",
+          "category": "absorção",
+          "value_numeric": 9,
+          "unit": "h",
+          "route": "Oral",
+          "formulation_label": "Cápsula XR",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f89bcae0-e714-599a-e053-6294a90a2c3a"
+        },
+        {
+          "parameter": "Meia-vida venlafaxina",
+          "category": "eliminação",
+          "value_numeric": 5,
+          "range_min": 3,
+          "range_max": 7,
+          "unit": "h",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f2f03495-12b6-457a-901f-958b9c844bfd"
+        },
+        {
+          "parameter": "Meia-vida ODV",
+          "category": "eliminação",
+          "value_numeric": 11,
+          "range_min": 9,
+          "range_max": 13,
+          "unit": "h",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f2f03495-12b6-457a-901f-958b9c844bfd"
+        },
+        {
+          "parameter": "Metabolismo",
+          "category": "metabolismo",
+          "value_text": "CYP2D6 gera ODV ativo; CYP3A4 participa de outras vias.",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f2f03495-12b6-457a-901f-958b9c844bfd"
+        }
+      ],
+      "pd": [
+        {
+          "target": "SERT",
+          "target_type": "transportador",
+          "action": "Inibição da recaptação",
+          "system": "Serotoninérgico",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f89bcae0-e714-599a-e053-6294a90a2c3a"
+        },
+        {
+          "target": "NET",
+          "target_type": "transportador",
+          "action": "Inibição da recaptação",
+          "system": "Noradrenérgico",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f89bcae0-e714-599a-e053-6294a90a2c3a"
+        }
+      ],
+      "evidence": [
+        {
+          "title": "Venlafaxina XR — bula regulatória atual",
+          "url": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f89bcae0-e714-599a-e053-6294a90a2c3a",
+          "organization": "DailyMed",
+          "study_type": "Bula regulatória",
+          "limitations": "Tmax por componente; não equivale a curva clínica."
+        },
+        {
+          "title": "Effexor XR — farmacocinética e metabólito ativo",
+          "url": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f2f03495-12b6-457a-901f-958b9c844bfd",
+          "organization": "DailyMed",
+          "study_type": "Bula regulatória",
+          "limitations": "Formas IR e XR diferem em Tmax."
+        }
+      ],
+      "advanced": {
+        "metabolicFactors": [
+          {
+            "name": "CYP2D6",
+            "role": "Formação do metabólito ODV ativo"
+          },
+          {
+            "name": "CYP3A4",
+            "role": "Via metabólica secundária"
+          }
+        ],
+        "metabolites": [
+          {
+            "name": "O-desmetilvenlafaxina (desvenlafaxina)",
+            "active": true,
+            "relevance": "Contribui substancialmente para exposição farmacológica e interações"
+          }
+        ],
+        "monitoring": [
+          {
+            "parameter": "PA, FC, sintomas serotoninérgicos, humor e retirada",
+            "rationale": "Segurança clínica"
+          }
+        ],
+        "interactions": [
+          "Metadona: avaliar risco serotoninérgico e efeitos aditivos conforme outros agentes.",
+          "Metilfenidato: possível ativação autonômica, pressão arterial e frequência cardíaca aditivas.",
+          "IMAO: contraindicação de coadministração conforme bula."
+        ]
+      }
+    },
+    {
+      "key": "clonidina-ir",
+      "name": "Clonidina IR",
+      "generic": "Cloridrato de clonidina",
+      "synonyms": [
+        "Clonidina",
+        "Clonidine",
+        "Catapres IR",
+        "Atensina"
+      ],
+      "brands": [
+        "Atensina",
+        "Catapres"
+      ],
+      "drugClass": "Simpaticolítico central; agonista α2-adrenérgico",
+      "subclasses": [
+        "Agonista de α2",
+        "Anti-hipertensivo central"
+      ],
+      "categories": [
+        "Antihipertensivo",
+        "Agonista alfa-2"
+      ],
+      "mechanism": "Agonismo central de receptores adrenérgicos α2 no tronco encefálico reduz a descarga simpática, resistência vascular periférica e frequência cardíaca. Receptores imidazólicos podem contribuir em alguns sistemas. Sedação e efeitos cardiovasculares não são calculados a partir de ocupação inferida por pico plasmático.",
+      "targets": [
+        "α2-adrenérgico central",
+        "Receptores imidazólicos (contextual)"
+      ],
+      "indications": "Hipertensão arterial na apresentação oral IR; outras indicações e usos off-label exigem revisão de evidências e jurisdição.",
+      "forms": [
+        "Comprimido IR"
+      ],
+      "routes": [
+        "Oral"
+      ],
+      "presentation": "Comprimido de liberação imediata. Convenção de dose: µg (microgramas). 100 µg = 0,1 mg; 150 µg = 0,15 mg. Não confundir com XR/adesivo.",
+      "release": [
+        "Imediata (IR)"
+      ],
+      "warnings": "Hipotensão, bradicardia, síncope e sonolência; combinação com depressores do SNC pode aumentar sedação. Suspensão abrupta pode precipitar hipertensão rebote, taquicardia e hiperatividade simpática; risco aumentado em certos contextos de uso de beta-bloqueadores. Cautela em doença renal.",
+      "contraindications": "Hipersensibilidade à clonidina; demais precauções e contraindicações relativas requerem consulta à bula e avaliação hemodinâmica.",
+      "emergencySigns": "Síncope, bradicardia importante, rebaixamento do nível de consciência e hipotensão grave; suspensão com hipertensão intensa requer avaliação.",
+      "profileNotes": "Tmax oral IR de aproximadamente 1–3h e meia-vida de eliminação por volta de 12–16h em bula. Para exposição, digitar quantidade em µg (ou ug/mcg, ambos equivalentes), não mg. 100 µg equivalem a 0,100 mg. Monitorar PA/FC e retirada.",
+      "sourceLinks": [
+        "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=dffb5fdd-06c0-4275-9f89-9e12b3adf8a9"
+      ],
+      "tags": [
+        "MEDICAMENTO",
+        "IR",
+        "MICROGRAMAS",
+        "REVISÃO NECESSÁRIA"
+      ],
+      "doseUnit": "µg",
+      "formulations": [
+        {
+          "label": "Comprimido IR",
+          "route": "Oral",
+          "releaseType": "Imediata (IR)",
+          "presentation": "Comprimido oral de clonidina",
+          "releaseMechanism": "Liberação convencional",
+          "absorptionNotes": "Pico plasmático de 1–3 horas após via oral",
+          "foodEffect": "Conferir bula específica",
+          "manipulationCautions": "Usar microgramas no registro para evitar erro decimal; 100µg = 0,1mg",
+          "source": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=dffb5fdd-06c0-4275-9f89-9e12b3adf8a9"
+        }
+      ],
+      "curves": [
+        {
+          "label": "Clonidina IR — oral (PK relativa)",
+          "route": "Oral",
+          "formulation": "Comprimido IR",
+          "release": "Imediata (IR)",
+          "model": "temporal_proxy",
+          "tmaxMin": 60,
+          "tmaxMax": 180,
+          "halfLifeMin": 720,
+          "halfLifeMax": 960,
+          "confidence": "parcial",
+          "source": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=dffb5fdd-06c0-4275-9f89-9e12b3adf8a9",
+          "limitations": "Dados de bula agregados; efeito sobre PA/FC não equivale a percentual PK; função renal afeta eliminação.",
+          "notes": "Dosagem em µg; não reproduz farmacodinâmica hemodinâmica individual."
+        }
+      ],
+      "pk": [
+        {
+          "parameter": "Tmax",
+          "category": "absorção",
+          "range_min": 1,
+          "range_max": 3,
+          "unit": "h",
+          "route": "Oral",
+          "formulation_label": "Comprimido IR",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=dffb5fdd-06c0-4275-9f89-9e12b3adf8a9"
+        },
+        {
+          "parameter": "Meia-vida de eliminação",
+          "category": "eliminação",
+          "range_min": 12,
+          "range_max": 16,
+          "unit": "h",
+          "route": "Oral",
+          "formulation_label": "Comprimido IR",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=dffb5fdd-06c0-4275-9f89-9e12b3adf8a9"
+        },
+        {
+          "parameter": "Conversão de unidades",
+          "category": "identificação",
+          "value_text": "100 µg = 0,1 mg; 1 mg = 1000 µg.",
+          "unit": "µg",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=dffb5fdd-06c0-4275-9f89-9e12b3adf8a9"
+        }
+      ],
+      "pd": [
+        {
+          "target": "Receptor α2-adrenérgico",
+          "target_type": "receptor",
+          "action": "Agonista",
+          "system": "Simpático central",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=dffb5fdd-06c0-4275-9f89-9e12b3adf8a9"
+        },
+        {
+          "target": "Sítios imidazólicos",
+          "target_type": "receptor",
+          "action": "Agonismo contextual",
+          "system": "Cardiovascular",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=dffb5fdd-06c0-4275-9f89-9e12b3adf8a9"
+        }
+      ],
+      "evidence": [
+        {
+          "title": "Clonidine hydrochloride IR tablets — bula",
+          "url": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=dffb5fdd-06c0-4275-9f89-9e12b3adf8a9",
+          "organization": "DailyMed",
+          "study_type": "Bula regulatória",
+          "limitations": "Não extrapolar para adesivo ou liberação prolongada."
+        }
+      ],
+      "advanced": {
+        "monitoring": [
+          {
+            "parameter": "PA, FC, ortostatismo, função renal e retirada",
+            "rationale": "Simpaticólise e risco de rebote"
+          }
+        ],
+        "interactions": [
+          "Clonazepam e metadona: risco aditivo de sedação/hipotensão.",
+          "Estimulantes: efeitos hemodinâmicos não se anulam de forma previsível.",
+          "Suspensão abrupta: hipertensão de rebote."
+        ]
+      }
+    },
+    {
+      "key": "metadona-comprimido",
+      "name": "Metadona",
+      "generic": "Cloridrato de metadona",
+      "synonyms": [
+        "Methadone",
+        "Methadone hydrochloride",
+        "Metadona comprimido"
+      ],
+      "brands": [
+        "Mytedom (conferir apresentação)"
+      ],
+      "drugClass": "Opioide sintético; agonista pleno μ-opioide",
+      "subclasses": [
+        "Agonista MOR",
+        "Analgésico opioide"
+      ],
+      "categories": [
+        "Opioide",
+        "Analgésico"
+      ],
+      "mechanism": "Metadona racêmica atua como agonista de receptores μ-opioides (OPRM1/MOR; Gi/o), com redução de liberação neurotransmissora e transmissão nociceptiva. R-metadona contribui majoritariamente à atividade opioide; S-metadona possui maior associação experimental com bloqueio de hERG, podendo contribuir para prolongamento de QT. Ações NMDA e monoaminérgicas são descritas experimentalmente, com contribuição clínica incerta.",
+      "targets": [
+        "OPRM1/MOR",
+        "hERG/KCNH2 (risco de QT)",
+        "NMDA (atividade experimental)"
+      ],
+      "indications": "Analgesia opioide em condições específicas e tratamento do transtorno por uso de opioides conforme prescrição, regulamentação e apresentações.",
+      "forms": [
+        "Comprimido IR"
+      ],
+      "routes": [
+        "Oral"
+      ],
+      "presentation": "Comprimido oral convencional de metadona. Variabilidade farmacocinética ampla, inclusive com doses repetidas. Não inferir segurança por curta duração subjetiva do efeito.",
+      "release": [
+        "Imediata (IR)"
+      ],
+      "warnings": "Depressão respiratória tardia/prolongada, acúmulo, sedação profunda, overdose, prolongamento de QT/Torsades de pointes e interações metabólicas. Risco muito aumentado com benzodiazepínicos e álcool; associação com serotoninérgicos pode contribuir para síndrome serotoninérgica em contextos específicos. CYP2B6 é relevante para estereosseletividade; genótipo isolado não determina dose.",
+      "contraindications": "Depressão respiratória significativa, asma brônquica aguda/grave em ambiente sem monitorização ou reanimação, obstrução gastrointestinal/paralisia intestinal e hipersensibilidade; conferir bula aplicável.",
+      "emergencySigns": "Bradipneia, apneia, dificuldade de despertar, cianose, síncope ou arritmia exigem emergência.",
+      "profileNotes": "Após administração oral, pico plasmático documentado de 1 a 7,5h; meia-vida terminal muito variável de 8 a 59h em estudos. Não confundir intervalo analgésico com meia-vida nem fase relativa com depressão ventilatória. Em uso diário há acúmulo, tornando modelo de dose única insuficiente. QTc e eletrólitos devem ser monitorados conforme risco.",
+      "sourceLinks": [
+        "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8f4cf84e-165c-489d-a668-0f715053f196",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC11587193/"
+      ],
+      "tags": [
+        "MEDICAMENTO",
+        "OPIOIDE",
+        "COMPRIMIDO",
+        "REVISÃO NECESSÁRIA"
+      ],
+      "doseUnit": "mg",
+      "formulations": [
+        {
+          "label": "Comprimido IR",
+          "route": "Oral",
+          "releaseType": "Imediata (IR)",
+          "presentation": "Comprimido oral de metadona",
+          "releaseMechanism": "Liberação convencional",
+          "absorptionNotes": "Bula: Tmax oral entre 1 e 7,5h conforme população/estudo",
+          "foodEffect": "Variável conforme produto e condições",
+          "manipulationCautions": "Confirmar apresentação, não presumir equivalência com soluções ou outras formulações",
+          "source": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8f4cf84e-165c-489d-a668-0f715053f196"
+        }
+      ],
+      "curves": [
+        {
+          "label": "Metadona comprimido — oral (PK relativa de dose única)",
+          "route": "Oral",
+          "formulation": "Comprimido IR",
+          "release": "Imediata (IR)",
+          "model": "temporal_proxy",
+          "tmaxMin": 60,
+          "tmaxMax": 450,
+          "halfLifeMin": 480,
+          "halfLifeMax": 3540,
+          "confidence": "parcial",
+          "source": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8f4cf84e-165c-489d-a668-0f715053f196",
+          "limitations": "Faixa excepcionalmente ampla de Tmax e meia-vida; curva apenas exploratória, pouco adequada para prever pico individual. Não representa acúmulo, estereoisômeros, efeito ventilatório ou QT.",
+          "notes": "Revisão clínica obrigatória; intervalo não é instrução posológica."
+        }
+      ],
+      "pk": [
+        {
+          "parameter": "Tmax oral",
+          "category": "absorção",
+          "range_min": 1,
+          "range_max": 7.5,
+          "unit": "h",
+          "route": "Oral",
+          "formulation_label": "Comprimido IR",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8f4cf84e-165c-489d-a668-0f715053f196"
+        },
+        {
+          "parameter": "Meia-vida terminal de eliminação",
+          "category": "eliminação",
+          "range_min": 8,
+          "range_max": 59,
+          "unit": "h",
+          "route": "Oral",
+          "formulation_label": "Comprimido IR",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8f4cf84e-165c-489d-a668-0f715053f196"
+        },
+        {
+          "parameter": "Metabolismo",
+          "category": "metabolismo",
+          "value_text": "Metabolismo hepático complexo; CYP2B6 relevante, diferenças estereosseletivas. Não inferir clearance individual.",
+          "source_text": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11587193/"
+        }
+      ],
+      "pd": [
+        {
+          "target": "Receptor μ-opioide (MOR)",
+          "target_type": "receptor",
+          "action": "Agonista pleno",
+          "system": "Opioide",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8f4cf84e-165c-489d-a668-0f715053f196"
+        },
+        {
+          "target": "hERG/KCNH2",
+          "target_type": "canal",
+          "action": "Bloqueio eletrofisiológico de risco",
+          "system": "Cardíaco",
+          "source_text": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8f4cf84e-165c-489d-a668-0f715053f196"
+        }
+      ],
+      "evidence": [
+        {
+          "title": "Methadone hydrochloride tablets — bula",
+          "url": "https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8f4cf84e-165c-489d-a668-0f715053f196",
+          "organization": "DailyMed",
+          "study_type": "Bula regulatória",
+          "limitations": "Elevada variabilidade PK e diferença entre uso único/crônico."
+        },
+        {
+          "title": "CPIC — CYP2B6 e metadona",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11587193/",
+          "organization": "CPIC",
+          "study_type": "Diretriz farmacogenética",
+          "limitations": "Genótipo não determina sozinho alterações terapêuticas."
+        }
+      ],
+      "advanced": {
+        "metabolicFactors": [
+          {
+            "name": "CYP2B6",
+            "role": "Metabolismo relevante e estereosseletivo"
+          }
+        ],
+        "monitoring": [
+          {
+            "parameter": "Ventilação, sedação, QTc, eletrólitos e interações",
+            "rationale": "Risco respiratório e arritmogênico"
+          }
+        ],
+        "interactions": [
+          "Clonazepam e álcool: depressão respiratória potencialmente fatal.",
+          "Clonidina: sedação e hipotensão aditivas.",
+          "Venlafaxina: considerar síndrome serotoninérgica e possíveis fatores de QT/medicamentos concomitantes."
+        ]
+      }
+    }
+  ]
+}

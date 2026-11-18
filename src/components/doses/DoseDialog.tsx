@@ -12,6 +12,7 @@ import { fromLocalInput, localTimeZone, toLocalInput } from "@/lib/format";
 import { calculateAlcoholEthanol, isAlcoholSubstance } from "@/lib/pharma/alcohol";
 import { validateExposure } from "@/lib/pharma/pharmacology-validation";
 import { doseRowToLog } from "@/lib/db/adapter";
+import { resolveSubstanceForExposure, preferredExposureUnit } from "@/lib/pharma/dose-selection";
 import { assignDose, usePatientWorkspace, usePatientMutate } from "@/lib/db/patients";
 
 type Draft = Partial<DoseRow>;
@@ -43,10 +44,12 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const sessions = useMemo(() => [...ws.journal].filter(j=>!j.archived).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)), [ws.journal]);
 
   const pickSubstance = (text: string) => {
-    const n = normalize(text);
-    const match = ws.substances.find((s) => normalize(s.name) === n || normalize(s.generic) === n) ??
-      ws.substances.find((s) => ws.aliases.some((a) => a.substance_id === s.id && a.normalized === n));
-    set({ substance_name: match?.name ?? text, substance_id: match?.id ?? null });
+    const resolved = resolveSubstanceForExposure(ws, text);
+    const match=resolved.substance, form=resolved.formulation;
+    set({ substance_name: match?.name ?? text, substance_id: match?.id ?? null,
+      formulation:form?.label||"", formulation_id:form?.id??null,
+      route:form?.route||"Oral", unit:preferredExposureUnit(match) });
+    if(resolved.ambiguity)toast.error("Há múltiplas fichas ativas equivalentes. Selecione uma sem ambiguidade no cadastro.");
   };
   const save = async () => {
     if (!String(v.substance_name ?? "").trim()) { toast.error("Informe a substância."); return; }
