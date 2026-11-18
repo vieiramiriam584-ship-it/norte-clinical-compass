@@ -9,6 +9,7 @@ import { findPairRules, matchMultipleRule, mechanismContext } from "@/lib/pharma
 import { EMERGENCY_SYMPTOMS, normalize, severityLabel, severityRank } from "@/lib/domain";
 import type { RuleRow, SymptomRow, VitalRow, Workspace } from "@/lib/db/workspace";
 import { mergeReferences, pairKey } from "./canonical";
+import { canonicalExposureRoute } from "@/lib/pharma/dose-selection";
 
 export const ENGINE_VERSION = "norte-interacoes-3.0";
 const MIN = 60_000;
@@ -168,6 +169,10 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
     }
     const curveAvailable = sorted.every((pv) => pv.curveAvailable);
     const unknownAmounts = sorted.filter((pv) => pv.log.isUnknownDose || !pv.log.amount).length;
+    const routes = [...new Set(sorted.map(pv=>canonicalExposureRoute(pv.log.route||"não informada")))];
+    const crossRoute = routes.length>1
+      ? " Foram registradas vias diferentes ("+routes.join(" e ")+"). O mesmo fármaco não constitui interação A+A, porém exposições podem coexistir; não se deve somar curvas de biodisponibilidade entre vias, nem utilizar parâmetros orais para a via intranasal."
+      : "";
     repeated.push({
       substanceId: sid, substanceName: sorted[0]!.substance.name, doseIds: sorted.map((pv) => pv.log.id), count: sorted.length,
       firstAt: sorted[0]!.log.at, lastAt: sorted[sorted.length - 1]!.log.at, intervalsMin: intervals,
@@ -175,7 +180,7 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
       statement: `${sorted.length} administrações de ${sorted[0]!.substance.name} analisadas como série da mesma substância (possível acúmulo/sobreposição), não como interação entre substâncias diferentes.` +
         (curveAvailable ? (overlapping ? ` ${overlapping} administração(ões) ocorreram enquanto a anterior ainda estava na janela modelada.` : " Sem sobreposição na janela modelada.") : " Sem curva estimável para todas as administrações; sobreposição não avaliada.") +
         (unknownAmounts ? ` ${unknownAmounts} com quantidade desconhecida — a exposição acumulada não pode ser somada.` : "") +
-        " Tolerância não protege contra toxicidade.",
+        crossRoute + " Tolerância não protege contra toxicidade.",
     });
   }
 
