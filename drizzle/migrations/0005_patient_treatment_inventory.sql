@@ -3,7 +3,7 @@
 CREATE TABLE IF NOT EXISTS public.patient_medications (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL DEFAULT auth.uid(),
-  patient_id uuid NOT NULL REFERENCES public.clinical_patients(id) ON DELETE CASCADE,
+  patient_id uuid NOT NULL REFERENCES public.clinical_patients(id) ON DELETE RESTRICT,
   substance_id uuid REFERENCES public.substances(id) ON DELETE SET NULL,
   medication_name text NOT NULL CHECK (length(trim(medication_name))>0),
   indication text NOT NULL DEFAULT '',
@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS public.patient_medications (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS patient_medications_patient_idx ON public.patient_medications (patient_id,status);
-GRANT SELECT,INSERT,UPDATE,DELETE ON public.patient_medications TO authenticated;
+GRANT SELECT,INSERT,UPDATE ON public.patient_medications TO authenticated;
 GRANT ALL ON public.patient_medications TO service_role;
 ALTER TABLE public.patient_medications ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pm_select ON public.patient_medications FOR SELECT TO authenticated USING (
@@ -32,15 +32,13 @@ CREATE POLICY pm_update ON public.patient_medications FOR UPDATE TO authenticate
   user_id=auth.uid() AND EXISTS (SELECT 1 FROM public.clinical_patients p WHERE p.id=patient_id AND p.user_id=auth.uid()))
 WITH CHECK (user_id=auth.uid() AND EXISTS (SELECT 1 FROM public.clinical_patients p WHERE p.id=patient_id AND p.user_id=auth.uid())
   AND (substance_id IS NULL OR EXISTS(SELECT 1 FROM public.substances s WHERE s.id=substance_id AND s.user_id=auth.uid())));
-CREATE POLICY pm_delete ON public.patient_medications FOR DELETE TO authenticated USING (
-  user_id=auth.uid() AND EXISTS (SELECT 1 FROM public.clinical_patients p WHERE p.id=patient_id AND p.user_id=auth.uid()));
 CREATE TRIGGER pm_touch BEFORE UPDATE ON public.patient_medications FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 CREATE TRIGGER pm_audit AFTER INSERT OR UPDATE OR DELETE ON public.patient_medications FOR EACH ROW EXECUTE FUNCTION public.audit_row();
 
 CREATE TABLE IF NOT EXISTS public.medication_inventory_lots (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL DEFAULT auth.uid(),
-  patient_medication_id uuid NOT NULL REFERENCES public.patient_medications(id) ON DELETE CASCADE,
+  patient_medication_id uuid NOT NULL REFERENCES public.patient_medications(id) ON DELETE RESTRICT,
   lot_code text NOT NULL DEFAULT '',
   expiry_date date,
   unit text NOT NULL DEFAULT 'comprimido(s)',
@@ -61,7 +59,7 @@ CREATE POLICY mil_insert ON public.medication_inventory_lots FOR INSERT TO authe
 CREATE TABLE IF NOT EXISTS public.medication_inventory_movements (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL DEFAULT auth.uid(),
-  lot_id uuid NOT NULL REFERENCES public.medication_inventory_lots(id) ON DELETE CASCADE,
+  lot_id uuid NOT NULL REFERENCES public.medication_inventory_lots(id) ON DELETE RESTRICT,
   delta numeric(12,3) NOT NULL CHECK(delta<>0),
   reason text NOT NULL CHECK(length(trim(reason))>0),
   recorded_at timestamptz NOT NULL DEFAULT now(),
