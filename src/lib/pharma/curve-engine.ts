@@ -224,9 +224,22 @@ export function relativeCurveAt(profile: CurveProfile, elapsedMinutes: number, a
   return amplitude * Math.pow(0.5, (elapsedMinutes - tmax) / halfLife);
 }
 
+/** Clinical PK eligibility is stricter than the retained legacy exploratory proxy. */
+export function quantitativeProfileReason(profile: CurveProfile): string {
+  if (!profile.source?.trim()) return 'Fonte PK específica ausente.';
+  if (/psychonautwiki|erowid|tripsit|reddit/i.test(profile.source)) return 'Fonte comunitária descreve efeitos, não valida PK plasmática.';
+  if (/intranasal|nasal/i.test(profile.route) && /dailymed|medicines\.org\.uk/i.test(profile.source) && /metilfenidat|methylphenidat/i.test(profile.label + ' ' + profile.formulation))
+    return 'Bula de produto oral não sustenta PK de comprimido por via intranasal.';
+  if (profile.tmaxMin == null || profile.tmaxMax == null || profile.halfLifeMin == null || profile.halfLifeMax == null) return 'Parâmetros plasmáticos insuficientes.';
+  if (profile.model !== 'first_order' || !profile.absorptionRatePerMinute || !profile.modelSource?.trim()) return 'Modelo quantitativo indisponível: Tmax e meia-vida não identificam Ka; proxy exploratório não é PK fundamentada.';
+  return validateCurveProfile(profile).join(' ');
+}
+
 export function estimateCurve(substance: Substance, log: DoseLog, nowMs = Date.now()): CurveEstimate | null {
   const profile = matchCurveProfile(substance, log);
   if (!profile || !profile.source?.trim() || profile.tmaxMin === null || profile.tmaxMax === null || profile.halfLifeMin === null || profile.halfLifeMax === null) return null;
+  // Preserve historical values, but block a regulatory oral source misapplied to a nasal tablet.
+  if (canonicalRoute(log.route) === 'intranasal' && /metilfenidat|methylphenidat/.test(norm(substance.name+' '+substance.generic)) && /dailymed|medicines\.org\.uk/i.test(profile.source)) return null;
   // A documented subjective timeline without PK evidence can still be displayed as phases; never as a plasma curve.
   if (validateCurveProfile(profile).length) return null;
   const startMs = new Date(log.at).getTime();

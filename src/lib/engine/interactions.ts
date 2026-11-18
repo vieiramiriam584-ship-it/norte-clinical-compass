@@ -4,7 +4,7 @@
 // substâncias só existem se houver regra explícita — nunca por soma de pares; (3) efeitos opostos
 // nunca são tratados como neutralização de toxicidade; (4) associação temporal ≠ causalidade.
 import type { AppData, DoseLog, Interaction, Substance } from "@/lib/pharma/types";
-import { estimateCurve, relativeCurveAt, phaseAt, type CurvePhase } from "@/lib/pharma/curve-engine";
+import { estimateCurve, relativeCurveAt, phaseAt, quantitativeProfileReason, type CurvePhase } from "@/lib/pharma/curve-engine";
 import { findPairRules, matchMultipleRule, mechanismContext } from "@/lib/pharma/interaction-rules";
 import { EMERGENCY_SYMPTOMS, normalize, severityLabel, severityRank } from "@/lib/domain";
 import type { RuleRow, SymptomRow, VitalRow, Workspace } from "@/lib/db/workspace";
@@ -104,7 +104,7 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
   const logs: Array<{ log: DoseLog; hypothetical: boolean }> = [];
   for (const id of input.doseIds ?? []) {
     const log = data.logs.find((l) => l.id === id);
-    if (log) logs.push({ log, hypothetical: false });
+    if (log && Number.isFinite(Date.parse(log.at)) && Date.parse(log.at)<=refTime && !logs.some(x=>x.log.id===log.id)) logs.push({ log, hypothetical: false });
   }
   (input.hypothetical ?? []).forEach((h, i) => {
     const s = data.substances.find((x) => x.id === h.substanceId);
@@ -122,7 +122,8 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
   for (const { log, hypothetical } of logs) {
     const substance = data.substances.find((s) => s.id === log.substanceId);
     if (!substance) continue;
-    const est = estimateCurve(substance, log, Math.max(refTime, Date.parse(log.at)));
+    const candidate = estimateCurve(substance, log, refTime);
+    const est = candidate && !quantitativeProfileReason(candidate.profile) ? candidate : null;
     const elapsed = (refTime - Date.parse(log.at)) / MIN;
     const residual = est && elapsed >= 0 ? relativeCurveAt(est.profile, elapsed, 1) : null;
     const doseFlags: string[] = [];
@@ -154,7 +155,10 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
   const bySub = new Map<string, ParticipantView[]>();
   for (const pv of participants) { const l = bySub.get(pv.substance.id) ?? []; l.push(pv); bySub.set(pv.substance.id, l); }
   const subIds = [...bySub.keys()].sort();
-  const estOf = (pv: ParticipantView) => estimateCurve(pv.substance, pv.log, Math.max(refTime, Date.parse(pv.log.at)));
+  const estOf = (pv: ParticipantView) => {
+    const estimate=estimateCurve(pv.substance,pv.log,refTime);
+    return estimate && !quantitativeProfileReason(estimate.profile) ? estimate : null;
+  };
 
   // Exposições repetidas → série da mesma substância (acúmulo/sobreposição), não interação.
   const repeated: RepeatedSeries[] = [];
@@ -209,7 +213,7 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
     const status: PairFinding["temporal"]["status"] = oStart !== null ? "sobreposição estimada" : anyEst && allEst ? "sem sobreposição estimada" : "inconclusiva";
     const eff = (p: ParticipantView, names: string[]) => p.effects.filter((e) => names.includes(e.name) && e.intensity >= THRESHOLD);
     const additive = [...new Set(A.effects.filter((e) => e.intensity >= THRESHOLD && SEDATIVE.includes(e.name))
-      .flatMap((e) => B.effects.filter((f) => f.name === e.name && f.intensity >= THRESHOLD).map(() => `${e.name} (${A.substance.name} ${e.intensity}; ${B.substance.name} ${B.effects.find((f) => f.name === e.name)!.intensity})`)))];
+      .flatMap((e) => B.effects.filter((f) => f.name === e.name && f.intensity >= THRESHOLD).map(() => `${e.name} (descrição das fichas; não previsão individual)`)))];
     const opposing: string[] = [];
     for (const [left, right, label] of OPPOSITES) {
       if ((eff(A, left).length && eff(B, right).length) || (eff(A, right).length && eff(B, left).length)) opposing.push(label);

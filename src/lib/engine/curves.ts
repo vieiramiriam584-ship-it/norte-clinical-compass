@@ -3,7 +3,7 @@
 // PD: modelo descritivo de fases por efeito (onset → come-up → pico subjetivo → platô → offset),
 //     escalado pela intensidade de referência 0–100 cadastrada; não deriva da concentração.
 import type { AppData, CurveProfile, DoseLog, Substance } from "@/lib/pharma/types";
-import { matchCurveProfile, relativeCurveAt, estimateCurve } from "@/lib/pharma/curve-engine";
+import { matchCurveProfile, relativeCurveAt, estimateCurve, quantitativeProfileReason } from "@/lib/pharma/curve-engine";
 import { validateCurveProfile } from "@/lib/pharma/pharmacology-validation";
 import type { EffectRow, PdProfileRow, Workspace } from "@/lib/db/workspace";
 
@@ -23,6 +23,8 @@ export function curveUnavailableReason(log: DoseLog, substance: Substance | unde
   if (!log.route) return "Via não informada no registro.";
   const p = matchCurveProfile(substance, log);
   if (!p) return "Nenhum perfil único compatível com a via/formulação/liberação registradas.";
+  const eligibility = quantitativeProfileReason(p);
+  if (eligibility) return eligibility;
   if (!p.source?.trim()) return "Sem fonte científica PK específica desta via e formulação; somente cronologia subjetiva documental, quando disponível.";
   const errs = validateCurveProfile(p);
   if (errs.length) return "Perfil inválido: " + errs.join(" ");
@@ -44,7 +46,7 @@ export function buildPkSeries(data: AppData, doseIds: string[], nowMs = Date.now
       unavailable.push({ doseId: log.id, substanceName: log.substanceName, at: log.at, reason: reason || "Registro no futuro ou sem estimativa possível." });
       continue;
     }
-    const canSum = Boolean(est.profile.superpositionValidated);
+    const canSum = false; // Individual curves must remain identifiable; aggregate models are separate.
     const key = canSum ? `${substance.id}:${est.profile.id}` : `dose:${log.id}`;
     const g = groups.get(key) ?? { substance, profile: est.profile, logs: [] };
     g.logs.push(log);
@@ -60,7 +62,7 @@ export function buildPkSeries(data: AppData, doseIds: string[], nowMs = Date.now
       g.profile.limitations,
     ].filter(Boolean);
     series.push({
-      key, label: `${g.substance.name} · ${g.profile.label}${summed ? ` (${g.logs.length} adm.)` : ` · ${new Date(g.logs[0]!.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`}`,
+      key, label: `${g.substance.name} · ${g.profile.formulation} · ${g.profile.route} · ${new Date(g.logs[0]?.at ?? startMs).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`,
       doseIds: g.logs.map((l) => l.id), substanceId: g.substance.id, profile: g.profile, startMs, summed,
       modelLabel: g.profile.model === "first_order" ? "Primeira ordem" : "Proxy temporal", notes,
     });
@@ -71,7 +73,8 @@ export function buildPkSeries(data: AppData, doseIds: string[], nowMs = Date.now
 export function pkValueAt(s: PkSeries, data: AppData, tMs: number, variant: "central" | "low" | "high" = "central") {
   let v = 0;
   for (const id of s.doseIds) {
-    const log = data.logs.find((l) => l.id === id)!;
+    const log = data.logs.find((l) => l.id === id);
+    if (!log) continue;
     const elapsed = (tMs - Date.parse(log.at)) / MIN;
     if (elapsed < 0) continue;
     v += relativeCurveAt(s.profile, elapsed, 1, variant);

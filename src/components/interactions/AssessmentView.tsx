@@ -24,8 +24,14 @@ function Rule({ r }: { r: RuleView }) {
 }
 
 export function AssessmentView({ res }: { res: AssessmentResult }) {
+  const distinctCount = new Set(res.participants.map(p=>p.substance.id)).size;
+  const routeCount = new Set(res.participants.map(p=>p.log.route.toLowerCase())).size;
   return (
     <div className="space-y-4">
+      <p className="text-sm font-medium">{res.participants.length} administrações · {distinctCount} substância(s) canônica(s) · {routeCount} via(s)</p>
+      {res.repeated.map(r=><Section key={r.substanceId} title="Administrações repetidas da mesma substância">
+        <p className="text-sm">{r.statement}</p><p className="mt-2 text-xs text-muted-foreground">Intervalos registrados: {r.intervalsMin.join(' / ')} min. Quantidades por via não equivalem à biodisponibilidade sistêmica.</p>
+      </Section>)}
       {res.emergency.length > 0 && <EmergencyBanner items={res.emergency} />}
       <Section title="Resumo" actions={<SeverityBadge severity={res.maxSeverity} />} description={`Referência: ${fmtDateTime(new Date(res.referenceTime).toISOString())} · motor ${res.engineVersion}`}>
         <div className="grid gap-4 md:grid-cols-2">
@@ -44,7 +50,7 @@ export function AssessmentView({ res }: { res: AssessmentResult }) {
             {p.repeatedIn24h > 1 && <p className="text-xs">{p.repeatedIn24h} administrações em 24 h (acúmulo possível)</p>}
             {p.tolerance.length > 0 && <p className="text-xs">Tolerância: {p.tolerance.join("; ")}</p>}
             {p.effects.some((e) => e.intensity > 0)
-              ? <div className="mt-1 flex flex-wrap gap-1">{p.effects.filter((e) => e.intensity > 0).slice(0, 8).map((e) => <Badge key={e.name} variant="secondary" className="font-data text-[10px]">{e.name} {e.intensity}</Badge>)}</div>
+              ? <div className="mt-1"><p className="text-[11px] text-muted-foreground">Descrições da ficha, não sintomas individuais previstos</p><div className="flex flex-wrap gap-1">{p.effects.filter((e) => e.intensity > 0).slice(0, 8).map((e) => <Badge key={e.name} variant="secondary" className="text-[10px]">{e.name}</Badge>)}</div></div>
               : p.effects.length > 0 && <p className="mt-1 text-[11px] text-muted-foreground">{p.effects.length} efeito(s) documentado(s) sem intensidade 0–100 na ficha.</p>}
           </div>
         ))}</div>
@@ -84,7 +90,7 @@ export function AssessmentView({ res }: { res: AssessmentResult }) {
           </div>
         ))}</div>
       </Section>
-      {res.participants.length >= 3 && (
+      {distinctCount >= 3 && (
         <Section title="Combinação com 3+ substâncias" description="Só há avaliação conjunta quando existe regra explícita para o grupo; pares não são somados.">
           {res.groups.length ? res.groups.map((g) => <div key={g.label} className="mb-2"><p className="font-medium">{g.label}</p><p className="text-sm">{g.statement}</p>{g.rules.map((r) => <Rule key={r.id} r={r} />)}</div>)
             : <p className="text-sm">Nenhuma regra específica para esta combinação completa. A análise acima é apenas por pares; informações insuficientes para avaliar a combinação conjunta.</p>}

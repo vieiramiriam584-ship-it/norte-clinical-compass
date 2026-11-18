@@ -1,5 +1,13 @@
 # Norte Clinical Sync — reconstrução
 
+## PharmaCore — solicitação atual
+- [ ] Diagnóstico e comparação de integridade dos registros existentes (sem migração ou alteração clínica automática).
+- [ ] Enquadramento Auto, navegação temporal e administrações independentes no prontuário e gráfico compartilhado.
+- [ ] Elegibilidade PK conservadora, fases documentais separadas e resumo canônico de redoses.
+- [ ] Editor temporal integrado, unidades na mesma linha, validação local e manutenção dos campos avançados.
+- [ ] Testes de regressão, verificação autenticada desktop/celular e preservação após recarga.
+- [ ] Modelos multicompartimentais/metabólitos e revisão científica integral: somente com parâmetros e evidências adequados.
+
 - [x] Inspeção do ZIP e inventário
 - [x] Banco, autenticação, RLS, auditoria
 - [x] Importador (Base44 CSV/JSON, espaço Norte v1, Piru, backup v2) + testes
