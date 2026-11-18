@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ import { usePatientWorkspace, usePatientMutate, updatePatient, assignDose, unass
 import { buildPatientNarrative } from "@/lib/engine/patient-context";
 import { exposureVisibility } from "@/lib/engine/exposure-visibility";
 import { TreatmentInventoryPanel } from "@/components/patients/TreatmentInventoryPanel";
+import { MethylphenidateRouteSketch } from "@/components/curves/MethylphenidateRouteSketch";
 import { buildPkSeries, pkValueAt, sampleTimes } from "@/lib/engine/curves";
 import { estimateCurve, phaseAt, relativeCurveAt } from "@/lib/pharma/curve-engine";
 import { assessCombination } from "@/lib/engine/interactions";
@@ -83,8 +84,10 @@ function PatientPage(){
   pk.series.forEach((s,i)=>{result["s"+i]=Number(pkValueAt(s,scopedData,t).toFixed(4))});
   return result;
  }),[start,end,pk,scopedData]);
- const names=[...new Set(pk.series.map(s=>s.substanceId))];
+ const identity=(d:typeof doseRows[number])=>(d.substance_id||d.substance_name)+"|"+d.route.toLowerCase();
+ const names=[...new Set(visible.map(identity))];
  const color=(key:string)=>palette[Math.max(0,names.indexOf(key))%palette.length];
+ const colorForDose=(d:typeof doseRows[number])=>color(identity(d));
  const relevantIds=[...visible,...residual].filter(d=>Date.parse(d.at)<=cursor).map(d=>d.id);
  const assessment=useMemo(()=>assessCombination(scopedWs,scopedData,{doseIds:relevantIds,referenceTime:cursor}),
   [scopedWs,scopedData,relevantIds.join(","),cursor]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -128,9 +131,10 @@ function PatientPage(){
      <ResponsiveContainer width="100%" height="100%"><ComposedChart data={graph} margin={{top:10,right:4,bottom:10,left:-16}}>
       <CartesianGrid stroke="var(--border)" strokeOpacity={0.35} vertical={false}/>
       <XAxis dataKey="t" type="number" domain={[start,end]} scale="time" tick={{fontSize:10}} tickFormatter={x=>new Date(Number(x)).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}/>
-      <YAxis domain={[0,1.1]} tickFormatter={x=>String(Math.round(Number(x)*100))} tick={{fontSize:10}}/>
+      <YAxis domain={[0,1.15]} tickFormatter={x=>String(Math.round(Number(x)*100))} tick={{fontSize:10}}/>
       <Tooltip labelFormatter={x=>fmtDateTime(new Date(Number(x)).toISOString())}/>
-      {pk.series.map((s,i)=><Area key={s.key} type="monotone" dataKey={"s"+i} name={s.label} fill={color(s.substanceId)} fillOpacity={0.1} stroke={color(s.substanceId)} strokeWidth={2} dot={false} isAnimationActive={false}/>)}
+      {pk.series.map((s,i)=><Area key={s.key} type="monotone" dataKey={"s"+i} name={s.label} fill={colorForDose(visible.find(d=>s.doseIds.includes(d.id))||visible[0]!)} fillOpacity={0.1} stroke={colorForDose(visible.find(d=>s.doseIds.includes(d.id))||visible[0]!)} strokeWidth={2} dot={false} isAnimationActive={false}/>)}
+      {visible.filter(d=>Date.parse(d.at)>=start&&Date.parse(d.at)<=end).map(d=><Scatter key={d.id} name={d.substance_name+" · "+d.route+" · administração"} dataKey="event" data={[{t:Date.parse(d.at),event:0.035}]} fill={colorForDose(d)} legendType="circle"/>)}
       <ReferenceLine x={cursor} stroke="#f8fafc" strokeWidth={2}/>
      </ComposedChart></ResponsiveContainer>
     </div>
@@ -147,6 +151,10 @@ function PatientPage(){
       </div>;
     })}</div>
     {!!pk.unavailable.length&&<p className="mt-2 text-xs text-muted-foreground">{pk.unavailable.length} registro(s) sem perfil adequado. Permanecem na lista; nenhuma curva PK foi fabricada.</p>}
+    <div className="mt-2 flex flex-wrap gap-2 text-xs">{visible.map(d=><span className="flex items-center gap-1" key={d.id}><i className="inline-block size-2 rounded-full" style={{backgroundColor:colorForDose(d)}}/>{d.substance_name} · {d.route}</span>)}</div>
+    {visible.some(d=>/metilfenidato/i.test(d.substance_name)&&/intranasal/i.test(d.route)) &&
+      visible.some(d=>/metilfenidato/i.test(d.substance_name)&&/oral/i.test(d.route)) &&
+      <div className="mt-3"><MethylphenidateRouteSketch/></div>}
     {!showHistory&&residual.length>0&&<div className="mt-2 rounded-md border border-border p-3 text-xs">
       <strong>Resíduos PK a revisar — continuam incluídos nas interações:</strong>
       {residual.slice(-12).map(d=><p key={d.id}>{d.substance_name} · {fmtDateTime(d.at)}</p>)}
