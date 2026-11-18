@@ -10,6 +10,7 @@ import { AuditTrail } from "@/components/AuditTrail";
 import { ProfileTab, PdProfileFields, SafetyTab } from "@/components/substances/ProfileTab";
 import { EffectsEditor } from "@/components/substances/EffectsTab";
 import { CurvesTab } from "@/components/substances/CurvesTab";
+import { PharmacologyOverview } from "@/components/substances/PharmacologyOverview";
 import { AdvancedTab } from "@/components/substances/AdvancedTab";
 import { duplicateSubstance, exportSubstances } from "@/components/substances/clone";
 import { useApp } from "@/lib/db/use-app";
@@ -118,10 +119,11 @@ function SubstancePage() {
           }}>Aprovar ficha após revisão</ConfirmButton>}
         {!canApprove&&!approved&&<p className="mt-2 text-xs text-sev-moderate">Antes de aprovar, inclua referências e ajuste o status de fontes para 'verificado' no Perfil.</p>}
       </Section>
-      <Tabs defaultValue="perfil">
+      <Tabs defaultValue="integrado">
         <div className="-mx-1 mb-4 overflow-x-auto px-1"><TabsList className="w-max">
-          {[["perfil", "Perfil"], ["formulacoes", "Formulações"], ["pk", "Farmacocinética"], ["pd", "Farmacodinâmica"], ["efeitos", "Efeitos 0–100"], ["adversos", "Adversos 0–100"], ["curvas", "Curvas"], ["seguranca", "Segurança"], ["interacoes", "Interações"], ["fontes", "Fontes"], ["avancado", "Avançado"], ["historico", "Histórico"]].map(([v, l]) => <TabsTrigger key={v} value={v!}>{l}</TabsTrigger>)}
+          {[["integrado", "Visão farmacológica"], ["perfil", "Perfil"], ["formulacoes", "Formulações"], ["pk", "Farmacocinética"], ["pd", "Farmacodinâmica"], ["efeitos", "Efeitos 0–100"], ["adversos", "Adversos 0–100"], ["curvas", "Curvas"], ["seguranca", "Segurança"], ["interacoes", "Interações"], ["fontes", "Fontes"], ["avancado", "Avançado"], ["historico", "Histórico"]].map(([v, l]) => <TabsTrigger key={v} value={v!}>{l}</TabsTrigger>)}
         </TabsList></div>
+        <TabsContent value="integrado"><PharmacologyOverview s={s} ws={ws}/></TabsContent>
         <TabsContent value="perfil" className="space-y-4">
           <ProfileTab s={s} />
           <Section title="Aliases de busca"><ChildTable table="substance_aliases" title="Aliases" rows={ws.aliases.filter((a) => a.substance_id === id) as never} specs={aliasSpecs}
