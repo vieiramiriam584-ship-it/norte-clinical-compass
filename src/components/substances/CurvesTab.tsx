@@ -44,7 +44,7 @@ export function CurvesTab({ substanceId, curves, pdProfiles, formulations }: { s
   const points = useMemo(() => {
     if (!preview) return [];
     const p = curveRowToProfile(preview);
-    if (validateCurveProfile(p).length || p.tmaxMax == null || p.halfLifeMax == null) return [];
+    if (!p.source?.trim() || validateCurveProfile(p).length || p.tmaxMax == null || p.halfLifeMax == null) return [];
     const end = p.tmaxMax + 4 * p.halfLifeMax;
     return Array.from({ length: 121 }, (_, i) => { const t = (end * i) / 120; return { h: +(t / 60).toFixed(2), central: relativeCurveAt(p, t, 1, "central"), low: relativeCurveAt(p, t, 1, "low"), high: relativeCurveAt(p, t, 1, "high") }; });
   }, [preview]);
