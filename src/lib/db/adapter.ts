@@ -21,6 +21,8 @@ export function curveRowToProfile(c: CurveRow): CurveProfile {
     subjectiveTotalMin: n(c.subjective_total_min), subjectiveTotalMax: n(c.subjective_total_max),
     comeUpDurationMin: n(c.come_up_min), comeUpDurationMax: n(c.come_up_max),
     peakDurationMin: n(c.peak_duration_min), peakDurationMax: n(c.peak_duration_max),
+    plateauDurationMin: n(c.plateau_min), plateauDurationMax: n(c.plateau_max),
+    steadyStateMin: n(c.steady_state_min), steadyStateMax: n(c.steady_state_max), steadyStateSource:c.steady_state_source,
     offsetDurationMin: n(c.offset_duration_min), offsetDurationMax: n(c.offset_duration_max),
     afterEffectsMin: n(c.after_effects_min), afterEffectsMax: n(c.after_effects_max),
     effectTimelineSource: c.effect_timeline_source,
