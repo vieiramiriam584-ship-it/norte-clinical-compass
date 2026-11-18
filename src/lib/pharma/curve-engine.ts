@@ -153,12 +153,19 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
   const logRelease = releaseFamily(log.formulation);
   const candidates = (substance.curveProfiles ?? []).filter((profile) => {
     if (!profile.route || canonicalRoute(profile.route) !== route) return false;
-    if (!formulationsCompatible(profile, log)) return false;
+    // Read-only compatibility for legacy text labels. This is specific to unapproved
+    // methylphenidate intranasal tablet records; it never authorizes oral PK extrapolation.
+    const legacyMethylphenidateNasal = route === "intranasal" &&
+      /metilfenidat|methylphenidat/.test(norm(substance.name + " " + substance.generic)) &&
+      /^(metilfenidato|methylphenidate) intranasal$/.test(form) &&
+      /comprimido ir.*intranasal/.test(norm(profile.formulation)) &&
+      profile.tmaxMin === null && profile.halfLifeMin === null;
+    if (!formulationsCompatible(profile, log) && !legacyMethylphenidateNasal) return false;
     const profileRelease = releaseFamily(profile.release || profile.formulation);
     // A generic tablet record must not silently be assigned an IR profile.
     const exactFormulation = norm(profile.formulation) === form;
     const explicitlyImmediatePowder = route === "intranasal" && /\bpo\b|\bpo\b/.test(form) && profileRelease === "immediate";
-    return profileRelease === "unknown" ||
+    return legacyMethylphenidateNasal || profileRelease === "unknown" ||
       (logRelease !== "unknown" && profileRelease === logRelease) ||
       (logRelease === "unknown" && exactFormulation && explicitlyImmediatePowder);
   });
