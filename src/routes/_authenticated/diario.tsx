@@ -36,7 +36,7 @@ function JournalDialog({ entry, trigger }: { entry?: JournalRow; trigger: ReactN
     const p: Partial<JournalRow> = { ...v };
     for (const k of ["id", "user_id", "created_at", "updated_at"] as const) delete p[k];
     if(!patient){toast.error("Selecione o paciente para registrar o relato.");return;}
-    if(!entry){p.source_system="mood_diary";p.external_source_id=patient.id;}
+    if(!entry){p.source_system="mood_diary";p.legacy_payload={patient_id:patient.id};}
     if (entry) p.change_reason = reason || null;
     try { await mutate(() => (entry ? updateRow("journal_entries", entry.id, p) : insertRow("journal_entries", p as never))); toast.success("Entrada salva."); setOpen(false); } catch (e) { toast.error((e as Error).message); }
   };
