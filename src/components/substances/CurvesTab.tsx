@@ -3,7 +3,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { ChildTable, type FieldSpec } from "@/components/forms";
 import { Section } from "@/components/kit";
 import { curveRowToProfile } from "@/lib/db/adapter";
-import { TemporalRangeEditor } from "@/components/substances/TemporalRangeEditor";
+
 import { validateTemporalRanges } from "@/lib/pharma/temporal-ranges";
 import { validateCurveProfile } from "@/lib/pharma/pharmacology-validation";
 import { relativeCurveAt } from "@/lib/pharma/curve-engine";
@@ -57,18 +57,14 @@ export function CurvesTab({ substanceId, curves, pdProfiles, formulations }: { s
 
   return (
     <div className="space-y-4">
-      <Section title="Perfis PK e cronologia PD" description="Crie primeiro a identidade da apresentação. Em seguida, abra ‘Editar tempos e unidades’ para informar mínimo, máximo e unidade de cada fase. Dados incompletos podem ser salvos como rascunho.">
+      <Section title="Perfis PK e cronologia PD" description="Configure o modelo quantitativo e vincule uma formulação cadastrada. Registre os intervalos de tempo uma única vez na guia Farmacocinética. Dados incompletos continuam como rascunho.">
         <ChildTable table="pk_curve_profiles" title="Perfis" rows={curves as never} specs={curveSpecs} defaults={{ substance_id: substanceId, model: "temporal_proxy", dose_scaling: "shape_only", confidence: "nao_verificado", effect_timeline_confidence: "nao_verificado" }}
           validate={validate}
           columns={[{ key: "label", label: "Perfil" }, { key: "route", label: "Via" }, { key: "formulation", label: "Formulação" },
             { key: "tmax", label: "Tmax (min)", render: (r) => <span className="font-data">{String(r["tmax_min"] ?? "—")}–{String(r["tmax_max"] ?? "—")}</span> },
             { key: "hl", label: "t½ (min)", render: (r) => <span className="font-data">{String(r["half_life_min"] ?? "—")}–{String(r["half_life_max"] ?? "—")}</span> },
             { key: "confidence", label: "Confiança" }, { key: "src", label: "Fonte", render: (r) => (r["source"] ? "✓" : <span className="text-sev-moderate">ausente</span>) }]} />
-        {curves.length>0 && <div className="mt-4 space-y-3">
-          <p className="text-sm font-medium">Editor temporal por via/formulação</p>
-          <p className="text-xs text-muted-foreground">Unidades exibidas individualmente (segundos, minutos, horas ou dias), armazenamento canônico em minutos. Efeitos subjetivos, PK plasmática e steady state não são tratados como sinônimos.</p>
-          {curves.map(row=><TemporalRangeEditor row={row} key={row.id}/>)}
-        </div>}
+        {curves.length>0 && <p className="mt-3 text-xs text-muted-foreground">Os intervalos temporais de cada perfil são editados exclusivamente na guia Farmacocinética. Aqui permanecem a seleção da formulação, o modelo de curva e sua pré-visualização; os dados temporais são compartilhados e não precisam ser digitados novamente.</p>}
         {curves.length > 0 && (
           <div className="mt-4">
             <div className="mb-2 flex flex-wrap items-center gap-2"><p className="eyebrow">Pré-visualização</p>
