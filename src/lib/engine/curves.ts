@@ -14,6 +14,8 @@ const mid = (a: number | null | undefined, b: number | null | undefined) =>
 export interface PkSeries {
   key: string; label: string; doseIds: string[]; substanceId: string; profile: CurveProfile;
   startMs: number; summed: boolean; modelLabel: string; notes: string[];
+  /** Only for a separately labelled, source-validated, dose-proportional PK aggregate. */
+  doseAmplitudes?: Record<string,number>;
 }
 export interface PkUnavailable { doseId: string; substanceName: string; at: string; reason: string }
 
@@ -36,6 +38,7 @@ export function buildPkSeries(data: AppData, doseIds: string[], nowMs = Date.now
   const series: PkSeries[] = [];
   const unavailable: PkUnavailable[] = [];
   const groups = new Map<string, { substance: Substance; profile: CurveProfile; logs: DoseLog[] }>();
+  const eligibleForAggregate = new Map<string, { substance:Substance; profile:CurveProfile; doses:Array<{log:DoseLog; amplitude:number}> }>();
   for (const id of doseIds) {
     const log = data.logs.find((l) => l.id === id);
     if (!log) continue;
@@ -46,7 +49,17 @@ export function buildPkSeries(data: AppData, doseIds: string[], nowMs = Date.now
       unavailable.push({ doseId: log.id, substanceName: log.substanceName, at: log.at, reason: reason || "Registro no futuro ou sem estimativa possível." });
       continue;
     }
-    const canSum = false; // Individual curves must remain identifiable; aggregate models are separate.
+    // Keep the original administrations individually identifiable. The PK aggregate is an extra layer,
+    // only when linear superposition, model source, and each dose's amplitude are documented.
+    if(est.profile.superpositionValidated && est.profile.model==="first_order"
+      && est.profile.doseScaling==="proportional_in_range"
+      && est.profile.modelSource?.trim() && est.doseScaled && est.amplitude>0) {
+      const aggregateKey=substance.id+":"+est.profile.id;
+      const eligible=eligibleForAggregate.get(aggregateKey) ?? {substance,profile:est.profile,doses:[]};
+      eligible.doses.push({log,amplitude:est.amplitude});
+      eligibleForAggregate.set(aggregateKey,eligible);
+    }
+    const canSum = false; // Individuals remain separate even when an aggregate can be supported.
     const key = canSum ? `${substance.id}:${est.profile.id}` : `dose:${log.id}`;
     const g = groups.get(key) ?? { substance, profile: est.profile, logs: [] };
     g.logs.push(log);
@@ -67,7 +80,23 @@ export function buildPkSeries(data: AppData, doseIds: string[], nowMs = Date.now
       modelLabel: g.profile.model === "first_order" ? "Primeira ordem" : "Proxy temporal", notes,
     });
   }
-  return { series, unavailable };
+  const aggregates:PkSeries[]=[];
+  for(const [groupKey,g] of eligibleForAggregate){
+    if(g.doses.length<2)continue;
+    aggregates.push({
+      key:"sum:"+groupKey,label:g.substance.name+" · superposição PK validada",
+      doseIds:g.doses.map(x=>x.log.id),substanceId:g.substance.id,profile:g.profile,
+      startMs:Math.min(...g.doses.map(x=>Date.parse(x.log.at))),summed:true,
+      modelLabel:"Soma de exposições relativas (linearidade documentada)",
+      doseAmplitudes:Object.fromEntries(g.doses.map(x=>[x.log.id,x.amplitude])),
+      notes:[
+        "Soma PK somente sob modelo de primeira ordem, linearidade e faixa de dose documentadas.",
+        "Unidades relativas à dose de referência, não concentração medida.",
+        "NÃO implica soma linear de efeitos clínicos, nem segurança da combinação.",
+      ]
+    });
+  }
+  return { series, aggregates, unavailable };
 }
 
 export function pkValueAt(s: PkSeries, data: AppData, tMs: number, variant: "central" | "low" | "high" = "central") {
@@ -77,7 +106,8 @@ export function pkValueAt(s: PkSeries, data: AppData, tMs: number, variant: "cen
     if (!log) continue;
     const elapsed = (tMs - Date.parse(log.at)) / MIN;
     if (elapsed < 0) continue;
-    v += relativeCurveAt(s.profile, elapsed, 1, variant);
+    const amplitude=s.summed ? (s.doseAmplitudes?.[id] ?? 0) : 1;
+    if(amplitude>0)v += relativeCurveAt(s.profile, elapsed, amplitude, variant);
   }
   return v;
 }
