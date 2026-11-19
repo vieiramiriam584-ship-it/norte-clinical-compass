@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConfirmButton, Disclaimer, EmptyState, LoadingBlock, PageHeader, Section, SeverityBadge } from "@/components/kit";
 import { RowDialog, type FieldSpec } from "@/components/forms";
 import { AssessmentView } from "@/components/interactions/AssessmentView";
+import { ToleranceAlertsPanel } from "@/components/patients/ToleranceAlertsPanel";
 import { useApp } from "@/lib/db/use-app";
 import { deleteRow, insertRow, useMutate, type RuleRow, type Workspace } from "@/lib/db/workspace";
 import { assessCombination, ENGINE_VERSION, type AssessmentInput, type AssessmentResult } from "@/lib/engine/interactions";
@@ -143,6 +144,8 @@ function Assess({ ws }: { ws: Workspace }) {
         <span className="text-xs text-muted-foreground">O modo padrão lista apenas recentes/residuais, sem descartar riscos farmacológicos por ausência de curva. O histórico é opcional.</span>
       </div>
       {res && <AssessmentView res={res} />}
+      {res && patient && <ToleranceAlertsPanel patientId={patient.id} reference={res.referenceTime}
+        exposures={res.participants.map(p=>({id:p.log.id,at:p.log.at,substanceId:p.substance.id,name:p.substance.name,amount:p.log.amount,unit:p.log.unit,route:p.log.route}))}/> }
     </div>
   );
 }
