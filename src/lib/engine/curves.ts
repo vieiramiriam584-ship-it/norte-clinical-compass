@@ -145,6 +145,7 @@ export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], e
     const pdProfiles: PdProfileRow[] = ws.pdProfiles.filter((p) => p.substance_id === substance.id);
     const profile = matchCurveProfile(substance, log);
     const names = new Set([...refEffects.map((e) => e.effect_name), ...pdProfiles.map((p) => p.effect_name)]);
+    const beforeModelCount=models.length;
     for (const effect of names) {
       if (effectFilter?.length && !effectFilter.includes(effect)) continue;
       const pd = pdProfiles.find((p) => p.effect_name === effect && (!p.curve_profile_id || p.curve_profile_id === profile?.id));
@@ -176,6 +177,23 @@ export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], e
         ].filter(Boolean),
       });
     }
+    // Even without a 0–100 rating for an individual effect, a source-backed phase
+    // profile can display its TIME SHAPE. It is qualitative; its 100 means only
+    // the top of the normalized timeline and is not an observed effect magnitude.
+    if(models.length===beforeModelCount && !effectFilter?.length && profile?.effectTimelineSource?.trim()) {
+      const phases=phasesFromCurve(profile);
+      if(phases)models.push({
+        key:"phase:"+id,doseId:id,substanceId:substance.id,substanceName:substance.name,
+        effect:"Cronologia subjetiva geral (qualitativa)",category:"cronologia",
+        intensity:100,startMs:Date.parse(log.at),...phases,kind:"modelo_de_fases",
+        source:profile.effectTimelineSource,
+        notes:[
+          "Formato temporal normalizado de onset → subida → pico/platô → declínio.",
+          "100% indica apenas a fase máxima do traçado, não eficácia, euforia, concentração, segurança ou magnitude clínica.",
+          "A fonte da cronologia descreve uma população ou relatos; não é estimativa individual.",
+        ]
+      });
+    }
   }
   return { models, unavailable };
 }
@@ -183,9 +201,9 @@ export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], e
 export function pdValueAt(m: PdModel, tMs: number): number {
   const t = (tMs - m.startMs) / MIN;
   if (t < m.onset) return 0;
-  if (t < m.comeUpEnd) { const x = (t - m.onset) / Math.max(1, m.comeUpEnd - m.onset); return m.intensity * (x * x * (3 - 2 * x)); }
+  if (t < m.comeUpEnd) { const x = (t - m.onset) / Math.max(1e-6, m.comeUpEnd - m.onset); return m.intensity * (x * x * (3 - 2 * x)); }
   if (t <= m.peakEnd) return m.intensity;
-  if (t <= m.offsetEnd) { const x = (t - m.peakEnd) / Math.max(1, m.offsetEnd - m.peakEnd); return m.intensity * (1 - x * x * (3 - 2 * x)); }
+  if (t <= m.offsetEnd) { const x = (t - m.peakEnd) / Math.max(1e-6, m.offsetEnd - m.peakEnd); return m.intensity * (1 - x * x * (3 - 2 * x)); }
   return 0;
 }
 
