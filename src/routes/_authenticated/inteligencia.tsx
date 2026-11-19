@@ -17,8 +17,8 @@ import { DATA_NATURES, EMERGENCY_SYMPTOMS, normalize, POSITIONS } from "@/lib/do
 import { fromLocalInput, localTimeZone, toLocalInput } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/inteligencia")({
-  head: () => ({ meta: [{ title: "Inteligência clínica — Norte Clinical Sync" }, { name: "description", content: "Interpretação de texto livre em registros estruturados, com revisão antes de salvar." }] }),
-  component: ()=><PatientAnalysisGate area="Inteligência clínica"><IntelligencePage/></PatientAnalysisGate>,
+  head: () => ({ meta: [{ title: "Inteligência artificial — Norte Clinical Sync" }, { name: "description", content: "Interpretação de texto livre em registros estruturados, com revisão antes de salvar." }] }),
+  component: ()=><PatientAnalysisGate area="Inteligência artificial"><IntelligencePage/></PatientAnalysisGate>,
 });
 
 const KIND: Record<ExtractedItem["kind"], string> = { dose: "Exposição", vital: "Sinais vitais", symptom: "Sintoma", note: "Nota do diário" };
@@ -95,7 +95,7 @@ function IntelligencePage() {
             await insertRow("symptom_records", { at: i.at!, symptom: i.symptom, negated: i.negated, certainty: i.certainty, data_nature: i.nature, notes: [i.qualifier, `Trecho: "${i.span}"`].filter(Boolean).join(" · "), category: "", dose_entry_id: null });
             out.push(`${i.negated ? "Sintoma negado" : "Sintoma"}: ${i.symptom}`);
           } else {
-            await insertRow("journal_entries", { at: i.at ?? new Date().toISOString(), title: "Relato em texto livre", body: text, data_nature: "relatado", source_label: "inteligência clínica" });
+            await insertRow("journal_entries", { at: i.at ?? new Date().toISOString(), title: "Relato em texto livre", body: text, data_nature: "relatado", source_label: "inteligência artificial" });
             out.push("Nota do diário");
           }
         }
@@ -106,7 +106,7 @@ function IntelligencePage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Inteligência clínica" title="Interpretar texto livre" description="Escreva como falaria. O sistema extrai substâncias, quantidades, horários, vias, sinais vitais, sintomas e negativas — e mostra tudo para revisão antes de salvar." />
+      <PageHeader eyebrow="Inteligência artificial" title="Interpretar texto livre" description="Escreva como falaria. O sistema extrai substâncias, quantidades, horários, vias, sinais vitais, sintomas e negativas — e mostra tudo para revisão antes de salvar." />
       <Disclaimer>Nada é inventado: valores não escritos ficam em branco. Cada item mostra o trecho de origem e a natureza do dado (relatado, medido, inferido, não confirmado).</Disclaimer>
       <Section className="mt-4" title="Relato">
         <Textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder={EXAMPLE} />
