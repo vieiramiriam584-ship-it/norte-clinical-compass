@@ -16,6 +16,7 @@ import { usePatientWorkspace, usePatientMutate, updatePatient, assignDose, unass
 import { buildPatientNarrative } from "@/lib/engine/patient-context";
 import { exposureVisibility } from "@/lib/engine/exposure-visibility";
 import { TreatmentInventoryPanel } from "@/components/patients/TreatmentInventoryPanel";
+import { PatientDiagnosesPanel, diagnosisRows } from "@/components/patients/PatientDiagnosesPanel";
 import { SubjectiveTimelineAtCursor } from "@/components/curves/SubjectiveTimelineAtCursor";
 import { buildPkSeries, pkValueAt, sampleTimes } from "@/lib/engine/curves";
 import { estimateCurve, phaseAt, relativeCurveAt } from "@/lib/pharma/curve-engine";
@@ -27,10 +28,6 @@ import { fmtDateTime } from "@/lib/format";
 export const Route=createFileRoute("/_authenticated/pacientes/$patientId")({component:PatientPage});
 const H=3600000;
 const palette=["#f43f5e","#60a5fa","#fbbf24","#c084fc","#2dd4bf","#fb923c","#a3e635"];
-type Diag={name:string;status:string;source:string};
-function diagnoses(v:unknown):Diag[]{
- return Array.isArray(v)?v.filter((x):x is Diag=>!!x&&typeof x==="object"&&!Array.isArray(x)&&typeof x.name==="string"&&typeof x.status==="string").map(x=>({name:x.name,status:x.status,source:String(x.source??"")})):[];
-}
 function PatientPage(){
  const {patientId}=Route.useParams();
  const {ws,isLoading:appLoading}=useApp();
@@ -38,9 +35,6 @@ function PatientPage(){
  const mutate=usePatientMutate();
  const patient=pq.data?.patients.find(p=>p.id===patientId);
  const [form,setForm]=useState<Record<string,string>>({});
- const [diagnosisName,setDiagnosisName]=useState("");
- const [diagnosisSource,setDiagnosisSource]=useState("");
- const [confirmed,setConfirmed]=useState(false);
  const [saving,setSaving]=useState(false);
  const [assignId,setAssignId]=useState("");
  const [windowHours,setWindowHours]=useState(48);
@@ -108,13 +102,6 @@ function PatientPage(){
   try{await mutate(()=>updatePatient(patientId,form));toast.success("Contexto clínico atualizado.");}
   catch(e){toast.error((e as Error).message)}finally{setSaving(false)}
  };
- const appendDiagnosis=async()=>{
-  if(!patient||!diagnosisName.trim()||!confirmed){toast.error("Informe diagnóstico e confirme a origem do dado.");return;}
-  const all=diagnoses(patient.confirmed_diagnoses);
-  if(all.some(x=>x.name.toLocaleLowerCase()===diagnosisName.trim().toLocaleLowerCase())){toast.error("Diagnóstico já cadastrado.");return;}
-  try{await mutate(()=>updatePatient(patientId,{confirmed_diagnoses:[...all,{name:diagnosisName.trim(),status:"confirmado",source:diagnosisSource.trim()||"Confirmado pelo profissional"}]}));setDiagnosisName("");setDiagnosisSource("");setConfirmed(false);toast.success("Diagnóstico confirmado registrado.");}
-  catch(e){toast.error((e as Error).message)}
- };
  const link=async()=>{
   if(!assignId)return;
   try{await mutate(()=>assignDose(patientId,assignId));setAssignId("");toast.success("Exposição atribuída ao paciente.");}
@@ -131,6 +118,19 @@ function PatientPage(){
     <MoodCheckinDialog patientId={patientId} trigger={<Button variant="secondary">+ Check-in</Button>}/>
     <Button variant="outline" onClick={()=>setActiveTab("tratamento")}>Tratamento e estoque</Button>
   </section>
+  <Section title="Dashboard clínico" description="Indicadores exclusivamente deste prontuário, sem atribuição automática de registros externos.">
+   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    {[
+     ["Diagnósticos confirmados", diagnosisRows(patient.confirmed_diagnoses).filter(d=>d.status==="confirmado").length],
+     ["Hipóteses diferenciais", diagnosisRows(patient.confirmed_diagnoses).filter(d=>d.category==="diferencial"||d.status==="hipotese").length],
+     ["Exposições atribuídas", doseRows.length],
+     ["Check-ins atribuídos", checkinIds.size],
+    ].map(([label, value])=><div key={String(label)} className="rounded-lg border border-border bg-card/70 p-3">
+     <p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 font-data text-2xl font-semibold">{value}</p>
+    </div>)}
+   </div>
+   <p className="mt-3 text-xs text-muted-foreground">Contadores representam registros, não inferem doença, adesão ou risco individual.</p>
+  </Section>
   <Tabs value={activeTab} onValueChange={setActiveTab}>
    <div className="-mx-1 overflow-x-auto px-1 mb-4">
     <TabsList className="h-auto min-h-10 w-max flex-wrap">
@@ -212,13 +212,7 @@ function PatientPage(){
     ["risk_history","Histórico de autoagressão e fatores de risco"],["safety_plan","Plano de segurança e acesso a medicamentos"],["care_notes","Notas clínicas"],
    ] as const).map(([key,label])=><label key={key} className="text-sm">{label}<Textarea className="mt-1" rows={3} value={form[key]??""} onChange={e=>patch(key,e.target.value)}/></label>)}</div>
    <Button className="mt-3" disabled={saving} onClick={()=>void save()}>Salvar contexto</Button>
-   <div className="mt-4 space-y-2"><h3 className="font-semibold">Diagnósticos confirmados e origem</h3>
-    {diagnoses(patient.confirmed_diagnoses).map((d,i)=><p key={i} className="text-sm">{d.name} · {d.status} · {d.source}</p>)}
-    <Input placeholder="Diagnóstico, por exemplo TDAH (somente se confirmado)" value={diagnosisName} onChange={e=>setDiagnosisName(e.target.value)}/>
-    <Input placeholder="Fonte: avaliação, documento, data" value={diagnosisSource} onChange={e=>setDiagnosisSource(e.target.value)}/>
-    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>Confirmo que o diagnóstico foi estabelecido clinicamente e que a fonte foi conferida.</label>
-    <Button size="sm" disabled={!confirmed||!diagnosisName.trim()} onClick={()=>void appendDiagnosis()}>Adicionar diagnóstico confirmado</Button>
-   </div>
+   <div className="mt-4"><PatientDiagnosesPanel patientId={patientId} existing={patient.confirmed_diagnoses}/></div>
   </Section>
   <Section title="Atribuição manual de registros históricos" description="Dados importados não são vinculados automaticamente. Atribua somente exposições identificadas com segurança.">
    {unassigned.length?<div className="flex flex-wrap gap-2">
