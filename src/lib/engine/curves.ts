@@ -14,6 +14,8 @@ const mid = (a: number | null | undefined, b: number | null | undefined) =>
 export interface PkSeries {
   key: string; label: string; doseIds: string[]; substanceId: string; profile: CurveProfile;
   startMs: number; summed: boolean; modelLabel: string; notes: string[];
+  /** Only for a separately labelled, source-validated, dose-proportional PK aggregate. */
+  doseAmplitudes?: Record<string,number>;
 }
 export interface PkUnavailable { doseId: string; substanceName: string; at: string; reason: string }
 
@@ -36,6 +38,7 @@ export function buildPkSeries(data: AppData, doseIds: string[], nowMs = Date.now
   const series: PkSeries[] = [];
   const unavailable: PkUnavailable[] = [];
   const groups = new Map<string, { substance: Substance; profile: CurveProfile; logs: DoseLog[] }>();
+  const eligibleForAggregate = new Map<string, { substance:Substance; profile:CurveProfile; doses:Array<{log:DoseLog; amplitude:number}> }>();
   for (const id of doseIds) {
     const log = data.logs.find((l) => l.id === id);
     if (!log) continue;
@@ -46,7 +49,17 @@ export function buildPkSeries(data: AppData, doseIds: string[], nowMs = Date.now
       unavailable.push({ doseId: log.id, substanceName: log.substanceName, at: log.at, reason: reason || "Registro no futuro ou sem estimativa possível." });
       continue;
     }
-    const canSum = false; // Individual curves must remain identifiable; aggregate models are separate.
+    // Keep the original administrations individually identifiable. The PK aggregate is an extra layer,
+    // only when linear superposition, model source, and each dose's amplitude are documented.
+    if(est.profile.superpositionValidated && est.profile.model==="first_order"
+      && est.profile.doseScaling==="proportional_in_range"
+      && est.profile.modelSource?.trim() && est.doseScaled && est.amplitude>0) {
+      const aggregateKey=substance.id+":"+est.profile.id;
+      const eligible=eligibleForAggregate.get(aggregateKey) ?? {substance,profile:est.profile,doses:[]};
+      eligible.doses.push({log,amplitude:est.amplitude});
+      eligibleForAggregate.set(aggregateKey,eligible);
+    }
+    const canSum = false; // Individuals remain separate even when an aggregate can be supported.
     const key = canSum ? `${substance.id}:${est.profile.id}` : `dose:${log.id}`;
     const g = groups.get(key) ?? { substance, profile: est.profile, logs: [] };
     g.logs.push(log);
@@ -67,7 +80,23 @@ export function buildPkSeries(data: AppData, doseIds: string[], nowMs = Date.now
       modelLabel: g.profile.model === "first_order" ? "Primeira ordem" : "Proxy temporal", notes,
     });
   }
-  return { series, unavailable };
+  const aggregates:PkSeries[]=[];
+  for(const [groupKey,g] of eligibleForAggregate){
+    if(g.doses.length<2)continue;
+    aggregates.push({
+      key:"sum:"+groupKey,label:g.substance.name+" · superposição PK validada",
+      doseIds:g.doses.map(x=>x.log.id),substanceId:g.substance.id,profile:g.profile,
+      startMs:Math.min(...g.doses.map(x=>Date.parse(x.log.at))),summed:true,
+      modelLabel:"Soma de exposições relativas (linearidade documentada)",
+      doseAmplitudes:Object.fromEntries(g.doses.map(x=>[x.log.id,x.amplitude])),
+      notes:[
+        "Soma PK somente sob modelo de primeira ordem, linearidade e faixa de dose documentadas.",
+        "Unidades relativas à dose de referência, não concentração medida.",
+        "NÃO implica soma linear de efeitos clínicos, nem segurança da combinação.",
+      ]
+    });
+  }
+  return { series, aggregates, unavailable };
 }
 
 export function pkValueAt(s: PkSeries, data: AppData, tMs: number, variant: "central" | "low" | "high" = "central") {
@@ -77,7 +106,8 @@ export function pkValueAt(s: PkSeries, data: AppData, tMs: number, variant: "cen
     if (!log) continue;
     const elapsed = (tMs - Date.parse(log.at)) / MIN;
     if (elapsed < 0) continue;
-    v += relativeCurveAt(s.profile, elapsed, 1, variant);
+    const amplitude=s.summed ? (s.doseAmplitudes?.[id] ?? 0) : 1;
+    if(amplitude>0)v += relativeCurveAt(s.profile, elapsed, amplitude, variant);
   }
   return v;
 }
@@ -115,6 +145,7 @@ export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], e
     const pdProfiles: PdProfileRow[] = ws.pdProfiles.filter((p) => p.substance_id === substance.id);
     const profile = matchCurveProfile(substance, log);
     const names = new Set([...refEffects.map((e) => e.effect_name), ...pdProfiles.map((p) => p.effect_name)]);
+    const beforeModelCount=models.length;
     for (const effect of names) {
       if (effectFilter?.length && !effectFilter.includes(effect)) continue;
       const pd = pdProfiles.find((p) => p.effect_name === effect && (!p.curve_profile_id || p.curve_profile_id === profile?.id));
@@ -146,6 +177,23 @@ export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], e
         ].filter(Boolean),
       });
     }
+    // Even without a 0–100 rating for an individual effect, a source-backed phase
+    // profile can display its TIME SHAPE. It is qualitative; its 100 means only
+    // the top of the normalized timeline and is not an observed effect magnitude.
+    if(models.length===beforeModelCount && !effectFilter?.length && profile?.effectTimelineSource?.trim()) {
+      const phases=phasesFromCurve(profile);
+      if(phases)models.push({
+        key:"phase:"+id,doseId:id,substanceId:substance.id,substanceName:substance.name,
+        effect:"Cronologia subjetiva geral (qualitativa)",category:"cronologia",
+        intensity:100,startMs:Date.parse(log.at),...phases,kind:"modelo_de_fases",
+        source:profile.effectTimelineSource,
+        notes:[
+          "Formato temporal normalizado de onset → subida → pico/platô → declínio.",
+          "100% indica apenas a fase máxima do traçado, não eficácia, euforia, concentração, segurança ou magnitude clínica.",
+          "A fonte da cronologia descreve uma população ou relatos; não é estimativa individual.",
+        ]
+      });
+    }
   }
   return { models, unavailable };
 }
@@ -153,9 +201,9 @@ export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], e
 export function pdValueAt(m: PdModel, tMs: number): number {
   const t = (tMs - m.startMs) / MIN;
   if (t < m.onset) return 0;
-  if (t < m.comeUpEnd) { const x = (t - m.onset) / Math.max(1, m.comeUpEnd - m.onset); return m.intensity * (x * x * (3 - 2 * x)); }
+  if (t < m.comeUpEnd) { const x = (t - m.onset) / Math.max(1e-6, m.comeUpEnd - m.onset); return m.intensity * (x * x * (3 - 2 * x)); }
   if (t <= m.peakEnd) return m.intensity;
-  if (t <= m.offsetEnd) { const x = (t - m.peakEnd) / Math.max(1, m.offsetEnd - m.peakEnd); return m.intensity * (1 - x * x * (3 - 2 * x)); }
+  if (t <= m.offsetEnd) { const x = (t - m.peakEnd) / Math.max(1e-6, m.offsetEnd - m.peakEnd); return m.intensity * (1 - x * x * (3 - 2 * x)); }
   return 0;
 }
 
@@ -186,7 +234,9 @@ export function phaseMarkers(data: AppData, doseId: string): PhaseMarkers | null
 }
 
 export function sampleTimes(startMs: number, endMs: number, points = 240): number[] {
-  const step = Math.max(MIN, (endMs - startMs) / points);
+  // Short-onset effects may evolve within minutes. Preserve second-level sampling
+  // for narrow windows without inflating the point count on multiday charts.
+  const step = Math.max(5_000, (endMs - startMs) / Math.max(1,points));
   const out: number[] = [];
   for (let t = startMs; t <= endMs; t += step) out.push(Math.round(t));
   return out;

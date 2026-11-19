@@ -19,6 +19,7 @@ import { estimateCurve, relativeCurveAt } from "@/lib/pharma/curve-engine";
 import { exposureVisibility } from "@/lib/engine/exposure-visibility";
 import { SubjectiveTimelineAtCursor } from "@/components/curves/SubjectiveTimelineAtCursor";
 import { CoexposurePanel } from "@/components/interactions/CoexposurePanel";
+import { planCurveViewport, type CurveWindowMode } from "@/lib/engine/curve-viewport";
 
 export const Route = createFileRoute("/_authenticated/curvas")({
   head: () => ({ meta: [{ title: "Curvas PK/PD — Norte Clinical Sync" }, { name: "description", content: "Exposição relativa modelada e evolução de efeitos ligadas aos registros reais." }] }),
@@ -39,6 +40,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const [expanded,setExpanded]=useState(false);
   useEffect(()=>{if(!expanded)return;const exit=(e:KeyboardEvent)=>{if(e.key==="Escape")setExpanded(false);};window.addEventListener("keydown",exit);return ()=>window.removeEventListener("keydown",exit);},[expanded]);
   const [hours, setHours] = useState(12);
+  const [windowMode,setWindowMode]=useState<CurveWindowMode>("evolucao");
   const [cursorValue, setCursorValue] = useState<number | null>(null);
   const [cursorB, setCursorB] = useState<number | null>(null);
   const [endIso, setEndIso] = useState("");
@@ -63,17 +65,40 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
-  // The main view always means NOW. Browsing old records requires explicit session or date.
-  const endMs = Number.isFinite(requestedEnd) ? requestedEnd : (sessionId || includeHistory ? latest+2*H : now+2*H);
-  const spanHours = sessionId ? Math.max(hours, Math.min(720,Math.ceil((latest-earliest)/H)+12)) : hours;
-  const startMs = endMs - spanHours*H;
-  const cursorMs = Math.max(startMs,Math.min(endMs,cursorValue ?? (sessionId || includeHistory ? latest : now)));
+  // Choose display bounds from visible *recorded* exposures and documented effect durations.
+  // In the default view, keep "NOW" as the clinical analysis cursor, independently of the future chart horizon.
+  const referenceMs = sessionId || includeHistory ? latest : now;
+  const latestEligibleMs = Number.isFinite(requestedEnd) && windowMode==="janela" ? Math.min(referenceMs,requestedEnd) : referenceMs;
+  const focusDoses = sourceDoses.filter(d=>{
+    const at=Date.parse(d.at);
+    if(!Number.isFinite(at) || at>referenceMs) return false;
+    if(sessionId) return true;
+    if(includeHistory) return at>=referenceMs-72*H;
+    if(at<now-72*H)return false;
+    const log=data.logs.find(l=>l.id===d.id);
+    const substance=data.substances.find(s=>s.id===log?.substanceId);
+    const state=log?exposureVisibility(log,substance,now).state:"history";
+    return ["current","uncertain"].includes(state)
+      || (state==="residual"&&at>=now-24*H)
+      || at>=now-12*H;
+  });
+  const focusEvents=focusDoses.map(d=>{
+    const at=Date.parse(d.at);
+    const markers=phaseMarkers(data,d.id);
+    return {administeredMs:at,clinicalEndMs:markers?.afterEffectsEndMs??markers?.offsetEndMs,
+      pkTailEndMs:markers?.tailEndMs};
+  });
+  const viewport=planCurveViewport(focusEvents,referenceMs,windowMode,
+    {hours:sessionId?Math.max(hours,Math.min(720,Math.ceil((latest-earliest)/H)+12)):hours,
+     endMs:Number.isFinite(requestedEnd)?requestedEnd:null});
+  const {startMs,endMs}=viewport;
+  const cursorMs = Math.max(startMs,Math.min(endMs,cursorValue ?? referenceMs));
 
   const candidates = useMemo(() => sourceDoses
-    .filter(d => {const t=Date.parse(d.at);return Number.isFinite(t)&&t<=endMs && (!(sessionId || includeHistory) || t>=startMs-30*24*H);})
+    .filter(d => {const t=Date.parse(d.at);return Number.isFinite(t)&&t<=latestEligibleMs && (!sessionId&&!includeHistory || t>=startMs-(sessionId?30*24*H:24*H));})
     .filter(d => !subFilter.length || (d.substance_id && subFilter.includes(d.substance_id)))
     .sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)),
-    [ws.doses, sessionId, includeHistory, startMs, endMs, subFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+    [ws.doses, sessionId, includeHistory, startMs, latestEligibleMs, subFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   const statusByDose = new Map(candidates.map(d=>{
     const log=data.logs.find(x=>x.id===d.id);
     const substance=data.substances.find(s=>s.id===log?.substanceId);
@@ -116,19 +141,46 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
     ...approximations.map(a=>a.est.startMs + modeledPeakMinutes(a.est.profile)*60_000),
     ...pd.models.flatMap(m=>[m.comeUpEnd,m.peakEnd,m.offsetEnd].map(minutes=>m.startMs + minutes*60_000)),
   ];
-  const times = [...new Set([...sampleTimes(startMs,endMs,300), endMs, ...peakTimes.filter(t=>t>=startMs && t<=endMs)])].sort((a,b)=>a-b);
+  const sampled=Math.min(1500,Math.max(480,Math.ceil((endMs-startMs)/120_000)));
+  const administered=doses.map(d=>Date.parse(d.at));
+  const pdTransitions=pd.models.flatMap(m=>[m.onset,m.comeUpEnd,m.peakEnd,m.offsetEnd].map(x=>m.startMs+x*60_000));
+  const times=[...new Set([...sampleTimes(startMs,endMs,sampled),startMs,endMs,
+    ...[...peakTimes,...administered,...pdTransitions].filter(t=>t>=startMs&&t<=endMs)])].sort((a,b)=>a-b);
   const visiblePk = pk.series.filter((s) => !hiddenSeries.includes(s.key));
+  const visibleAggregates=pk.aggregates.filter(s=>!hiddenSeries.includes(s.key));
   const visiblePd = pd.models.filter((m) => !hiddenSeries.includes(m.key));
+  // Non-additive MAX envelope: an illustration of continuity of documented PD windows,
+  // NOT an Emax prediction, concentration, or linear accumulation of clinical effects.
+  const repeatedEffects = new Map<string, typeof visiblePd>();
+  for(const m of visiblePd){
+    const key=m.substanceId+"::"+m.effect;
+    const list=repeatedEffects.get(key)??[];
+    list.push(m);
+    repeatedEffects.set(key,list);
+  }
+  const continuity=[...repeatedEffects].filter(([,group])=>group.length>=2).map(([key,group])=>({
+    key:"continuity:"+key,group,substanceId:group[0]!.substanceId,
+    label:group[0]!.substanceName+" · "+group[0]!.effect+" · continuidade temporal (PD)",
+  }));
   const rows = useMemo(() => times.map((t) => {
     const r: Record<string, number | number[]> = { t };
-    for (const s of visiblePk) { r[s.key] = +pkValueAt(s, data, t).toFixed(4); r[`${s.key}:band`] = [+pkValueAt(s, data, t, "low").toFixed(4), +pkValueAt(s, data, t, "high").toFixed(4)]; }
+    for (const s of [...visiblePk,...visibleAggregates]) {
+      r[s.key]=+pkValueAt(s,data,t).toFixed(4);
+      r[`${s.key}:band`]=[+pkValueAt(s,data,t,"low").toFixed(4),+pkValueAt(s,data,t,"high").toFixed(4)];
+    }
     for (const a of approximations) r[a.key]=relativeCurveAt(a.est.profile,(t-a.est.startMs)/60_000);
     for (const m of visiblePd) {
       r[m.key] = +pdValueAt(m, t).toFixed(1);
       r[m.key+":relative"] = pdValueAt(m,t) / m.intensity;
     }
+    for(const layer of continuity){
+      r[layer.key]=+Math.max(...layer.group.map(m=>pdValueAt(m,t)/m.intensity)).toFixed(4);
+    }
     return r;
-  }), [times, visiblePk, visiblePd, data, approximations]);
+  }), [times, visiblePk, visibleAggregates, visiblePd, data, approximations]); // eslint-disable-line react-hooks/exhaustive-deps
+  const relativeYMax=Math.max(1,
+    ...(mode!=="pd" ? rows.flatMap(r=>visibleAggregates.map(layer=>Number(r[layer.key]??0))) : []));
+  const chartYMax=Math.ceil(relativeYMax*4)/4;
 
   const vitals = ws.vitals.filter((v) => { const t = Date.parse(v.at); return t >= startMs && t <= endMs; }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const symptoms = ws.symptoms.filter((s) => { const t = Date.parse(s.at); return t >= startMs && t <= endMs && !s.negated; });
@@ -168,43 +220,65 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   return (
     <div>
       <PageHeader eyebrow="Motor PK/PD" title={sessionId ? (ws.journal.find(j=>j.id===sessionId)?.title || "Sessão") : "Curvas e interações"} description={sessionId ? "Gráfico, exposições, fases, observações e interações da sessão selecionada." : "Exposições registradas com fases farmacocinéticas estimadas e avaliação contextual no cursor."} />
-      <Disclaimer>Nenhuma curva é concentração plasmática individual. Substâncias diferentes nunca são somadas; administrações repetidas só são sobrepostas quando o perfil declara superposição validada.</Disclaimer>
+      <Disclaimer>Curvas PK são exposições relativas modeladas, não concentrações plasmáticas individuais. Efeitos clínicos (PD) têm cronologia própria. Doses repetidas são mostradas individualmente; soma PK somente se modelo, proporcionalidade e superposição estiverem documentados. Continuidade PD não equivale a soma de respostas nem permite inferir segurança.</Disclaimer>
 
 
       {!sessionId && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-xs">
         <div><strong>{includeHistory ? "Histórico · última exposição" : "Agora · registros temporalmente relevantes"}</strong><span className="ml-2 text-muted-foreground">{doses.length} exposições exibidas · {residualDoses.length} residuais</span></div>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setDragReference(null); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setWindowMode("evolucao");setDragReference(null); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>}
       <div className={expanded?"fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8":""}>
-      <Section actions={<Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Fechar ampliação":"Ampliar gráfico"}</Button>} className="mt-4" title="Gráfico integrado: linha do tempo" description="Linhas sólidas mostram o modelo PK. Traços longos mostram aproximação temporal por Tmax e meia-vida. Traços curtos mostram cada efeito em relação ao próprio pico. Pontos na base: registros de administração mesmo sem curva. Arraste a régua vertical ou toque no gráfico.">
+      <Section actions={<Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Fechar ampliação":"Ampliar gráfico"}</Button>} className="mt-4" title="Evolução temporal de exposição e efeitos" description="Eixo X: horário real desde as administrações. PK individual e PD normalizada são curvas diferentes; as cores representam substâncias, e os tipos de traço distinguem os modelos. Arraste a régua A para consultar cada instante.">
         {!doses.length ? <p className="text-sm text-muted-foreground">Nenhuma exposição classificada como recente/atual neste instante. Registros antigos permanecem disponíveis ao ativar “Exibir histórico no gráfico”.</p> : <>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {([["evolucao","Evolução completa"],["janela","Janela manual"],["residual","PK residual estendida"]] as const).map(([value,label])=>
+                <Button key={value} size="sm" variant={windowMode===value?"default":"outline"}
+                  aria-pressed={windowMode===value} onClick={()=>setWindowMode(value)}>{label}</Button>)}
+            </div>
+            <span className="text-xs text-muted-foreground">{fmtTick(startMs)} → {fmtTick(endMs)}</span>
+          </div>
+          {viewport.limited&&<p className="mb-2 text-xs text-sev-moderate">Horizonte extenso limitado para manter a legibilidade. Use a janela manual para explorar outra parte da cronologia.</p>}
           <div className={(expanded?"h-[55vh]":"h-72 sm:h-96")+" w-full touch-none"}
-            onPointerDown={e=>{setDragReference(reference=>reference??cursorMs);e.currentTarget.setPointerCapture(e.pointerId); const bounds=e.currentTarget.getBoundingClientRect(); setCursorValue(startMs+Math.min(1,Math.max(0,(e.clientX-bounds.left-32)/(bounds.width-40)))*(endMs-startMs));}}
-            onPointerMove={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;const bounds=e.currentTarget.getBoundingClientRect();setCursorValue(startMs+Math.min(1,Math.max(0,(e.clientX-bounds.left-32)/(bounds.width-40)))*(endMs-startMs));}}>
+            onPointerDown={e=>{setDragReference(reference=>reference??cursorMs);e.currentTarget.setPointerCapture(e.pointerId); const bounds=e.currentTarget.getBoundingClientRect(); setCursorValue(startMs+Math.min(1,Math.max(0,(e.clientX-bounds.left-60)/(Math.max(1,bounds.width-80))))*(endMs-startMs));}}
+            onPointerMove={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;const bounds=e.currentTarget.getBoundingClientRect();setCursorValue(startMs+Math.min(1,Math.max(0,(e.clientX-bounds.left-60)/(Math.max(1,bounds.width-80))))*(endMs-startMs));}}>
 
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={rows} margin={{left:2,right:8,top:14,bottom:8}}>
+              <ComposedChart data={rows} margin={{left:14,right:16,top:14,bottom:16}}>
                 <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
-                <XAxis dataKey="t" type="number" scale="time" domain={[startMs,endMs]} tickFormatter={fmtTick} minTickGap={35} tick={{fontSize:10}} />
-                <YAxis yAxisId="pk" domain={[0,1]} tick={{fontSize:10}} width={30} tickFormatter={v=>String(Math.round(Number(v)*100))} label={{value:"% do pico",angle:-90,position:"insideLeft",fontSize:10}} />
+                <XAxis dataKey="t" type="number" scale="time" domain={[startMs,endMs]} allowDataOverflow tickCount={7} tickFormatter={fmtTick} minTickGap={42} tick={{fontSize:10}} height={34} />
+                <YAxis yAxisId="pk" domain={[0,chartYMax]} tick={{fontSize:10}} width={44} tickFormatter={v=>String(Math.round(Number(v)*100))} label={{value:"índice relativo",angle:-90,position:"insideLeft",fontSize:10}} />
                 <YAxis yAxisId="pd" orientation="right" domain={[0,100]} hide />
-                <Tooltip formatter={(value,name)=>[typeof value==="number" ? (value*100).toFixed(1)+"%" : value,name]} labelFormatter={v=>fmtDateTime(new Date(Number(v)).toISOString())} />
+                <Tooltip formatter={(value,name)=>[typeof value==="number" ? (value*100).toFixed(1)+"% do referencial" : value,name]} labelFormatter={v=>fmtDateTime(new Date(Number(v)).toISOString())} />
                 {(mode==="pk" || mode==="ambos") && visiblePk.flatMap(s=>[
                   <Area key={s.key+":band"} yAxisId="pk" dataKey={s.key+":band"} stroke="none" fill={colorForSeries(s)} fillOpacity={0.11} isAnimationActive={false} legendType="none"/>,
                   <Line key={s.key} yAxisId="pk" dataKey={s.key} name={s.label} stroke={colorForSeries(s)} strokeWidth={2.6} dot={false} isAnimationActive={false}/>,
                 ])}
+                {(mode==="pk" || mode==="ambos") && visibleAggregates.map(s=><Line key={s.key} yAxisId="pk" dataKey={s.key}
+                  name={s.label} stroke={colorBySubstance(s.substanceId)} strokeWidth={3.4} strokeDasharray="11 3"
+                  dot={false} isAnimationActive={false}/>)}
                 {mode!=="pd" && approximations.map(a=><Line key={a.key} yAxisId="pk" dataKey={a.key} name={a.est.substance.name+" · aproximação temporal"} stroke={colorBySubstance(a.est.substance.id)} strokeDasharray="8 4" dot={false} isAnimationActive={false}/>)}
-                {(mode==="pd" || mode==="ambos") && visiblePd.map(m=><Line key={m.key} yAxisId="pk" dataKey={m.key+":relative"} name={m.effect+" · "+m.substanceName} stroke={colorBySubstance(m.substanceId)} strokeWidth={1.5} strokeDasharray="4 4" dot={false} isAnimationActive={false}/>)}
+                {(mode==="pd" || mode==="ambos") && visiblePd.map(m=><Line key={m.key} yAxisId="pk" dataKey={m.key+":relative"} name={m.effect+" · "+m.substanceName} stroke={colorBySubstance(m.substanceId)} strokeWidth={1.5} strokeOpacity={0.68} strokeDasharray="4 4" dot={false} isAnimationActive={false}/>)}
+                {(mode==="pd" || mode==="ambos") && continuity.map(layer=><Line key={layer.key} yAxisId="pk"
+                  dataKey={layer.key} name={layer.label} stroke={colorBySubstance(layer.substanceId)}
+                  strokeWidth={3.2} strokeDasharray="8 3" dot={false} isAnimationActive={false}/>)}
                 {keysBySubstance.map(key=><Scatter tooltipType="none" key={"events:"+key} yAxisId="pk" name={"Registro · "+(doses.find(d=>keyOf(d)===key)?.substance_name||key)} data={visibleDoses.filter(d=>keyOf(d)===key).map(d=>({t:Date.parse(d.at),level:0.035}))} dataKey="level" fill={colorBySubstance(key)}/>)}
                 {cursorLines.map((l) => cloneElement(l, { yAxisId: "pk" }))}
               </ComposedChart>
             </ResponsiveContainer>
           </div>
           <Slider aria-label="Explorar fases das doses" min={startMs} max={endMs} step={60000} value={[cursorMs]} onValueChange={([value])=>setCursorValue(value??null)}/>
-          <Button variant="ghost" size="sm" onClick={()=>{setCursorValue(null);setDragReference(null);setEndIso("");setIncludeHistory(false);}}>Voltar ao instante atual</Button>
+          <Button variant="ghost" size="sm" onClick={()=>{setWindowMode("evolucao");setCursorValue(null);setDragReference(null);setEndIso("");setIncludeHistory(false);}}>Voltar ao instante atual</Button>
           <div className="mt-2 flex flex-wrap gap-3 text-xs">{keysBySubstance.map(key=><span key={key} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{backgroundColor:colorBySubstance(key)}}/>{doses.find(d=>keyOf(d)===key)?.substance_name}</span>)}</div>
-          {visiblePk.length===0 && !approximations.length && !visiblePd.length && <p className="mt-2 text-xs text-sev-moderate">Nenhuma curva PK válida para as exposições selecionadas. Pontos coloridos mostram as administrações; confira vínculos, via e perfis. Não inventamos curvas para substâncias sem parâmetros documentados.</p>}
-          <p className="mt-1 text-xs text-muted-foreground">Linha vertical = {fmtDateTime(new Date(cursorMs).toISOString())}. 100% corresponde somente ao máximo do modelo relativo, não à ocupação de receptores, à potência clínica ou à segurança.</p>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+            <span>— PK individual (linha sólida)</span>
+            <span>– – PD / cronologia subjetiva (tracejado curto)</span>
+            {visibleAggregates.length>0&&<span>— – Superposição PK validada (tracejado longo)</span>}
+            {continuity.length>0&&<span>— – Continuidade temporal PD (linha espessa)</span>}
+          </div>
+          {visiblePk.length===0 && !visibleAggregates.length && !approximations.length && !visiblePd.length && <p className="mt-2 text-xs text-sev-moderate">Nenhuma curva PK válida para as exposições selecionadas. Pontos coloridos mostram as administrações; confira vínculos, via e perfis. Não inventamos curvas para substâncias sem parâmetros documentados.</p>}
+          <p className="mt-1 text-xs text-muted-foreground">Linha vertical A = {fmtDateTime(new Date(cursorMs).toISOString())}. Cada curva individual usa seu próprio pico como referência (100%). Superposição PK validada pode exceder 100% da dose de referência; o traço PD de continuidade é apenas o envelope temporal, não uma previsão da soma de efeitos.</p>
+          {continuity.length>0&&<p className="mt-2 text-xs text-muted-foreground">Doses repetidas detectadas para {continuity.map(x=>x.group[0]!.substanceName+" ("+x.group[0]!.effect+")").join(", ")}: o envelope mostra se a cronologia documentada permanece contínua. Isso não demonstra saturação de receptores nem ausência de aumento de exposição.</p>}
         </>}
       </Section>
       <Section className="mt-4" title="Exposições e fases no cursor" description="Dose e horário originais; a percentagem é exposição relativa modelada, jamais percentagem de fase clínica.">
@@ -240,12 +314,12 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
       </Section>}
       <Section className="mt-4" title="Controles">
         <div className="flex flex-wrap items-end gap-3">
-          <div><p className="eyebrow mb-1">Janela</p><div className="flex gap-1">{[12, 24, 48, 72, 168, 720].map((h) => <Button key={h} size="sm" variant={hours === h ? "default" : "outline"} onClick={() => setHours(h)}>{h < 48 ? `${h} h` : `${h / 24} d`}</Button>)}</div></div>
-          <div className="flex gap-1"><Button size="icon" variant="outline" aria-label="Aproximar" onClick={() => setHours(Math.max(2, Math.round(hours / 2)))}><ZoomIn /></Button><Button size="icon" variant="outline" aria-label="Afastar" onClick={() => setHours(Math.min(24 * 90, hours * 2))}><ZoomOut /></Button></div>
-          <div><p className="eyebrow mb-1">Fim da janela</p><div className="flex gap-1"><Input type="datetime-local" className="h-8 w-52" value={endIso} onChange={(e) => setEndIso(e.target.value)} />
-            <Button size="sm" variant="outline" onClick={() => setEndIso(new Date(endMs - (hours * H) / 2 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16))}>◀</Button>
-            <Button size="sm" variant="outline" onClick={() => setEndIso(new Date(endMs + (hours * H) / 2 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16))}>▶</Button>
-            <Button size="sm" variant="ghost" onClick={() => setEndIso("")}>Agora</Button></div></div>
+          <div><p className="eyebrow mb-1">Janela manual</p><div className="flex flex-wrap gap-1">{[3,6,12,24,48,72,168,720].map((h) => <Button key={h} size="sm" variant={windowMode==="janela"&&hours===h ? "default" : "outline"} onClick={() => {setHours(h);setWindowMode("janela");}}>{h < 48 ? `${h} h` : `${h / 24} d`}</Button>)}</div></div>
+          <div className="flex gap-1"><Button size="icon" variant="outline" aria-label="Aproximar" onClick={() => {setWindowMode("janela");setHours(Math.max(1, Math.round(hours / 2)));}}><ZoomIn /></Button><Button size="icon" variant="outline" aria-label="Afastar" onClick={() => {setWindowMode("janela");setHours(Math.min(24 * 90, hours * 2));}}><ZoomOut /></Button></div>
+          <div><p className="eyebrow mb-1">Fim da janela</p><div className="flex gap-1"><Input type="datetime-local" className="h-8 w-52" value={endIso} onChange={(e) => {setWindowMode("janela");setEndIso(e.target.value);}} />
+            <Button size="sm" variant="outline" onClick={() => {setWindowMode("janela");setEndIso(new Date(endMs - (hours * H) / 2 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16));}}>◀</Button>
+            <Button size="sm" variant="outline" onClick={() => {setWindowMode("janela");setEndIso(new Date(endMs + (hours * H) / 2 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16));}}>▶</Button>
+            <Button size="sm" variant="ghost" onClick={() => {setEndIso("");setWindowMode("evolucao");}}>Evolução</Button></div></div>
           <div><p className="eyebrow mb-1">Exibir</p><div className="flex gap-1">{(["pk", "pd", "ambos"] as const).map((m) => <Button key={m} size="sm" variant={mode === m ? "default" : "outline"} onClick={() => setMode(m)}>{m === "ambos" ? "PK + PD" : m.toUpperCase()}</Button>)}</div></div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showVitals} onChange={(e) => setShowVitals(e.target.checked)} />Sinais vitais</label>
         </div>
