@@ -60,7 +60,7 @@ export async function createPatient(
 }
 export async function updatePatient(id:string, v:Partial<T["clinical_patients"]["Update"]>):Promise<Patient>{
   await ensureUser();
-  const allow=["display_label","age","psychiatric","confirmed_diagnoses","neurodevelopmental","cognitive_baseline",
+  const allow=["code","display_label","age","psychiatric","confirmed_diagnoses","neurodevelopmental","cognitive_baseline",
     "substance_use_history","current_treatment","risk_history","safety_plan","care_notes","archived"] as const;
   const patch: T["clinical_patients"]["Update"] = Object.fromEntries(allow.filter(k=>Object.prototype.hasOwnProperty.call(v,k)).map(k=>[k,v[k]]));
   const {data,error}=await supabase.from("clinical_patients").update(patch).eq("id",id).select("*").single();
@@ -98,4 +98,16 @@ export function scopeIds(workspace:PatientWorkspace,patientId:string){
 export function unassignedDoseIds(workspace:PatientWorkspace,allIds:string[]){
   const assigned=new Set(workspace.exposures.map(x=>x.dose_entry_id));
   return allIds.filter(id=>!assigned.has(id));
+}
+
+
+export async function replacePatientDiagnoses(id: string, previous: unknown, next: unknown[]) {
+  const userId = await ensureUser();
+  const { data, error } = await supabase.from("clinical_patients")
+    .update({ confirmed_diagnoses: JSON.parse(JSON.stringify(next)) })
+    .eq("user_id", userId).eq("id", id)
+    .filter("confirmed_diagnoses", "eq", JSON.stringify(previous))
+    .select("id").maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("Os diagnósticos mudaram. Recarregue antes de editar.");
 }

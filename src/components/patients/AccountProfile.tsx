@@ -23,9 +23,16 @@ export function AccountProfile() {
  return <Section title="Perfil único da conta">
   <p className="mb-3 text-sm text-muted-foreground">Os vínculos existentes são preservados. Históricos de outros cadastros legados não serão combinados.</p>
   {p ? <div className="space-y-3" key={p.id}>
-   <p>{p.code} · {p.display_label}</p>
-   <label className="block text-sm">Nome de exibição<Input defaultValue={p.display_label} onChange={e=>setLabel(e.target.value)}/></label>
-   <Button disabled={busy} onClick={()=>void run(()=>updatePatient(p.id,{display_label:label||p.display_label}))}>Salvar nome</Button>
+   <form className="grid gap-2 sm:grid-cols-3" onSubmit={e=>{
+     e.preventDefault(); const fields=new FormData(e.currentTarget);
+     const age=String(fields.get("age")??"");
+     void run(()=>updatePatient(p.id,{code:String(fields.get("code")).trim(),display_label:String(fields.get("name")).trim(),age:age===""?null:Number(age)}));
+   }}>
+     <label>Código<Input name="code" required maxLength={80} defaultValue={p.code}/></label>
+     <label>Nome de exibição<Input name="name" defaultValue={p.display_label}/></label>
+     <label>Idade (anos)<Input name="age" type="number" min="0" max="125" defaultValue={p.age??""}/></label>
+     <Button type="submit" disabled={busy}>Salvar identificação</Button>
+   </form>
    {(["psychiatric","neurodevelopmental","cognitive_baseline","substance_use_history","current_treatment","risk_history","safety_plan","care_notes"] as const).map((k,i)=><label className="block text-sm" key={k}>{["História psiquiátrica","Neurodesenvolvimento","Linha de base cognitiva","História de substâncias","Tratamento atual","História de risco","Plano de segurança","Notas clínicas"][i]}<Textarea defaultValue={p[k]} onBlur={e=>{if(e.target.value!==p[k])void run(()=>updatePatient(p.id,{[k]:e.target.value}));}}/></label>)}
    <PatientDiagnosesPanel patientId={p.id} existing={p.confirmed_diagnoses}/>
    {q.account && <TreatmentInventoryPanel patientId={p.id} ws={q.account}/>}

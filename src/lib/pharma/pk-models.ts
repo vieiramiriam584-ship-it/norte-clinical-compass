@@ -5,11 +5,23 @@ export const PK_MODELS = {
   first_order: { label: "Absorção e eliminação de primeira ordem", required: "Ka (min⁻¹), Tmax, meia-vida e fonte do modelo", meaning: "Forma normalizada de Bateman; não concentração individual" },
 } as const;
 
+function firstOrderPeak(ka: number, ke: number) {
+  return Math.abs(ka-ke) < 1e-9 ? 1/ke : Math.log(ka/ke)/(ka-ke);
+}
+
+export function modeledPeakMinutes(p: CurveProfile): number {
+  if (p.model === "first_order" && p.absorptionRatePerMinute && p.halfLifeMin && p.halfLifeMax) {
+    const lag = ((p.absorptionLagMin ?? 0) + (p.absorptionLagMax ?? p.absorptionLagMin ?? 0))/2;
+    return lag + firstOrderPeak(p.absorptionRatePerMinute, Math.LN2/((p.halfLifeMin+p.halfLifeMax)/2));
+  }
+  return p.tmaxMin == null || p.tmaxMax == null ? NaN : (p.tmaxMin+p.tmaxMax)/2;
+}
+
 export function firstOrderRelative(elapsed: number, ka: number, halfLife: number): number {
   if (elapsed < 0 || ka <= 0 || halfLife <= 0) return 0;
   const ke = Math.LN2 / halfLife;
   if (Math.abs(ka - ke) < 1e-9) return Math.E * ke * elapsed * Math.exp(-ke * elapsed);
-  const peak = Math.log(ka / ke) / (ka - ke);
+  const peak = firstOrderPeak(ka, ke);
   const value = (Math.exp(-ke * elapsed) - Math.exp(-ka * elapsed)) / (Math.exp(-ke * peak) - Math.exp(-ka * peak));
   return Math.max(0, value);
 }

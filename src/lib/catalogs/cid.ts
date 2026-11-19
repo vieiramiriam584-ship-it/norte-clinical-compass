@@ -54,6 +54,11 @@ export function parseCidCatalog(data: unknown, system: CidSystem): CidEntry[] {
 
 export function findCidEntries(entries: CidEntry[], query: string, system: CidSystem, limit = 20): CidEntry[] {
   const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const codeQuery = query.trim().toUpperCase().replace(",", ".").replace(/^([A-Z]\d{2})\.?([0-9O])$/,"$1.$2").replace(/(?<=\d\.)O$/, "0");
+  if (system === "CID-10" && /^[A-Z]\d{1,2}(?:\.\d*)?$/.test(codeQuery)) {
+    return entries.filter(e => e.system === system && e.code.startsWith(codeQuery))
+      .sort((a,b) => a.code.localeCompare(b.code)).slice(0,limit);
+  }
   const tokens = norm(query.trim()).split(/\s+/).filter(Boolean);
   if (!tokens.length) return [];
   return entries.filter((e) => e.system === system && tokens.every((t) => norm(e.code + " " + e.name).includes(t))).slice(0, limit);
@@ -71,3 +76,4 @@ export async function loadCidCatalogs(): Promise<CidEntry[]> {
   }
   return out;
 }
+

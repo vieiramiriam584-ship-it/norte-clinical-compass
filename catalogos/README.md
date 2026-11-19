@@ -13,3 +13,6 @@
 **Arquivo de backup de referência, ainda não importado para o Supabase.** Não inserir diretamente nas tabelas ou carregar no botão de importação Norte v1: o formato `norte_base44_pharmacology_export_v1` exige adaptador dedicado para preservar estrutura, vínculo e conflitos.
 
 A importação deve oferecer prévia, preservar alterações locais, criar associações somente após revisão explícita e ser idempotente. Os dados não são automaticamente validados clinicamente por terem sido exportados.
+
+
+CID-10 instalada: categorias e subcategorias da edição brasileira DATASUS 2008, distribuída por @br-health-kit/cid10 1.0.0. Fonte original: http://www2.datasus.gov.br/cid10/V2008/downloads/CID10CSV.zip. Os nomes seguem a edição de origem.

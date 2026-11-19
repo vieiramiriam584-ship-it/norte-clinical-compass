@@ -5,12 +5,19 @@ import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Textarea} from "@/components/ui/textarea";
 import {Badge} from "@/components/ui/badge";
+import {RowDialog, type FieldSpec} from "@/components/forms";
 import {Section} from "@/components/kit";
 import type {Workspace} from "@/lib/db/workspace";
 import {createInventoryLot,createPatientMedication,medicationStockTotal,moveInventory,stockBalance,
   setMedicationStatus,useMedicationInventory,useMedicationInventoryMutate} from "@/lib/db/medication-inventory";
 import {STOCK_UNITS,stockQuantityError,treatmentFormulations} from "@/lib/patients/treatment-inputs";
 
+const treatmentFields: FieldSpec[] = [
+ {key:"medication_name",label:"Nome no tratamento"}, {key:"indication",label:"Indicação"},
+ {key:"formulation",label:"Apresentação"}, {key:"route",label:"Via"},
+ {key:"prescribed_dose",label:"Dose prescrita"}, {key:"frequency",label:"Frequência e horários"},
+ {key:"prescriber",label:"Prescritor / fonte"}, {key:"notes",label:"Observações",type:"textarea"}
+];
 const fmt=(n:number)=>n.toLocaleString("pt-BR",{maximumFractionDigits:3});
 export function TreatmentInventoryPanel({patientId,ws}:{patientId:string;ws:Workspace}){
  const q=useMedicationInventory(patientId),run=useMedicationInventoryMutate(patientId);
@@ -120,6 +127,9 @@ export function TreatmentInventoryPanel({patientId,ws}:{patientId:string;ws:Work
       <div className="flex flex-wrap items-center justify-between gap-2">
        <div><h4 className="font-semibold">{m.medication_name}</h4><p className="text-xs text-muted-foreground">{m.formulation||"Formulação não informada"} · {m.route||"via não informada"}</p>{m.substance_id&&<Link to="/substancias/$id" params={{id:m.substance_id}} className="mt-1 inline-block text-xs underline">Abrir farmacologia integrada →</Link>}</div>
        <div className="flex flex-wrap items-center gap-2">
+        <RowDialog table="patient_medications" title="Editar tratamento" row={m} specs={treatmentFields}
+          validate={v=>String(v.medication_name??"").trim()?[]:["Informe o nome do medicamento."]}
+          onSaved={()=>void q.refetch()} trigger={<Button size="sm" variant="outline">Editar tratamento</Button>}/>
         <Badge variant="outline">{m.status}</Badge>
         <select aria-label={"Status do tratamento para "+m.medication_name} value={m.status}
          className="h-8 rounded border border-input bg-background px-1 text-xs" onChange={async e=>{
@@ -177,3 +187,4 @@ export function TreatmentInventoryPanel({patientId,ws}:{patientId:string;ws:Work
   </>}
  </Section>;
 }
+

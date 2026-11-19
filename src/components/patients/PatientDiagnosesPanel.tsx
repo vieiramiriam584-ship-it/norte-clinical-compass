@@ -3,8 +3,8 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Section } from "@/components/kit";
-import { updatePatient, usePatientMutate } from "@/lib/db/patients";
+import { ConfirmButton, Section } from "@/components/kit";
+import { replacePatientDiagnoses, usePatientMutate } from "@/lib/db/patients";
 import { findCidEntries, loadCidCatalogs, type CidEntry, type CidSystem } from "@/lib/catalogs/cid";
 
 type Category = "primario" | "secundario" | "diferencial";
@@ -12,7 +12,7 @@ type Diagnosis = { name: string; status: string; source: string; code?: string; 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 export function diagnosisRows(value: unknown): Diagnosis[] {
-  return Array.isArray(value) ? value.filter(isRecord).filter((v) => typeof v.name === "string").map((v) => ({
+  return Array.isArray(value) ? value.map(v => typeof v === "string" ? { name: v } : v).filter(isRecord).filter((v) => typeof v.name === "string").map((v) => ({
     name: String(v.name), status: typeof v.status === "string" ? v.status : "nao_especificado",
     source: typeof v.source === "string" ? v.source : "",
     code: typeof v.code === "string" ? v.code : undefined,
@@ -34,7 +34,21 @@ export function PatientDiagnosesPanel({ patientId, existing }: { patientId: stri
   const [source, setSource] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
   const [saving, setSaving] = useState(false);
-  const diagnosed = useMemo(() => diagnosisRows(existing), [existing]);
+  const [edit, setEdit] = useState<{index: number; original: unknown} | null>(null);
+  const diagnosed = useMemo(() => Array.isArray(existing)
+    ? existing.flatMap((raw, index) => diagnosisRows([raw]).map(row => ({...row, index}))) : [], [existing]);
+  const reset = () => {
+    setEdit(null); setName(""); setCode(""); setQuery(""); setSource(""); setAcknowledged(false);
+  };
+  const remove = async (index: number) => {
+    if (saving || !Array.isArray(existing)) return;
+    setSaving(true);
+    try {
+      await mutate(() => replacePatientDiagnoses(patientId, existing, existing.filter((_, i) => i !== index)));
+      reset(); toast.success("Diagnóstico excluído.");
+    } catch (e) { toast.error((e as Error).message); }
+    finally { setSaving(false); }
+  };
   const results = useMemo(() => findCidEntries(catalog, query, system), [catalog, query, system]);
   const matched = catalog.some((e) => e.system === system && e.code.toUpperCase() === code.toUpperCase() && e.name === name);
   const systemAvailable = catalog.some((e) => e.system === system);
@@ -48,14 +62,17 @@ export function PatientDiagnosesPanel({ patientId, existing }: { patientId: stri
   }, []);
 
   const choose = (e: CidEntry) => {
-    setCode(e.code); setName(e.name); setQuery(e.code + " — " + e.name);
+    setCode(e.code); setName(e.name); setQuery("");
   };
   const persist = async () => {
     if (!name.trim() || !source.trim() || !acknowledged) {
       toast.error("Informe o diagnóstico, a fonte clínica e confirme a classificação."); return;
     }
     const existingArray = Array.isArray(existing) ? existing : [];
-    const duplicate = diagnosed.some((d) =>
+    if (edit && JSON.stringify(existingArray[edit.index]) !== JSON.stringify(edit.original)) {
+      toast.error("O registro mudou. Abra a edição novamente."); return;
+    }
+    const duplicate = diagnosed.filter(d => d.index !== edit?.index).some((d) =>
       (code.trim() && d.code?.toLowerCase() === code.trim().toLowerCase() && d.system === system) ||
       (d.name.toLowerCase() === name.trim().toLowerCase() && d.category === category));
     if (duplicate) { toast.error("Este diagnóstico já está registrado."); return; }
@@ -66,9 +83,11 @@ export function PatientDiagnosesPanel({ patientId, existing }: { patientId: stri
     };
     setSaving(true);
     try {
-      await mutate(() => updatePatient(patientId, { confirmed_diagnoses: [...existingArray, newEntry] as never }));
+      const next = edit ? existingArray.map((raw,i) => i === edit.index ? {...(isRecord(raw) ? raw : {}), ...newEntry} : raw) : [...existingArray, newEntry];
+      await mutate(() => replacePatientDiagnoses(patientId, existing, next));
+      setEdit(null);
       setName(""); setCode(""); setQuery(""); setSource(""); setAcknowledged(false);
-      toast.success(category === "diferencial" ? "Hipótese diferencial registrada." : "Diagnóstico registrado com origem.");
+      toast.success(edit ? "Diagnóstico atualizado." : category === "diferencial" ? "Hipótese diferencial registrada." : "Diagnóstico registrado com origem.");
     } catch (e) { toast.error((e as Error).message); }
     finally { setSaving(false); }
   };
@@ -84,6 +103,13 @@ export function PatientDiagnosesPanel({ patientId, existing }: { patientId: stri
               {d.code && <Badge variant="outline">{d.system || "CID"} {d.code}</Badge>}
               <Badge variant="secondary">{d.category || d.status}</Badge>
               <span className="text-xs text-muted-foreground">{d.source || "Origem não informada no registro antigo"}</span>
+              <Button size="sm" variant="outline" disabled={saving} onClick={()=>{
+                setEdit({index:d.index,original:(existing as unknown[])[d.index]}); setName(d.name); setCode(d.code ?? "");
+                setSystem(d.system === "CID-11" ? "CID-11" : "CID-10");
+                setCategory(d.category === "diferencial" || d.status === "hipotese" ? "diferencial" : d.category === "secundario" ? "secundario" : "primario");
+                setSource(d.source); setQuery(""); setAcknowledged(false);
+              }}>Editar</Button>
+              <ConfirmButton title={"Excluir " + d.name + "?"} onConfirm={()=>remove(d.index)}>Excluir</ConfirmButton>
               {d.code && !d.verified_catalog && <span className="text-xs text-muted-foreground">Código não conferido neste catálogo</span>}
             </div>
           ))}
@@ -105,11 +131,12 @@ export function PatientDiagnosesPanel({ patientId, existing }: { patientId: stri
         </label>
         <div className="md:col-span-2">
           <label className="text-sm">Pesquisar por código ou nome da condição
-            <Input className="mt-1" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Digite código ou descrição para filtrar o catálogo"/>
+            <Input className="mt-1" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter" && results[0]) { e.preventDefault(); choose(results[0]); }}} placeholder="Digite código ou descrição para filtrar o catálogo"/>
           </label>
           {catalogLoading ? <p className="mt-1 text-xs text-muted-foreground">Lendo catálogos disponíveis…</p>
             : !systemAvailable ? <p className="mt-1 text-xs text-muted-foreground">Catálogo {system} ainda não instalado. Adicione catalogos/{system === "CID-10" ? "cid10" : "cid11"}.json ao repositório para ativar a pesquisa; preenchimento manual segue disponível como não verificado.</p>
             : <p className="mt-1 text-xs text-muted-foreground">{catalog.filter((e) => e.system === system).length} códigos carregados; selecione um resultado para vincular o código de referência.</p>}
+          {query.trim() && systemAvailable && !results.length && <p role="status">Nenhuma correspondência.</p>}
           {query.trim() && results.length > 0 && <div className="mt-2 max-h-48 overflow-y-auto rounded-md border border-border">
             {results.map((e) => <button type="button" key={e.system + e.code} className="block w-full border-b border-border px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => choose(e)}>
               <strong>{e.code}</strong> — {e.name}
@@ -117,7 +144,7 @@ export function PatientDiagnosesPanel({ patientId, existing }: { patientId: stri
           </div>}
         </div>
         <label className="text-sm">Código (opcional se não documentado)
-          <Input className="mt-1" value={code} onChange={(e) => setCode(e.target.value)} placeholder={system + " · código"} />
+          <Input className="mt-1" value={code} onChange={(e) => {setCode(e.target.value); setQuery(e.target.value);}} onKeyDown={e=>{if(e.key==="Enter" && results[0]) { e.preventDefault(); choose(results[0]); }}} placeholder={system + " · código"} />
         </label>
         <label className="text-sm">Nome do diagnóstico / hipótese
           <Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} placeholder="Descrição clínica" />
@@ -134,8 +161,10 @@ export function PatientDiagnosesPanel({ patientId, existing }: { patientId: stri
       </label>
       {code && !matched && <p className="mt-2 text-xs text-amber-500">O par código/descrição ainda não foi verificado em catálogo disponível. Não será marcado como validado.</p>}
       <Button size="sm" className="mt-3" disabled={saving || !name.trim() || !source.trim() || !acknowledged} onClick={() => void persist()}>
-        {saving ? "Salvando…" : category === "diferencial" ? "Registrar hipótese diferencial" : "Adicionar diagnóstico confirmado"}
+        {saving ? "Salvando…" : edit ? "Salvar alterações" : category === "diferencial" ? "Registrar hipótese diferencial" : "Adicionar diagnóstico confirmado"}
       </Button>
+      {edit && <Button variant="ghost" disabled={saving} onClick={reset}>Cancelar edição</Button>}
     </Section>
   );
 }
+
