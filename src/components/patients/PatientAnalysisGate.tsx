@@ -14,7 +14,8 @@ export function PatientAnalysisGate({children,area}:{children:ReactNode;area:str
  if(q.patient)return <>{children}</>;
  return <div>
   <PageHeader eyebrow={area} title="Perfil da conta não definido"
-   description="Crie seu perfil ou escolha um cadastro legado em Configurações. Nenhum histórico será misturado ou apagado."/>
-  <Button asChild><Link to="/configuracoes">Definir perfil em Configurações</Link></Button>
+   description="Crie seu perfil ou escolha um cadastro legado no menu Paciente. Nenhum histórico será misturado ou apagado."/>
+  <Button asChild><Link to="/pacientes">Definir perfil no menu Paciente</Link></Button>
  </div>;
 }
+

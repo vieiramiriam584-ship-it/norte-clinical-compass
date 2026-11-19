@@ -35,6 +35,9 @@ const fmtTick = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-d
 
 export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const { ws, data, isLoading } = useApp();
+  const [dragReference,setDragReference]=useState<number|null>(null);
+  const [expanded,setExpanded]=useState(false);
+  useEffect(()=>{if(!expanded)return;const exit=(e:KeyboardEvent)=>{if(e.key==="Escape")setExpanded(false);};window.addEventListener("keydown",exit);return ()=>window.removeEventListener("keydown",exit);},[expanded]);
   const [hours, setHours] = useState(12);
   const [cursorValue, setCursorValue] = useState<number | null>(null);
   const [cursorB, setCursorB] = useState<number | null>(null);
@@ -78,8 +81,15 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   }));
   const doseEffects = useMemo(() => buildPdModels(ws,data,candidates.map(d=>d.id)).models, [ws,data,candidates]);
   const activeEffects = new Set(doseEffects.filter(m=>cursorMs >= m.startMs && cursorMs <= m.startMs + (m.residualEnd ?? m.offsetEnd)*60_000).map(m=>m.doseId));
+  const heldIds = dragReference===null ? null : new Set(candidates.filter(d=>{
+    const log=data.logs.find(l=>l.id===d.id);
+    if(!log)return false;
+    const substance=data.substances.find(s=>s.id===log.substanceId);
+    return ["current","uncertain","residual"].includes(exposureVisibility(log,substance,dragReference).state)
+      || doseEffects.some(m=>m.doseId===d.id && m.startMs<=dragReference && dragReference<=m.startMs+(m.residualEnd??m.offsetEnd)*60_000);
+  }).map(d=>d.id));
   const doses = candidates.filter(d=>sessionId||includeHistory||
-    activeEffects.has(d.id) || ["current","uncertain","residual"].includes(statusByDose.get(d.id)?.state??"history"));
+    heldIds?.has(d.id) || activeEffects.has(d.id) || ["current","uncertain","residual"].includes(statusByDose.get(d.id)?.state??"history"));
   const residualDoses = sessionId||includeHistory?[]:
     candidates.filter(d=>statusByDose.get(d.id)?.state==="residual");
   const ids = doses.map(d=>d.id);
@@ -163,13 +173,17 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
 
       {!sessionId && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-xs">
         <div><strong>{includeHistory ? "Histórico · última exposição" : "Agora · registros temporalmente relevantes"}</strong><span className="ml-2 text-muted-foreground">{doses.length} exposições exibidas · {residualDoses.length} residuais</span></div>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setDragReference(null); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>}
-      <Section className="mt-4" title="Gráfico integrado: linha do tempo" description="Linhas sólidas mostram o modelo PK. Traços longos mostram aproximação temporal por Tmax e meia-vida. Traços curtos mostram cada efeito em relação ao próprio pico. Pontos na base: registros de administração mesmo sem curva. Arraste a régua vertical ou toque no gráfico.">
+      <div className={expanded?"fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8":""}>
+      <Section actions={<Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Fechar ampliação":"Ampliar gráfico"}</Button>} className="mt-4" title="Gráfico integrado: linha do tempo" description="Linhas sólidas mostram o modelo PK. Traços longos mostram aproximação temporal por Tmax e meia-vida. Traços curtos mostram cada efeito em relação ao próprio pico. Pontos na base: registros de administração mesmo sem curva. Arraste a régua vertical ou toque no gráfico.">
         {!doses.length ? <p className="text-sm text-muted-foreground">Nenhuma exposição classificada como recente/atual neste instante. Registros antigos permanecem disponíveis ao ativar “Exibir histórico no gráfico”.</p> : <>
-          <div className="h-72 sm:h-96 w-full touch-pan-y">
+          <div className={(expanded?"h-[55vh]":"h-72 sm:h-96")+" w-full touch-none"}
+            onPointerDown={e=>{setDragReference(reference=>reference??cursorMs);e.currentTarget.setPointerCapture(e.pointerId); const bounds=e.currentTarget.getBoundingClientRect(); setCursorValue(startMs+Math.min(1,Math.max(0,(e.clientX-bounds.left-32)/(bounds.width-40)))*(endMs-startMs));}}
+            onPointerMove={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;const bounds=e.currentTarget.getBoundingClientRect();setCursorValue(startMs+Math.min(1,Math.max(0,(e.clientX-bounds.left-32)/(bounds.width-40)))*(endMs-startMs));}}>
+
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={rows} margin={{left:2,right:8,top:14,bottom:8}} onClick={pickCursor}>
+              <ComposedChart data={rows} margin={{left:2,right:8,top:14,bottom:8}}>
                 <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
                 <XAxis dataKey="t" type="number" scale="time" domain={[startMs,endMs]} tickFormatter={fmtTick} minTickGap={35} tick={{fontSize:10}} />
                 <YAxis yAxisId="pk" domain={[0,1]} tick={{fontSize:10}} width={30} tickFormatter={v=>String(Math.round(Number(v)*100))} label={{value:"% do pico",angle:-90,position:"insideLeft",fontSize:10}} />
@@ -186,6 +200,8 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
               </ComposedChart>
             </ResponsiveContainer>
           </div>
+          <Slider aria-label="Explorar fases das doses" min={startMs} max={endMs} step={60000} value={[cursorMs]} onValueChange={([value])=>setCursorValue(value??null)}/>
+          <Button variant="ghost" size="sm" onClick={()=>{setCursorValue(null);setDragReference(null);setEndIso("");setIncludeHistory(false);}}>Voltar ao instante atual</Button>
           <div className="mt-2 flex flex-wrap gap-3 text-xs">{keysBySubstance.map(key=><span key={key} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{backgroundColor:colorBySubstance(key)}}/>{doses.find(d=>keyOf(d)===key)?.substance_name}</span>)}</div>
           {visiblePk.length===0 && !approximations.length && !visiblePd.length && <p className="mt-2 text-xs text-sev-moderate">Nenhuma curva PK válida para as exposições selecionadas. Pontos coloridos mostram as administrações; confira vínculos, via e perfis. Não inventamos curvas para substâncias sem parâmetros documentados.</p>}
           <p className="mt-1 text-xs text-muted-foreground">Linha vertical = {fmtDateTime(new Date(cursorMs).toISOString())}. 100% corresponde somente ao máximo do modelo relativo, não à ocupação de receptores, à potência clínica ou à segurança.</p>
@@ -206,6 +222,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
             return <div key={d.id} className="rounded-md border border-border p-3 text-sm">
               <div className="flex items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full" style={{backgroundColor:colorBySubstance(keyOf(d))}}/><strong>{d.substance_name}</strong></div>
               <p className="mt-1 text-xs text-muted-foreground">{d.is_unknown_dose?"Dose desconhecida":(d.amount+" "+d.unit).trim()} · {fmtDateTime(d.at)} · {d.route||"via não informada"}</p>
+              {(d.meal_context?.state || d.stomach_fullness) && <p className="text-xs">{[d.meal_context?.state,d.meal_context?.type,d.meal_context?.minutes_before && d.meal_context.minutes_before+" min antes",d.stomach_fullness && "Estômago: "+d.stomach_fullness].filter(Boolean).join(" · ")}</p>}
               <p className="mt-1 text-xs">Fase: <strong>{phase}</strong> · {relative==null?"sem % estimável":(relative>0 && relative<0.01 ? "<1" : String(Math.round(relative*100)))+"% do pico · "+(approx?"aproximação temporal":"modelo PK")}</p>
               {effects.map(m=><p key={m.key} className="text-xs">{m.effect} · {elapsed<m.onset?"pré-início":elapsed<m.comeUpEnd?"subida":elapsed<=m.peakEnd?"pico / platô":elapsed<=m.offsetEnd?"declínio":"após o efeito"} · {Math.round(100*pdValueAt(m,cursorMs)/m.intensity)}% do pico do efeito modelado</p>)}
               <DoseDialog ws={ws} dose={d} trigger={<Button variant="ghost" size="sm">Editar dose</Button>}/>
@@ -215,6 +232,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
           })}
         </div>}
       </Section>
+      </div>
       <div className="mt-4"><SubjectiveTimelineAtCursor data={data}
         logs={data.logs.filter(l=>doses.some(d=>d.id===l.id))} cursorMs={cursorMs}/></div>
       {!sessionId && !includeHistory && residualDoses.length>0 && <Section className="mt-4" title="Exposições residuais — separadas do gráfico atual" description="Resíduo PK não equivale a efeito clínico; estes registros continuam na triagem de interações.">

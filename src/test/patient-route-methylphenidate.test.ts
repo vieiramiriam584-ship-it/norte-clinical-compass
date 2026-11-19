@@ -29,6 +29,6 @@ describe("methylphenidate: release formulation and route never conflated",()=>{
 describe("legacy patient routes",()=>{
  it("keeps chart and interpretation bookmarks connected to account screens",()=>{
   const page=readFileSync("src/routes/_authenticated/pacientes.$patientId.tsx","utf8");
-  for (const path of ["/curvas", "/interpretacao-clinica", "/configuracoes"]) expect(page).toContain('to: "' + path + '"');
+  for (const path of ["/curvas", "/interpretacao-clinica", "/pacientes"]) expect(page).toContain('to: "' + path + '"');
  });
 });

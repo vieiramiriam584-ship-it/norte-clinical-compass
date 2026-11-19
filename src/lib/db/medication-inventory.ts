@@ -3,7 +3,8 @@ import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {supabase} from "@/integrations/supabase/client";
 import type {Database} from "@/integrations/supabase/types";
 type Tab=Database["public"]["Tables"];
-export type PatientMedication=Tab["patient_medications"]["Row"];
+import type { Regimen } from "@/lib/patients/regimen";
+export type PatientMedication=Tab["patient_medications"]["Row"] & {regimen?:Partial<Regimen>};
 export type InventoryLot=Tab["medication_inventory_lots"]["Row"];
 export type InventoryMovement=Tab["medication_inventory_movements"]["Row"];
 export interface MedicationInventory {medications:PatientMedication[];lots:InventoryLot[];movements:InventoryMovement[]}
@@ -80,3 +81,4 @@ export function medicationStockTotal(medId:string,lots:InventoryLot[],moves:Inve
   const medLots=lots.filter(l=>l.patient_medication_id===medId);
   return medLots.map(l=>({lot:l,balance:stockBalance(l,moves)}));
 }
+

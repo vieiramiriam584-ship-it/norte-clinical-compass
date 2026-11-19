@@ -1,5 +1,6 @@
+import { supabase } from "@/integrations/supabase/client";
 import { requireAccountPatient } from "@/lib/db/account-patient";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +27,7 @@ const blank = (): Draft => ({
 
 /** Formulário de exposição. Nunca pré-preenche nem sugere quantidade. */
 export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId }: { ws: Workspace; dose?: DoseRow | null; trigger: ReactNode; onSaved?: (d: DoseRow, patientId?: string | null) => void; preset?: Draft; presetPatientId?: string }) {
+  const requestId=useRef("");
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<Draft>(blank());
@@ -36,7 +38,7 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const [sessionChoice, setSessionChoice] = useState("__none__");
   const [newSessionName, setNewSessionName] = useState("");
   const mutate = useMutate();
-  useEffect(() => { if (open) { setV(dose ? { ...dose } : { ...blank(), ...preset }); setReason(""); setSessionChoice(dose?.session_id ?? preset?.session_id ?? "__none__"); setNewSessionName(""); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { requestId.current=crypto.randomUUID(); setV(dose ? { ...dose } : { ...blank(), ...preset }); setReason(""); setSessionChoice(dose?.session_id ?? preset?.session_id ?? "__none__"); setNewSessionName(""); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (p: Draft) => setV((x) => ({ ...x, ...p }));
   const sub = ws.substances.find((s) => s.id === v.substance_id);
   const forms = ws.formulations.filter((f) => f.substance_id === v.substance_id);
@@ -70,18 +72,27 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
     try {
       const { id: patientChoice } = await requireAccountPatient();
       if (presetPatientId && presetPatientId !== patientChoice) throw new Error("Perfil indisponível.");
-      if (sessionChoice === "__new__" || sessionChoice === "__auto__") {
-        const name = sessionChoice === "__auto__"
-          ? `Sessão ${new Date(v.at || Date.now()).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`
-          : newSessionName.trim();
-        if (!name) { toast.error("Digite um nome para a nova sessão."); return; }
+      const newSession = sessionChoice === "__new__" || sessionChoice === "__auto__";
+      const name = sessionChoice === "__auto__" ? "Sessão "+new Date(v.at || Date.now()).toLocaleString("pt-BR") : newSessionName.trim();
+      if (newSession && !name) {toast.error("Digite um nome para a nova sessão.");return;}
+      payload.session_id = newSession || sessionChoice === "__none__" ? null : sessionChoice;
+      if (!dose) {
+        const saved = await mutate(()=>patientMutate(async()=>{
+          const args={p_patient:patientChoice,p_request:requestId.current,p_dose:payload,p_new_session:newSession?name:null};
+          const {data,error}=await supabase.rpc("record_patient_dose" as never,args as never);
+          if(error)throw new Error(error.message);
+          return data as unknown as DoseRow;
+        }));
+        toast.success("Exposição registrada no prontuário.");setOpen(false);onSaved?.(saved,patientChoice);return;
+      }
+      if (newSession) {
         const session = await mutate(() => insertRow("journal_entries", {
           title: name, at: v.at || new Date().toISOString(), body: "", location: "", data_nature: "relatado",
         } as never));
         createdSessionId = session.id;
         payload.session_id = session.id;
       } else payload.session_id = sessionChoice === "__none__" ? null : sessionChoice;
-      const saved = await mutate(() => (dose ? updateRow("dose_entries", dose.id, payload) : insertRow("dose_entries", payload as never)));
+      const saved = await mutate(() => updateRow("dose_entries", dose.id, payload));
       if(patientChoice && !pq.data?.exposures.some(x=>x.dose_entry_id===saved.id)) {
         try {
           await patientMutate(()=>assignDose(patientChoice,saved.id));
@@ -162,7 +173,12 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
             <Field label="Volume consumido (mL)"><Input inputMode="decimal" value={v.alcohol_consumed_volume_ml ?? ""} onChange={(e) => set({ alcohol_consumed_volume_ml: e.target.value === "" ? null : Number(e.target.value.replace(",", ".")) })} /></Field>
             <Field label="Etanol (calculado)"><p className="font-data pt-2 text-sm">{ethanol ? `${ethanol.ethanolML.toFixed(1)} mL ≈ ${ethanol.ethanolGrams.toFixed(1)} g` : "—"}</p><p className="text-[11px] text-muted-foreground">Não estima alcoolemia nem comprometimento.</p></Field>
           </>}
-          <Field label="Contexto"><Input value={v.context ?? ""} onChange={(e) => set({ context: e.target.value })} placeholder="ex.: em jejum, após refeição" /></Field>
+          <Field label="Alimentação antes da tomada"><select className="w-full" value={v.meal_context?.state??""} onChange={e=>set({meal_context:{state:e.target.value}})}><option value="">Não informado</option><option>Em jejum</option><option>Após refeição</option></select></Field>
+          {v.meal_context?.state==="Após refeição" && <>
+            <Field label="Tipo de refeição"><select value={v.meal_context.type??""} onChange={e=>set({meal_context:{...v.meal_context,type:e.target.value}})}><option value="">Não informado</option>{["Lanche leve","Refeição habitual","Refeição completa","Refeição rica em gordura"].map(x=><option key={x}>{x}</option>)}</select></Field>
+            <Field label="Tempo desde a refeição (min)"><Input type="number" min="0" value={v.meal_context.minutes_before??""} onChange={e=>set({meal_context:{...v.meal_context,minutes_before:e.target.value}})}/></Field></>}
+          <Field label="Sensação no estômago"><select value={v.stomach_fullness??""} onChange={e=>set({stomach_fullness:e.target.value||null})}><option value="">Não informada</option>{[...new Set(["Vazio","Leve","Pouco cheio","Cheio",v.stomach_fullness].filter(Boolean))].map(x=><option key={x}>{x}</option>)}</select></Field>
+          <Field label="Contexto"><Input value={v.context ?? ""} onChange={(e) => set({ context: e.target.value })} placeholder="Outros detalhes da tomada" /></Field>
           <Field label="Origem da informação"><select className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm" value={v.information_origin ?? "relatado"} onChange={(e) => set({ information_origin: e.target.value })}>{DATA_NATURES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}</select></Field>
           <Field label="Sessão" hint="Escolha uma sessão existente ou crie com apenas um nome.">
             <select className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm" value={sessionChoice} onChange={(e)=>setSessionChoice(e.target.value)}>
@@ -175,9 +191,9 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
             {sessionChoice === "__auto__" && <p className="mt-1 text-xs text-muted-foreground">Nome criado a partir do horário desta exposição.</p>}
           </Field>
           <Field label="Rótulo de origem"><Input value={v.source_label ?? ""} onChange={(e) => set({ source_label: e.target.value })} placeholder="ex.: anotado em papel" /></Field>
-          <Field label="Sintomas"><Textarea rows={2} value={v.symptoms ?? ""} onChange={(e) => set({ symptoms: e.target.value })} /></Field>
+          {dose && <details className="md:col-span-2"><summary>Acompanhamento após a tomada</summary>          <Field label="Sintomas"><Textarea rows={2} value={v.symptoms ?? ""} onChange={(e) => set({ symptoms: e.target.value })} /></Field>
           <Field label="Efeitos observados (texto)"><Textarea rows={2} value={v.effects ?? ""} onChange={(e) => set({ effects: e.target.value })} /></Field>
-          <Field label="Tolerância informada"><Textarea rows={2} value={v.tolerance_context ?? ""} onChange={(e) => set({ tolerance_context: e.target.value })} /></Field>
+{v.tolerance_context && <p>Tolerância registrada anteriormente · {v.tolerance_context}</p>}</details>}
           <Field label="Notas"><Textarea rows={2} value={v.notes ?? ""} onChange={(e) => set({ notes: e.target.value })} /></Field>
           <Field label="Tags"><ListInput value={v.tags ?? []} onChange={(t) => set({ tags: t })} /></Field>
           <div className="flex flex-col justify-end gap-2 text-sm">

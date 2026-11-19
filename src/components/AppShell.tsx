@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 
 export const NAV = [
   { to: "/painel", label: "Visão geral", icon: LayoutDashboard },
+  { to: "/pacientes", label: "Paciente", icon: UserRound },
   { to: "/biblioteca", label: "Biblioteca farmacológica", icon: LibraryBig },
   { to: "/substancias", label: "Minhas substâncias", icon: FlaskConical },
   { to: "/diario", label: "Diário", icon: BookOpen },
@@ -31,7 +32,7 @@ export const NAV = [
 
 /** Ações fixas da navegação inferior no celular; o restante fica no painel "Mais". */
 const BOTTOM = [
-  { to: "/configuracoes", label: "Perfil", icon: UserRound },
+  { to: "/pacientes", label: "Paciente", icon: UserRound },
   { to: "/exposicoes", label: "Exposições", icon: Syringe },
   { to: "/curvas", label: "Curvas", icon: LineChart },
   { to: "/diario", label: "Diário", icon: BookOpen },
@@ -200,3 +201,4 @@ export function AppShell() {
     </div>
   );
 }
+

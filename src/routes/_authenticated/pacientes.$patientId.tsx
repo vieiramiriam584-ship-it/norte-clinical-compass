@@ -5,6 +5,6 @@ export const Route = createFileRoute("/_authenticated/pacientes/$patientId")({
     const hash = location.hash.replace(/^#/, "");
     if (hash === "curvas") throw redirect({ to: "/curvas", replace: true });
     if (hash === "interpretacao") throw redirect({ to: "/interpretacao-clinica", replace: true });
-    throw redirect({ to: "/configuracoes", replace: true });
+    throw redirect({ to: "/pacientes", replace: true });
   },
 });

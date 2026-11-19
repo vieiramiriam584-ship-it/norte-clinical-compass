@@ -12,7 +12,7 @@ export type Insert<T extends TableName> = PublicTables[T]["Insert"];
 export type Update<T extends TableName> = PublicTables[T]["Update"];
 
 export type SubstanceRow = Row<"substances">;
-export type DoseRow = Row<"dose_entries">;
+export type DoseRow = Row<"dose_entries"> & { meal_context?: {state?:string; type?:string; minutes_before?:string} };
 export type VitalRow = Row<"vital_signs">;
 export type RuleRow = Row<"interaction_rules">;
 export type ParticipantRow = Row<"interaction_participants">;
@@ -181,3 +181,4 @@ export async function fetchAudit(limit = 300, recordId?: string): Promise<AuditR
   if (error) fail("audit_logs", error);
   return data ?? [];
 }
+

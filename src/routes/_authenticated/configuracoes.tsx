@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AccountProfile } from "@/components/patients/AccountProfile";
+
 import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -203,13 +203,13 @@ function SettingsPage() {
   return (
     <div>
       <PageHeader eyebrow="Dados" title="Dados e configurações" description="Migração da base original, catálogo de referência, backup, restauração e histórico de auditoria." />
-      <Tabs defaultValue="perfil">
+      <Tabs defaultValue="importar">
         <div className="-mx-1 mb-4 overflow-x-auto px-1"><TabsList className="w-max">
-          <TabsTrigger value="perfil">Perfil da conta</TabsTrigger>
+          
           <TabsTrigger value="importar">Importar / restaurar</TabsTrigger><TabsTrigger value="referencia">Catálogo de referência</TabsTrigger>
           <TabsTrigger value="backup">Backup e exportação</TabsTrigger><TabsTrigger value="lotes">Lotes de importação</TabsTrigger><TabsTrigger value="auditoria">Auditoria</TabsTrigger>
         </TabsList></div>
-        <TabsContent value="perfil"><AccountProfile /></TabsContent>
+        
         <TabsContent value="importar"><Importer /></TabsContent>
         <TabsContent value="referencia"><Reference /></TabsContent>
         <TabsContent value="backup"><Backup /></TabsContent>
@@ -219,3 +219,4 @@ function SettingsPage() {
     </div>
   );
 }
+

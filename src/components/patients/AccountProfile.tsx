@@ -6,13 +6,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { LoadingBlock, Section } from "@/components/kit";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAccountPatient, selectAccountPatient } from "@/lib/db/account-patient";
-import { PatientDiagnosesPanel } from "./PatientDiagnosesPanel";
+import { useApp } from "@/lib/db/use-app";
+import { diagnosisRows, PatientDiagnosesPanel } from "./PatientDiagnosesPanel";
 import { TreatmentInventoryPanel } from "./TreatmentInventoryPanel";
 import { patientSettings } from "@/lib/db/patient-scope";
 import { deleteArchivedPatient, createPatient, updatePatient, patientQueryKey } from "@/lib/db/patients";
 import { invalidateWorkspace } from "@/lib/db/workspace";
 
 export function AccountProfile() {
+ const {ws}=useApp();
  const q=useAccountPatient(), qc=useQueryClient();
  const [code,setCode]=useState(""), [label,setLabel]=useState(""), [busy,setBusy]=useState(false);
  const [include,setInclude]=useState(false), [confirm,setConfirm]=useState(false);
@@ -20,7 +22,7 @@ export function AccountProfile() {
  if(q.isLoading)return <LoadingBlock/>;
  if(q.error)return <Section title="Perfil indisponível"><p role="alert">{String(q.error)}</p><Button onClick={()=>void q.refetch()}>Tentar novamente</Button></Section>;
  const p=q.patient, active=q.workspace?.patients.filter(p=>!p.archived)??[];
- return <Section title="Perfil único da conta">
+ return <Section title="Prontuário do paciente">
   <p className="mb-3 text-sm text-muted-foreground">Os vínculos existentes são preservados. Históricos de outros cadastros legados não serão combinados.</p>
   {p ? <div className="space-y-3" key={p.id}>
    <form className="grid gap-2 sm:grid-cols-3" onSubmit={e=>{
@@ -35,7 +37,7 @@ export function AccountProfile() {
    </form>
    {(["psychiatric","neurodevelopmental","cognitive_baseline","substance_use_history","current_treatment","risk_history","safety_plan","care_notes"] as const).map((k,i)=><label className="block text-sm" key={k}>{["História psiquiátrica","Neurodesenvolvimento","Linha de base cognitiva","História de substâncias","Tratamento atual","História de risco","Plano de segurança","Notas clínicas"][i]}<Textarea defaultValue={p[k]} onBlur={e=>{if(e.target.value!==p[k])void run(()=>updatePatient(p.id,{[k]:e.target.value}));}}/></label>)}
    <PatientDiagnosesPanel patientId={p.id} existing={p.confirmed_diagnoses}/>
-   {q.account && <TreatmentInventoryPanel patientId={p.id} ws={q.account}/>}
+   {q.account && <TreatmentInventoryPanel patientId={p.id} ws={ws} diagnoses={diagnosisRows(p.confirmed_diagnoses).map(d=>[d.code,d.name].filter(Boolean).join(" · "))}/>}
    <label className="flex gap-2 text-sm"><input type="checkbox" disabled={busy}
      checked={patientSettings(q.account?.profile?.settings).account_history_patient_id===p.id}
      onChange={e=>{const checked=e.target.checked; void run(()=>selectAccountPatient(p.id,checked));}}/>

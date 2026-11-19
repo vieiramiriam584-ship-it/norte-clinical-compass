@@ -24,6 +24,6 @@ export async function selectAccountPatient(id: string | null, includeAccountHist
 export async function requireAccountPatient() {
   const [ws, pw] = await Promise.all([fetchWorkspace(), fetchPatientWorkspace()]);
   const patient = resolveAccountPatient(pw.patients, ws.profile?.settings);
-  if (!patient) throw new Error("Defina o perfil da conta em Configurações antes de registrar dados clínicos.");
+  if (!patient) throw new Error("Defina o perfil da conta no menu Paciente antes de registrar dados clínicos.");
   return patient;
 }

@@ -5,29 +5,19 @@ import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Textarea} from "@/components/ui/textarea";
 import {Badge} from "@/components/ui/badge";
-import {RowDialog, type FieldSpec} from "@/components/forms";
+import {MedicationOrderEditor} from "./MedicationOrderEditor";
+import {DoseDialog} from "@/components/doses/DoseDialog";
+import {recentTreatmentDays,totalForDay} from "@/lib/patients/regimen";
 import {Section} from "@/components/kit";
 import type {Workspace} from "@/lib/db/workspace";
-import {createInventoryLot,createPatientMedication,medicationStockTotal,moveInventory,stockBalance,
+import {createInventoryLot,medicationStockTotal,moveInventory,stockBalance,
   setMedicationStatus,useMedicationInventory,useMedicationInventoryMutate} from "@/lib/db/medication-inventory";
-import {STOCK_UNITS,stockQuantityError,treatmentFormulations} from "@/lib/patients/treatment-inputs";
+import {STOCK_UNITS,stockQuantityError} from "@/lib/patients/treatment-inputs";
 
-const treatmentFields: FieldSpec[] = [
- {key:"medication_name",label:"Nome no tratamento"}, {key:"indication",label:"Indicação"},
- {key:"formulation",label:"Apresentação"}, {key:"route",label:"Via"},
- {key:"prescribed_dose",label:"Dose prescrita"}, {key:"frequency",label:"Frequência e horários"},
- {key:"prescriber",label:"Prescritor / fonte"}, {key:"notes",label:"Observações",type:"textarea"}
-];
 const fmt=(n:number)=>n.toLocaleString("pt-BR",{maximumFractionDigits:3});
-export function TreatmentInventoryPanel({patientId,ws}:{patientId:string;ws:Workspace}){
+export function TreatmentInventoryPanel({patientId,ws,diagnoses}:{patientId:string;ws:Workspace;diagnoses:string[]}){
  const q=useMedicationInventory(patientId),run=useMedicationInventoryMutate(patientId);
- const [substanceId,setSubstanceId]=useState("");
- const [selectedFormulationId,setSelectedFormulationId]=useState("");
- const [indication,setIndication]=useState("");
- const [prescribedDose,setPrescribedDose]=useState("");
- const [frequency,setFrequency]=useState("");
- const [prescriber,setPrescriber]=useState("");
- const [notes,setNotes]=useState("");
+ const [editing,setEditing]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
  const [lotFor,setLotFor]=useState("");
  const [lotCode,setLotCode]=useState("");
@@ -40,24 +30,7 @@ export function TreatmentInventoryPanel({patientId,ws}:{patientId:string;ws:Work
  const [moveKind,setMoveKind]=useState("entrada");
  const [moveNote,setMoveNote]=useState("");
  const [showInactive,setShowInactive]=useState(false);
- const sub=ws.substances.find(x=>x.id===substanceId&&!x.archived);
- const forms=treatmentFormulations(ws.formulations,substanceId);
- const form=forms.find(f=>f.id===selectedFormulationId);
  const data=q.data;
- const create=async()=>{
-  if(!sub||!form){toast.error("Selecione uma substância ativa e a apresentação/via correspondente.");return;}
-  setBusy(true);
-  try {
-   await run(()=>createPatientMedication(patientId,{
-    substance_id:sub.id,medication_name:sub.name,indication:indication.trim(),
-    formulation:form.label,route:form.route,
-    prescribed_dose:prescribedDose.trim(),frequency:frequency.trim(),
-    prescriber:prescriber.trim(),notes:notes.trim(),
-   }));
-   setSubstanceId("");setSelectedFormulationId("");setIndication("");setPrescribedDose("");setFrequency("");setPrescriber("");setNotes("");
-   toast.success("Medicamento incluído no tratamento; sem administração ou movimentação automática de estoque.");
-  }catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
- };
  const makeLot=async()=>{
   const qty=Number(opening.replace(",", ".")),limit=threshold?Number(threshold.replace(",",".")):0;
   if(!lotFor||opening.trim()===""){toast.error("Escolha um medicamento e informe a quantidade inicial.");return;}
@@ -93,32 +66,7 @@ export function TreatmentInventoryPanel({patientId,ws}:{patientId:string;ws:Work
   {q.isLoading?<p className="text-sm text-muted-foreground">Carregando medicamentos do paciente…</p>:
   q.error?<p role="alert" className="text-sm text-destructive">{String(q.error)}</p>:
   <>
-   <div className="rounded-xl border border-border bg-card p-4">
-    <h3 className="font-semibold">Adicionar medicamento ao tratamento</h3>
-    <p className="mt-1 text-xs text-muted-foreground">Selecione a substância e, separadamente, uma apresentação e via cadastradas. A via não é inferida nem escolhida automaticamente; posologia e prescritor são campos informados.</p>
-    <div className="mt-3 grid gap-2 sm:grid-cols-2">
-     <label className="text-sm">Substância
-      <select value={substanceId} onChange={e=>{setSubstanceId(e.target.value);setSelectedFormulationId("");}}
-        className="mt-1 h-10 w-full rounded-md border border-input bg-background px-2">
-       <option value="">Selecione uma ficha ativa</option>
-       {[...ws.substances].filter(s=>!s.archived).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"))
-         .map(s=><option value={s.id} key={s.id}>{s.name} {s.generic&&s.generic!==s.name?" · "+s.generic:""}</option>)}
-      </select>
-     </label>
-     <label className="text-sm">Motivo / indicação informada<Input className="mt-1" value={indication} onChange={e=>setIndication(e.target.value)} placeholder="Ex.: indicação clínica confirmada"/></label>
-     <label className="text-sm">Posologia prescrita (texto livre, opcional)<Input className="mt-1" value={prescribedDose} onChange={e=>setPrescribedDose(e.target.value)} placeholder="Somente conforme prescrição conferida"/></label>
-     <label className="text-sm">Frequência / horários prescritos<Input className="mt-1" value={frequency} onChange={e=>setFrequency(e.target.value)} placeholder="Horários ou frequência informados"/></label>
-     <label className="text-sm">Prescritor / fonte<Input className="mt-1" value={prescriber} onChange={e=>setPrescriber(e.target.value)} placeholder="Origem da prescrição"/></label>
-     <label className="text-sm">Apresentação e via (seleção obrigatória)
-      <select aria-label="Apresentação e via" className="mt-1 h-10 w-full rounded-md border border-input bg-background px-2" value={selectedFormulationId} disabled={!sub||!forms.length} onChange={e=>setSelectedFormulationId(e.target.value)}>
-       <option value="">{sub&&!forms.length?"Sem apresentação com via cadastrada":"Selecione a apresentação e via"}</option>
-       {forms.map(f=><option value={f.id} key={f.id}>{f.label} · {f.route}</option>)}
-      </select>
-     </label>
-    </div>
-    <label className="mt-2 block text-sm">Observações de acompanhamento<Textarea className="mt-1" rows={2} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
-    <Button className="mt-3" disabled={busy||!sub||!form} onClick={()=>void create()}>+ Salvar no tratamento</Button>
-   </div>
+   {editing==="new" ? <MedicationOrderEditor patientId={patientId} ws={ws} diagnoses={diagnoses} close={()=>setEditing(null)}/> : <Button onClick={()=>setEditing("new")}>Adicionar medicamento</Button>}
    <div className="mt-4 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Medicamentos e saldo</h3><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={showInactive} onChange={e=>setShowInactive(e.target.checked)}/>Mostrar encerrados</label></div>
     {meds.length===0?<p className="text-sm text-muted-foreground">Nenhum medicamento associado a este paciente. As fichas da biblioteca não constituem prescrições.</p>:meds.map(m=>{
@@ -127,9 +75,7 @@ export function TreatmentInventoryPanel({patientId,ws}:{patientId:string;ws:Work
       <div className="flex flex-wrap items-center justify-between gap-2">
        <div><h4 className="font-semibold">{m.medication_name}</h4><p className="text-xs text-muted-foreground">{m.formulation||"Formulação não informada"} · {m.route||"via não informada"}</p>{m.substance_id&&<Link to="/substancias/$id" params={{id:m.substance_id}} className="mt-1 inline-block text-xs underline">Abrir farmacologia integrada →</Link>}</div>
        <div className="flex flex-wrap items-center gap-2">
-        <RowDialog table="patient_medications" title="Editar tratamento" row={m} specs={treatmentFields}
-          validate={v=>String(v.medication_name??"").trim()?[]:["Informe o nome do medicamento."]}
-          onSaved={()=>void q.refetch()} trigger={<Button size="sm" variant="outline">Editar tratamento</Button>}/>
+        <Button size="sm" variant="outline" onClick={()=>setEditing(m.id)}>Editar tratamento</Button>
         <Badge variant="outline">{m.status}</Badge>
         <select aria-label={"Status do tratamento para "+m.medication_name} value={m.status}
          className="h-8 rounded border border-input bg-background px-1 text-xs" onChange={async e=>{
@@ -139,6 +85,25 @@ export function TreatmentInventoryPanel({patientId,ws}:{patientId:string;ws:Work
         </select>
        </div>
       </div>
+      {editing===m.id && <MedicationOrderEditor key={m.id} medication={m} patientId={patientId} ws={ws} diagnoses={diagnoses} close={()=>setEditing(null)}/>}
+      {m.regimen?.amount && <div className="my-2 space-y-1 text-sm">
+        <p>{m.regimen.strength} {m.regimen.unit} por unidade · {m.regimen.amount} {m.regimen.unit} por tomada · {m.regimen.time || "horário livre de registro"}</p>
+        <p>{m.start_date} — {m.regimen.continuous?"uso contínuo":m.end_date} · {m.regimen.diagnoses?.join(", ")}</p>
+        <p>Tolerância clínica · {m.regimen.tolerance}</p>
+        {m.regimen.reviews?.map(v=><p className="text-xs" key={v.at}>{new Date(v.at).toLocaleDateString("pt-BR")} · {v.level}</p>)}
+        {m.status==="ativo" && (()=>{const unit=m.regimen.unit??"",day=totalForDay(ws.doses,m,unit);
+          const overlapping=meds.some(other=>other.id!==m.id && other.status==="ativo" && other.substance_id===m.substance_id && other.route===m.route && other.formulation===m.formulation);
+          const limit=overlapping?0:Number(m.regimen.amount)*Number(m.regimen.dailyFrequency);
+          return <p>Hoje · {day.count} registro(s) · {day.total} {unit} comparáveis{day.unknown?" · "+day.unknown+" registro(s) com dose ou apresentação a conferir":""}
+          {overlapping?" · prescrições simultâneas: reconciliação necessária":""}
+          {day.validDate && limit>0 ? " · prescrito "+limit+" "+unit+"/dia":""}
+          {day.validDate && limit>0 && day.total>limit && <strong> · Acima do prescrito. Revisar exposições e tolerância.</strong>}</p>;})()}
+      </div>}
+      {m.regimen?.amount && <details className="my-2 text-sm"><summary>Exposição nos últimos sete dias</summary>
+        {recentTreatmentDays(ws.doses,m,m.regimen.unit??"").map(d=><p key={d.date}>{d.date} · {d.count} tomada(s) registrada(s) · {d.total} {m.regimen?.unit} comparáveis{d.unknown?" · registros incompletos: "+d.unknown:""}</p>)}
+        <small>A graduação da tolerância pode ser revista em Editar tratamento. Dias sem registro não comprovam interrupção.</small>
+      </details>}
+      {m.status==="ativo" && m.regimen?.amount && <DoseDialog ws={ws} preset={{substance_id:m.substance_id,substance_name:m.medication_name,amount:m.regimen.amount,unit:m.regimen.unit,route:m.route,formulation:m.formulation,formulation_id:ws.formulations.find(f=>f.substance_id===m.substance_id&&f.label===m.formulation&&f.route===m.route)?.id??null,is_background_med:m.regimen.continuous}} trigger={<Button variant="outline" size="sm">Registrar tomada desta prescrição</Button>}/>}
       {m.indication&&<p className="mt-1 text-sm">Indicação informada: {m.indication}</p>}
       {(m.prescribed_dose||m.frequency)&&<p className="mt-1 text-xs text-muted-foreground">Prescrição registrada: {[m.prescribed_dose,m.frequency].filter(Boolean).join(" · ")}</p>}
       {m.prescriber&&<p className="mt-1 text-xs text-muted-foreground">Fonte: {m.prescriber}</p>}
