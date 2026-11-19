@@ -138,7 +138,16 @@ function SubstancePage() {
             columns={[{ key: "label", label: "Rótulo" }, { key: "release_type", label: "Liberação" }, { key: "route", label: "Via" }, { key: "presentation", label: "Apresentação" }, { key: "strength", label: "Teor" }]} />
         </Section></TabsContent>
         <TabsContent value="pk" className="space-y-4">
-          <Section title="Parâmetros farmacocinéticos" description="Nenhum valor é preenchido automaticamente. Valores numéricos sem fonte ficam sinalizados.">
+          <p className="text-xs text-muted-foreground">O formulário de tempos vem primeiro. Os parâmetros ADME avançados ficam recolhidos para tornar a edição mais rápida, sem perder os valores já documentados.</p>
+          <Section title="Tempos PK, fases subjetivas e steady state" description="Editor organizado por conceitos, com caixas de seleção para fases opcionais; mínimo, máximo e unidade por parâmetro. Perfis específicos continuam vinculados à aba Formulações.">
+            <div className="space-y-3">
+              {ws.curves.filter(p=>p.substance_id===id).map(p=><TemporalRangeEditor key={p.id} row={p}/>)}
+              {!ws.curves.some(p=>p.substance_id===id) && <p className="text-sm text-muted-foreground">Cadastre primeiro uma apresentação/perfil na aba Curvas; em seguida, os intervalos aparecerão aqui.</p>}
+            </div>
+          </Section>
+          <details className="rounded-xl border border-border bg-card/70 p-4">
+            <summary className="cursor-pointer text-sm font-semibold">Parâmetros farmacocinéticos adicionais <span className="font-normal text-muted-foreground">(mostrar tabela avançada)</span></summary>
+            <div className="mt-4"><Section title="Parâmetros farmacocinéticos" description="Nenhum valor é preenchido automaticamente. Valores numéricos sem fonte ficam sinalizados.">
             <ChildTable table="pharmacokinetic_parameters" title="Parâmetros" rows={ws.pkParams.filter((p) => p.substance_id === id) as never} specs={pkSpecs}
               defaults={{ substance_id: id, confidence: "desconhecida", data_nature: "nao_classificado" }}
               validate={(v) => { const p = PK_PARAMETERS.find((x) => x.key === v["parameter"]); if (p && !v["category"]) v["category"] = p.category; if (p && !v["unit"]) v["unit"] = p.unit; return v["parameter"] ? [] : ["Escolha o parâmetro."]; }}
@@ -147,12 +156,8 @@ function SubstancePage() {
                 { key: "route", label: "Via" }, { key: "confidence", label: "Confiança" },
                 { key: "src", label: "Fonte", render: (r) => r["evidence_source_id"] || r["source_text"] ? "✓" : r["value_numeric"] != null ? <Badge variant="outline" className="border-sev-moderate text-sev-moderate">sem fonte</Badge> : "—" }]} />
           </Section>
-          <Section title="Tempos PK, fases subjetivas e steady state" description="Editor orientado por via/formulação. Cada intervalo tem mínimo, máximo e unidade própria. Os campos podem ser preenchidos aos poucos; os modelos só usam dados suficientemente documentados.">
-            <div className="space-y-3">
-              {ws.curves.filter(p=>p.substance_id===id).map(p=><TemporalRangeEditor key={p.id} row={p}/>)}
-              {!ws.curves.some(p=>p.substance_id===id) && <p className="text-sm text-muted-foreground">Cadastre primeiro uma apresentação/perfil na aba Curvas; em seguida, os intervalos aparecerão aqui.</p>}
-            </div>
-          </Section>
+</div>
+          </details>
           {legacyPk.length > 0 && <Section title="Eventos temporais do registro original" description="Preservados da ficha original (unidades conforme registradas).">
             <table className="w-full text-sm"><tbody>{legacyPk.map((e, i) => <tr key={i} className="border-t border-border"><td className="py-1">{String(e["label"])}</td><td className="font-data">{String(e["min"] ?? "—")}–{String(e["max"] ?? "—")} {String(e["unit"] ?? "")}</td><td className="text-xs text-muted-foreground">{String(e["notes"] ?? "")} {String(e["ref"] ?? "")}</td></tr>)}</tbody></table>
           </Section>}
