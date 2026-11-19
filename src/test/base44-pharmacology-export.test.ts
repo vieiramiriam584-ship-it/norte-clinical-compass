@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const filename = new URL("../../catalogos/base44-farmacologia-2026-11-19.json", import.meta.url);
+const filename = resolve(process.cwd(), "catalogos", "base44-farmacologia-2026-11-19.json");
 const pack = JSON.parse(readFileSync(filename, "utf8")) as {
   format: string;
   entities: Record<string, Array<Record<string, unknown>>>;
