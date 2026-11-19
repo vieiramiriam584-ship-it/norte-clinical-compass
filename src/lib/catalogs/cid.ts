@@ -26,7 +26,10 @@ export function parseCidCatalog(data: unknown, system: CidSystem): CidEntry[] {
     if (!isObject(node)) return;
     const code = first(node, ["codigo", "código", "code", "cid", "cod", "id", "Code"]);
     const name = first(node, ["descricao", "descrição", "description", "name", "nome", "title", "titulo", "título", "label", "display", "longTitle", "Description"]);
-    if (code && name && /^[a-z0-9][a-z0-9.\-\/ ]{0,32}$/i.test(code)) {
+    const validCode = (v: string) => system === "CID-10"
+      ? /^[A-Z][0-9]{2}(?:\.[0-9A-Z]{1,4})?$/i.test(v)
+      : /^(?=.*[0-9])[A-Z0-9][A-Z0-9.\-]{1,16}$/i.test(v);
+    if (code && name && validCode(code)) {
       const key = system + ":" + code.toUpperCase();
       if (!seen.has(key)) { seen.add(key); out.push({ system, code, name }); }
     }
@@ -38,7 +41,7 @@ export function parseCidCatalog(data: unknown, system: CidSystem): CidEntry[] {
     }
     if (!nested && !(code && name)) {
       for (const [k, v] of Object.entries(node)) {
-        if (typeof v === "string" && /^[a-z][a-z0-9.\-]{1,16}$/i.test(k)) {
+        if (typeof v === "string" && validCode(k)) {
           const key = system + ":" + k.toUpperCase();
           if (!seen.has(key)) { seen.add(key); out.push({ system, code: k, name: v.trim() }); }
         } else if (Array.isArray(v) || isObject(v)) visit(v, depth + 1);
