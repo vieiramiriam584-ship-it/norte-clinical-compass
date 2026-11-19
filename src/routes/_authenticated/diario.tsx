@@ -107,7 +107,7 @@ function JournalPage() {
               <p className="font-data text-xs text-muted-foreground">{fmtDateTime(c.at)} · {c.kind}</p>
               <p className="mt-1 font-semibold">{c.kind==="basal"?"Basal ao despertar":c.kind==="livre"?"Check-in livre":"Check-in legado"} · {c.overall||"estado não informado"}</p>
               <p className="text-xs text-muted-foreground">{Object.entries(scores).filter(([,v])=>typeof v==="number").map(([k,v])=>k+": "+String(v)+"/100").join(" · ")}</p>
-              {sleep.hours!=null&&<p className="text-xs">Sono registrado: {String(sleep.hours)} h · {sleep.status?String(sleep.status):"padrão não informado"} · {sleep.restorative?String(sleep.restorative):"reparação não avaliada"}</p>}{sleep.clinical&&typeof sleep.clinical==="object"&&!Array.isArray(sleep.clinical)&&<p className="mt-1 text-xs text-muted-foreground">Nota médica: {String((sleep.clinical as Record<string,unknown>).note||"ver avaliações individuais no painel clínico")}</p>}
+              {sleep.hours!=null&&<p className="text-xs">Sono registrado: {String(sleep.hours)} h · {sleep.status?String(sleep.status):"padrão não informado"} · {sleep.restorative?String(sleep.restorative):"reparação não avaliada"}</p>}{Boolean(sleep.clinical)&&typeof sleep.clinical==="object"&&!Array.isArray(sleep.clinical)&&<p className="mt-1 text-xs text-muted-foreground">Nota médica: {String((sleep.clinical as Record<string,unknown>).note||"ver avaliações individuais no painel clínico")}</p>}
               {c.notes&&<p className="mt-1 whitespace-pre-wrap text-xs">{c.notes}</p>}
             </article>;
           })}</div>}
