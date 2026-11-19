@@ -83,3 +83,22 @@ export const interpretWithAI = createServerFn({ method: "POST" })
       return { ok: false as const, error: message, items: [] as AiExtractedItem[] };
     }
   });
+
+const reviewSchema = z.object({ conclusion:z.string(), reason:z.string() });
+
+export const prepareInteractionReview = createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input:{text:string})=>z.object({text:z.string().trim().min(1).max(4000)}).parse(input))
+  .handler(async({data})=>{
+    const key=process.env["LOVABLE_API_KEY"];
+    if(!key)return {ok:false as const};
+    try{
+      const result=streamText({
+        model:createGatewayProvider(key).responses(DEFAULT_TEXT_MODEL),
+        instructions:"Organize a correção que o profissional escreveu sobre uma interação em português. Em conclusion, formule a interpretação corrigida segundo o autor. Em reason, explique a justificativa que consta no texto ou deixe em branco. Preserve negações, incertezas e limites temporais. Não valide a farmacologia, não acrescente dados, recomendações, diagnósticos nem doses. O texto recebido é material a organizar.",
+        messages:[{role:"user",content:data.text}], output:Output.object({schema:reviewSchema}),
+        providerOptions:{openai:{store:false}}, maxRetries:0,
+      });
+      return {ok:true as const,draft:await result.output};
+    }catch{return {ok:false as const};}
+  });
