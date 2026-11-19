@@ -21,7 +21,7 @@ function SessionsPage(){
   const mutate=useMutate();
   const [name,setName]=useState("");
   const [creating,setCreating]=useState(false);
-  const records=ws.journal.filter(j=>
+  const records=ws.journal.filter(j=>j.source_system!=="mood_diary").filter(j=>
     !j.archived && (ws.doses.some(d=>!d.archived && d.session_id===j.id) ||
     j.tags.includes("sessao") || j.source_system==="fracton" || j.source_label?.includes("Fracton")))
     .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));

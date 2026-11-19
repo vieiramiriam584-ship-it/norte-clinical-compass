@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
-  Activity, BookOpen, Brain, Compass, FlaskConical, GitCompare, HeartPulse, LayoutDashboard, LibraryBig, LineChart,
+  Moon, Activity, BookOpen, Brain, Compass, FlaskConical, GitCompare, HeartPulse, LayoutDashboard, LibraryBig, LineChart,
   LogOut, Network, Settings, Syringe, UserRound, Clock3, Layers3, ClipboardList, Plus, Grip,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -16,7 +16,8 @@ export const NAV = [
   { to: "/pacientes", label: "Paciente", icon: UserRound },
   { to: "/biblioteca", label: "Biblioteca farmacológica", icon: LibraryBig },
   { to: "/substancias", label: "Minhas substâncias", icon: FlaskConical },
-  { to: "/diario", label: "Diário", icon: BookOpen },
+  { to: "/diario", label: "Diário do humor", icon: BookOpen },
+  { to: "/diario-sono", label: "Diário do sono", icon: Moon },
   { to: "/exposicoes", label: "Exposições", icon: Syringe },
   { to: "/sessoes", label: "Sessões", icon: Layers3 },
   { to: "/curvas", label: "Gráficos e interações", icon: LineChart },
@@ -35,7 +36,7 @@ const BOTTOM = [
   { to: "/pacientes", label: "Paciente", icon: UserRound },
   { to: "/exposicoes", label: "Exposições", icon: Syringe },
   { to: "/curvas", label: "Curvas", icon: LineChart },
-  { to: "/diario", label: "Diário", icon: BookOpen },
+  { to: "/diario", label: "Humor", icon: BookOpen },
 ] as const;
 
 const isActive = (path: string, to: string) => path === to || path.startsWith(to + "/");

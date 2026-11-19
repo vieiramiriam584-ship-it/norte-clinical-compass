@@ -1,3 +1,4 @@
+import {DiaryIntelligence} from "@/components/journal/DiaryIntelligence";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { PatientAnalysisGate } from "@/components/patients/PatientAnalysisGate";
@@ -47,6 +48,7 @@ function ClinicalIntelligence() {
     <PageHeader eyebrow={patient.display_label||patient.code} title="Inteligência Clínica"
       description={`${doses.length} administrações · ${checks.length} check-ins · ${reports.length} avaliações clínicas por medicamento. Revisão longitudinal com origem e incertezas.`}/>
     <p className="text-sm text-muted-foreground">Este módulo gera hipóteses a partir de observações registradas e duração de tratamento; a <Link to="/inteligencia" className="underline">Inteligência Artificial</Link> é uma ferramenta separada para extrair dados de texto livre. Nenhuma inferência é diagnóstico ou atribuição causal automática.</p>
+    <DiaryIntelligence key={patient.id}/>
     <Section title="Evolução dos sintomas e do funcionamento" description="Diferenças descritivas entre o basal ao acordar e até sete observações posteriores. Pontuações maiores significam maior intensidade do atributo.">
       {!analysis.baseline&&<p className="text-sm">Ainda não há linha basal. Registre um <Link to="/diario" className="underline">check-in basal no diário</Link> para habilitar comparação.</p>}
       {analysis.baseline&&<p className="text-sm">Linha basal registrada em {new Date(analysis.baseline.at).toLocaleString("pt-BR")} · {analysis.followups.length} check-in(s) após o basal.</p>}

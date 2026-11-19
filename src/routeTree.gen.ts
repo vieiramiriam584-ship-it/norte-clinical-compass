@@ -18,6 +18,7 @@ import { Route as AuthenticatedComparadorRouteImport } from './routes/_authentic
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedCurvasRouteImport } from './routes/_authenticated/curvas'
 import { Route as AuthenticatedDiarioRouteImport } from './routes/_authenticated/diario'
+import { Route as AuthenticatedDiarioSonoRouteImport } from './routes/_authenticated/diario-sono'
 import { Route as AuthenticatedExposicoesRouteImport } from './routes/_authenticated/exposicoes'
 import { Route as AuthenticatedFontesRouteImport } from './routes/_authenticated/fontes'
 import { Route as AuthenticatedInteligenciaRouteImport } from './routes/_authenticated/inteligencia'
@@ -77,6 +78,11 @@ const AuthenticatedCurvasRoute = AuthenticatedCurvasRouteImport.update({
 const AuthenticatedDiarioRoute = AuthenticatedDiarioRouteImport.update({
   id: '/diario',
   path: '/diario',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedDiarioSonoRoute = AuthenticatedDiarioSonoRouteImport.update({
+  id: '/diario-sono',
+  path: '/diario-sono',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedExposicoesRoute = AuthenticatedExposicoesRouteImport.update({
@@ -174,6 +180,7 @@ export interface FileRoutesByFullPath {
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/curvas': typeof AuthenticatedCurvasRoute
   '/diario': typeof AuthenticatedDiarioRoute
+  '/diario-sono': typeof AuthenticatedDiarioSonoRoute
   '/exposicoes': typeof AuthenticatedExposicoesRoute
   '/fontes': typeof AuthenticatedFontesRoute
   '/inteligencia': typeof AuthenticatedInteligenciaRoute
@@ -199,6 +206,7 @@ export interface FileRoutesByTo {
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/curvas': typeof AuthenticatedCurvasRoute
   '/diario': typeof AuthenticatedDiarioRoute
+  '/diario-sono': typeof AuthenticatedDiarioSonoRoute
   '/exposicoes': typeof AuthenticatedExposicoesRoute
   '/fontes': typeof AuthenticatedFontesRoute
   '/inteligencia': typeof AuthenticatedInteligenciaRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/curvas': typeof AuthenticatedCurvasRoute
   '/_authenticated/diario': typeof AuthenticatedDiarioRoute
+  '/_authenticated/diario-sono': typeof AuthenticatedDiarioSonoRoute
   '/_authenticated/exposicoes': typeof AuthenticatedExposicoesRoute
   '/_authenticated/fontes': typeof AuthenticatedFontesRoute
   '/_authenticated/inteligencia': typeof AuthenticatedInteligenciaRoute
@@ -253,6 +262,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/curvas'
     | '/diario'
+    | '/diario-sono'
     | '/exposicoes'
     | '/fontes'
     | '/inteligencia'
@@ -278,6 +288,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/curvas'
     | '/diario'
+    | '/diario-sono'
     | '/exposicoes'
     | '/fontes'
     | '/inteligencia'
@@ -304,6 +315,7 @@ export interface FileRouteTypes {
     | '/_authenticated/configuracoes'
     | '/_authenticated/curvas'
     | '/_authenticated/diario'
+    | '/_authenticated/diario-sono'
     | '/_authenticated/exposicoes'
     | '/_authenticated/fontes'
     | '/_authenticated/inteligencia'
@@ -391,6 +403,13 @@ declare module '@tanstack/react-router' {
       path: '/diario'
       fullPath: '/diario'
       preLoaderRoute: typeof AuthenticatedDiarioRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/diario-sono': {
+      id: '/_authenticated/diario-sono'
+      path: '/diario-sono'
+      fullPath: '/diario-sono'
+      preLoaderRoute: typeof AuthenticatedDiarioSonoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/exposicoes': {
@@ -521,6 +540,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedCurvasRoute: typeof AuthenticatedCurvasRoute
   AuthenticatedDiarioRoute: typeof AuthenticatedDiarioRoute
+  AuthenticatedDiarioSonoRoute: typeof AuthenticatedDiarioSonoRoute
   AuthenticatedExposicoesRoute: typeof AuthenticatedExposicoesRoute
   AuthenticatedFontesRoute: typeof AuthenticatedFontesRoute
   AuthenticatedInteligenciaRoute: typeof AuthenticatedInteligenciaRoute
@@ -543,6 +563,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedCurvasRoute: AuthenticatedCurvasRoute,
   AuthenticatedDiarioRoute: AuthenticatedDiarioRoute,
+  AuthenticatedDiarioSonoRoute: AuthenticatedDiarioSonoRoute,
   AuthenticatedExposicoesRoute: AuthenticatedExposicoesRoute,
   AuthenticatedFontesRoute: AuthenticatedFontesRoute,
   AuthenticatedInteligenciaRoute: AuthenticatedInteligenciaRoute,

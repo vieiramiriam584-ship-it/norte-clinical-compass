@@ -17,8 +17,8 @@ type MedicationAssessment = { medicationId:string; medicationName:string; impres
 const EMPTY_MED = {medicationId:"",medicationName:"",impression:"indeterminado",symptom:"",onset:"desconhecido",note:""};
 const num = (v:string) => v.trim() ? Number(v.replace(",", ".")) : null;
 const fields = Object.entries(CLINICAL_SCORE_FIELDS);
-export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,initialMode="livre"}:{
-  trigger:ReactNode;relatedDoseIds?:string[];patientId?:string;initialMode?:Mode;
+export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSleep=true,initialMode="livre"}:{
+  trigger:ReactNode;relatedDoseIds?:string[];patientId?:string;includeSleep?:boolean;initialMode?:Mode;
 }){
   const mutate=useMutate(), patientMutate=usePatientMutate();
   const {patient}=useApp();
@@ -95,7 +95,7 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,initialMo
           <option value="bem">Bem</option><option value="regular">Regular</option><option value="mal">Mal</option><option value="muito_mal">Muito mal</option>
         </select></label>
       </div>
-      <fieldset className="space-y-2 rounded-lg border p-3">
+      {includeSleep&&<fieldset className="space-y-2 rounded-lg border p-3">
         <legend className="px-1 text-sm font-semibold">{mode==="basal"?"Sono anterior ao despertar":"Sono e fadiga (preencha se pertinente)"}</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <label className="text-xs">Horas dormidas<Input type="number" min="0" max="24" step=".25" value={hours} onChange={e=>setHours(e.target.value)}/></label>
@@ -114,7 +114,7 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,initialMo
           </select></label>
         </div>
         <label className="block text-xs">Descrição do sono: pesadelos, despertares, sonolência matinal, horários, fatores ambientais<Textarea rows={2} value={sleepContext} onChange={e=>setSleepContext(e.target.value)}/></label>
-      </fieldset>
+      </fieldset>}
       <fieldset className="rounded-lg border p-3">
         <legend className="px-1 text-sm font-semibold">Sintomas e funcionamento · escalas 0–100</legend>
         <p className="mb-2 text-xs text-muted-foreground">Selecione somente os itens efetivamente avaliados. Valores maiores significam MAIS daquele atributo (inclusive ansiedade ou insônia).</p>

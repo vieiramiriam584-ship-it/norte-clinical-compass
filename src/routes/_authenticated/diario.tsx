@@ -20,9 +20,10 @@ export const Route = createFileRoute("/_authenticated/diario")({
 });
 
 type TimedNote = { at: string; text: string };
-const RATING_KEYS = ["Humor", "Ansiedade", "Energia", "Sono", "Foco"];
+const RATING_KEYS = ["Bem-estar", "Ansiedade", "Energia", "Foco", "Tristeza", "Irritabilidade", "Prazer", "Motivação", "Ruminação", "Impulsividade", "Solidão", "Prejuízo nas atividades"];
 
 function JournalDialog({ entry, trigger }: { entry?: JournalRow; trigger: ReactNode }) {
+  const {patient}=useApp();
   const mutate = useMutate();
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<Partial<JournalRow>>({});
@@ -34,6 +35,8 @@ function JournalDialog({ entry, trigger }: { entry?: JournalRow; trigger: ReactN
     if (!String(v.title ?? "").trim() && !String(v.body ?? "").trim()) { toast.error("Escreva um título ou texto."); return; }
     const p: Partial<JournalRow> = { ...v };
     for (const k of ["id", "user_id", "created_at", "updated_at"] as const) delete p[k];
+    if(!patient){toast.error("Selecione o paciente para registrar o relato.");return;}
+    if(!entry){p.source_system="mood_diary";p.legacy_payload={patient_id:patient.id};}
     if (entry) p.change_reason = reason || null;
     try { await mutate(() => (entry ? updateRow("journal_entries", entry.id, p) : insertRow("journal_entries", p as never))); toast.success("Entrada salva."); setOpen(false); } catch (e) { toast.error((e as Error).message); }
   };
@@ -45,13 +48,13 @@ function JournalDialog({ entry, trigger }: { entry?: JournalRow; trigger: ReactN
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Título"><Input value={v.title ?? ""} onChange={(e) => setV({ ...v, title: e.target.value })} /></Field>
           <Field label="Data e horário"><Input type="datetime-local" value={toLocalInput(v.at)} onChange={(e) => e.target.value && setV({ ...v, at: fromLocalInput(e.target.value) })} /></Field>
-          <Field label="Texto" className="sm:col-span-2"><Textarea rows={6} value={v.body ?? ""} onChange={(e) => setV({ ...v, body: e.target.value })} /></Field>
+          <Field label="Relato livre · como foi seu dia?" className="sm:col-span-2"><Textarea rows={6} value={v.body ?? ""} onChange={(e) => setV({ ...v, body: e.target.value })} /></Field>
           <Field label="Local"><Input value={v.location ?? ""} onChange={(e) => setV({ ...v, location: e.target.value })} /></Field>
           <Field label="Natureza"><select className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm" value={v.data_nature ?? "relatado"} onChange={(e) => setV({ ...v, data_nature: e.target.value })}>{DATA_NATURES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}</select></Field>
           <Field label="Tags" className="sm:col-span-2"><ListInput value={v.tags ?? []} onChange={(t) => setV({ ...v, tags: t })} /></Field>
         </div>
         <div>
-          <p className="eyebrow mb-2">Autoavaliação 0–100 (opcional)</p>
+          <p className="eyebrow mb-2">Autoavaliação opcional · 0 = mínimo, 100 = máximo de cada item</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {[...new Set([...RATING_KEYS, ...Object.keys(ratings)])].map((k) => (
               ratings[k] === undefined
@@ -79,6 +82,7 @@ function JournalDialog({ entry, trigger }: { entry?: JournalRow; trigger: ReactN
 
 function JournalPage() {
   const { ws, isLoading } = useApp();
+  const moodChecks=ws.checkins.filter(c=>!(c.sleep && typeof c.sleep==='object' && !Array.isArray(c.sleep) && c.sleep.diary==='night'));
   const mutate = useMutate();
   const [q, setQ] = useState("");
   const [fav, setFav] = useState(false);
@@ -90,24 +94,24 @@ function JournalPage() {
   if (isLoading) return <LoadingBlock />;
   return (
     <div>
-      <PageHeader eyebrow="Registro narrativo" title="Diário" description="Registro narrativo, check-in basal ao acordar e check-ins livres a qualquer momento, sem criar sessões. Os dados alimentam a Inteligência Clínica."
-        actions={<div className="flex flex-wrap gap-2"><MoodCheckinDialog initialMode="basal" trigger={<Button variant="secondary">+ Check-in basal</Button>}/><MoodCheckinDialog initialMode="livre" trigger={<Button variant="outline">+ Check-in livre</Button>}/><JournalDialog trigger={<Button><Plus />Nova entrada</Button>} /></div>} />
+      <PageHeader eyebrow="Registro narrativo" title="Diário do humor" description="Escreva livremente e avalie como se sentiu e como isso afetou suas atividades."
+        actions={<div className="flex flex-wrap gap-2"><MoodCheckinDialog includeSleep={false} initialMode="basal" trigger={<Button variant="secondary">+ Check-in basal</Button>}/><MoodCheckinDialog includeSleep={false} initialMode="livre" trigger={<Button variant="outline">+ Check-in livre</Button>}/><JournalDialog trigger={<Button><Plus />Nova entrada</Button>} /></div>} />
       <div className="mb-4 flex flex-wrap gap-2">
         <div className="relative min-w-64 flex-1"><Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="Buscar no diário" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <Button variant={fav ? "secondary" : "ghost"} onClick={() => setFav(!fav)}><Star />Favoritas</Button>
         <Button variant={archived ? "secondary" : "ghost"} onClick={() => setArchived(!archived)}><Archive />{archived ? "Arquivadas" : "Ativas"}</Button>
       </div>
       <section className="mb-5 rounded-lg border border-border p-4">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-serif text-lg font-semibold">Diário de humor e sono</h2><span className="text-xs text-muted-foreground">{ws.checkins.length} check-ins registrados</span></div>
-        {!ws.checkins.length?<p className="text-sm text-muted-foreground">Nenhum check-in. Registre um basal ao acordar e quantos check-ins livres desejar, sem sessão.</p>:
-          <div className="grid gap-2 md:grid-cols-2">{[...ws.checkins].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,20).map(c=>{
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-serif text-lg font-semibold">Check-ins de humor</h2><span className="text-xs text-muted-foreground">{moodChecks.length} check-ins registrados</span></div>
+        {!moodChecks.length?<p className="text-sm text-muted-foreground">Nenhum check-in. Registre um basal ao acordar e quantos check-ins livres desejar, sem sessão.</p>:
+          <div className="grid gap-2 md:grid-cols-2">{[...moodChecks].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,20).map(c=>{
             const scores=(c.scores&&typeof c.scores==="object"&&!Array.isArray(c.scores))?c.scores as Record<string,unknown>:{};
             const sleep=(c.sleep&&typeof c.sleep==="object"&&!Array.isArray(c.sleep))?c.sleep as Record<string,unknown>:{};
             return <article key={c.id} className="rounded border border-border p-3 text-sm">
               <p className="font-data text-xs text-muted-foreground">{fmtDateTime(c.at)} · {c.kind}</p>
               <p className="mt-1 font-semibold">{c.kind==="basal"?"Basal ao despertar":c.kind==="livre"?"Check-in livre":"Check-in legado"} · {c.overall||"estado não informado"}</p>
               <p className="text-xs text-muted-foreground">{Object.entries(scores).filter(([,v])=>typeof v==="number").map(([k,v])=>k+": "+String(v)+"/100").join(" · ")}</p>
-              {sleep.hours!=null&&<p className="text-xs">Sono registrado: {String(sleep.hours)} h · {sleep.status?String(sleep.status):"padrão não informado"} · {sleep.restorative?String(sleep.restorative):"reparação não avaliada"}</p>}{Boolean(sleep.clinical)&&typeof sleep.clinical==="object"&&!Array.isArray(sleep.clinical)&&<p className="mt-1 text-xs text-muted-foreground">Nota médica: {String((sleep.clinical as Record<string,unknown>).note||"ver avaliações individuais no painel clínico")}</p>}
+              {Boolean(sleep.clinical)&&typeof sleep.clinical==="object"&&!Array.isArray(sleep.clinical)&&<p className="mt-1 text-xs text-muted-foreground">Nota médica: {String((sleep.clinical as Record<string,unknown>).note||"ver avaliações individuais no painel clínico")}</p>}
               {c.notes&&<p className="mt-1 whitespace-pre-wrap text-xs">{c.notes}</p>}
             </article>;
           })}</div>}
