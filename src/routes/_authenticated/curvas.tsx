@@ -88,10 +88,10 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
     return {administeredMs:at,clinicalEndMs:markers?.afterEffectsEndMs??markers?.offsetEndMs,
       pkTailEndMs:markers?.tailEndMs};
   });
-  const window=planCurveViewport(focusEvents,referenceMs,windowMode,
+  const viewport=planCurveViewport(focusEvents,referenceMs,windowMode,
     {hours:sessionId?Math.max(hours,Math.min(720,Math.ceil((latest-earliest)/H)+12)):hours,
      endMs:Number.isFinite(requestedEnd)?requestedEnd:null});
-  const {startMs,endMs}=window;
+  const {startMs,endMs}=viewport;
   const cursorMs = Math.max(startMs,Math.min(endMs,cursorValue ?? referenceMs));
 
   const candidates = useMemo(() => sourceDoses
