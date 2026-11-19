@@ -216,7 +216,9 @@ export function phaseMarkers(data: AppData, doseId: string): PhaseMarkers | null
 }
 
 export function sampleTimes(startMs: number, endMs: number, points = 240): number[] {
-  const step = Math.max(MIN, (endMs - startMs) / points);
+  // Short-onset effects may evolve within minutes. Preserve second-level sampling
+  // for narrow windows without inflating the point count on multiday charts.
+  const step = Math.max(5_000, (endMs - startMs) / Math.max(1,points));
   const out: number[] = [];
   for (let t = startMs; t <= endMs; t += step) out.push(Math.round(t));
   return out;
