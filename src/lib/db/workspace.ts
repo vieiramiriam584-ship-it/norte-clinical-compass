@@ -12,7 +12,7 @@ export type Insert<T extends TableName> = PublicTables[T]["Insert"];
 export type Update<T extends TableName> = PublicTables[T]["Update"];
 
 export type SubstanceRow = Row<"substances">;
-export type DoseRow = Row<"dose_entries"> & { meal_context?: {state?:string; type?:string; minutes_before?:string} };
+export type DoseRow = Row<"dose_entries"> & { meal_context?: {state?:string; type?:string; minutes_before?:string; caffeine?:string; caffeine_mg?:string; caffeine_minutes?:string} };
 export type VitalRow = Row<"vital_signs">;
 export type RuleRow = Row<"interaction_rules">;
 export type ParticipantRow = Row<"interaction_participants">;
