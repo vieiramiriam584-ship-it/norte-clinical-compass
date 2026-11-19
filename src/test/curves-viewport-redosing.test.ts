@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planCurveViewport, temporalEnvelopeAt } from "@/lib/engine/curve-viewport";
-import { buildPkSeries, pkValueAt, pdValueAt, sampleTimes } from "@/lib/engine/curves";
+import { buildPdModels, buildPkSeries, pkValueAt, pdValueAt, sampleTimes } from "@/lib/engine/curves";
 import { buildReferenceSubstances } from "@/lib/pharma/catalog-seeds";
 import type {AppData,CurveProfile,DoseLog} from "@/lib/pharma/types";
 
@@ -61,6 +61,37 @@ describe("continuidade de efeitos não é soma PD",()=>{
    expect(envelope).toBeGreaterThan(0);
    expect(envelope).toBeLessThanOrEqual(1);
    expect(envelope).toBeCloseTo(Math.max(pdValueAt(a,t)/80,pdValueAt(b,t)/80),10);
+ });
+});
+describe("formatos temporais por fases documentadas",()=>{
+ it("subida muito rápida e declínio breve têm perfil distinto de um efeito gradual prolongado",()=>{
+   const common={startMs:base,intensity:100,key:"",doseId:"d",substanceId:"s",
+     substanceName:"Exemplo",effect:"tempo",category:"",kind:"modelo_de_fases" as const,
+     source:"https://example.org/",notes:[],residualEnd:null};
+   const fast={...common,onset:0.2,comeUpEnd:2,peakEnd:12,offsetEnd:30};
+   const slow={...common,onset:30,comeUpEnd:90,peakEnd:360,offsetEnd:720};
+   expect(pdValueAt(fast,base+5*60_000)).toBe(100);
+   expect(pdValueAt(fast,base+35*60_000)).toBe(0);
+   expect(pdValueAt(slow,base+20*60_000)).toBe(0);
+   expect(pdValueAt(slow,base+4*H)).toBe(100);
+   expect(pdValueAt(slow,base+10*H)).toBeGreaterThan(0);
+   expect(pdValueAt(slow,base+12*H)).toBe(0);
+ });
+ it("forma qualitativa pode existir sem efeito 0–100, mas exige fases e fonte",()=>{
+   const seed=buildReferenceSubstances().find(s=>s.id==="seed-clonidine")!;
+   const p={...seed.curveProfiles![0]!,effectOnsetMin:30,effectOnsetMax:60,
+     comeUpDurationMin:45,comeUpDurationMax:60,peakDurationMin:180,peakDurationMax:240,
+     offsetDurationMin:240,offsetDurationMax:360,
+     effectTimelineSource:"https://example.org/observational-timeline"};
+   const d=dose("only-phase",base);
+   const data=dataFor(p,[d]);
+   const ws={effects:[],pdProfiles:[]} as Parameters<typeof buildPdModels>[0];
+   const result=buildPdModels(ws,data,[d.id]);
+   expect(result.models).toHaveLength(1);
+   expect(result.models[0]?.effect).toMatch(/qualitativa/);
+   expect(result.models[0]?.notes.join(" ")).toMatch(/não eficácia/);
+   const unavailable=buildPdModels(ws,dataFor({...p,effectTimelineSource:""},[d]),[d.id]);
+   expect(unavailable.models).toHaveLength(0);
  });
 });
 describe("sobreposição PK depende de validação e dose escalável",()=>{
