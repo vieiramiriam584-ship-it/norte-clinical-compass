@@ -46,6 +46,17 @@ export function convertToMinutes(value:number,unit:TimeUnit):number{return value
 export function convertFromMinutes(value:number|null|undefined,unit:TimeUnit):number|null{
  return value==null?null:Number((value/factorFor(unit)).toPrecision(10));
 }
+/** Presence is inferred from documented numeric values, never from a guessed clinical effect. */
+export function hasDocumentedTemporalInterval(row:Partial<CurveRow>,key:string):boolean{
+ return temporalFieldValue(row,key,"min")!==null || temporalFieldValue(row,key,"max")!==null;
+}
+export function temporalDisplayPair(row:Partial<CurveRow>,key:string,unit:TimeUnit):{min:number|null;max:number|null}{
+ return {min:convertFromMinutes(temporalFieldValue(row,key,"min"),unit),max:convertFromMinutes(temporalFieldValue(row,key,"max"),unit)};
+}
+export function isOptionalTemporalFieldActive(row:Partial<CurveRow>, field:TemporalField, explicitlyEnabled?:boolean):boolean{
+ return !field.optional || Boolean(explicitlyEnabled ?? hasDocumentedTemporalInterval(row,field.key));
+}
+
 export function temporalFieldValue(row:Partial<CurveRow>,key:string,bound:"min"|"max"):number|null{
  const obj=row as unknown as Record<string,unknown>;
  const v=obj[key+"_"+bound];
