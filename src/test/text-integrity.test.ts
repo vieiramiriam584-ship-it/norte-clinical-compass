@@ -14,3 +14,17 @@ describe("persistência integral de narrativas", () => {
     expect(() => assertTextPersisted("substances", { notes: big }, { notes: big.slice(0, 1000) })).toThrow(/integralmente/);
   });
 });
+
+
+describe("integridade dos horários de sessão e exposição", () => {
+  it.each(["journal_entries", "dose_entries"])("aceita o mesmo instante em %s", table => {
+    expect(() => assertTextPersisted(table, {at:"2026-11-19T08:28:00.000-03:00"},
+      {at:"2026-11-19T11:28:00+00:00"})).not.toThrow();
+  });
+  it("detecta diferenças de fuso e precisão e preserva texto literal", () => {
+    const at = "2026-11-19T11:28:00.123456Z";
+    expect(findTextMismatches({at}, {at:"2026-11-19T11:28:00.123457Z"})).toEqual(["at"]);
+    expect(findTextMismatches({at}, {at:"2026-11-19T11:28:00.123456-03:00"})).toEqual(["at"]);
+    expect(findTextMismatches({notes:at}, {notes:at.replace("Z","+00:00")})).toEqual(["notes"]);
+  });
+});

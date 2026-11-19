@@ -26,6 +26,7 @@ const blank = (): Draft => ({
 
 /** Formulário de exposição. Nunca pré-preenche nem sugere quantidade. */
 export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId }: { ws: Workspace; dose?: DoseRow | null; trigger: ReactNode; onSaved?: (d: DoseRow, patientId?: string | null) => void; preset?: Draft; presetPatientId?: string }) {
+  const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<Draft>(blank());
   const [reason, setReason] = useState("");
@@ -63,6 +64,8 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
     };
     for (const k of ["id", "user_id", "created_at", "updated_at"] as const) delete payload[k];
     if (dose) payload.change_reason = reason || null;
+    if (saving) return;
+    setSaving(true);
     let createdSessionId: string | null = null;
     try {
       const { id: patientChoice } = await requireAccountPatient();
@@ -96,12 +99,14 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
         catch { toast.error("A exposição falhou e a sessão criada precisa de revisão."); }
       }
       toast.error((e as Error).message);
+    } finally {
+      setSaving(false);
     }
   };
   const compat = curves.filter((c) => (!v.route || normalize(c.route) === normalize(v.route)));
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={next => { if (!saving) setOpen(next); }}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto">
         <DialogHeader><DialogTitle className="font-serif text-xl">{dose ? "Editar exposição" : "Registrar exposição"}</DialogTitle></DialogHeader>
@@ -181,8 +186,9 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
           </div>
           {dose && <Field label="Motivo da correção (opcional)" className="md:col-span-2"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
         </div>
-        <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button><Button onClick={save}>Salvar</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" disabled={saving} onClick={() => setOpen(false)}>Cancelar</Button><Button disabled={saving} onClick={save}>{saving ? "Salvando…" : "Salvar"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
+
