@@ -1,3 +1,4 @@
+import { requireAccountPatient } from "@/lib/db/account-patient";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -30,11 +31,11 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const [reason, setReason] = useState("");
   const pq=usePatientWorkspace();
   const patientMutate=usePatientMutate();
-  const [patientChoice,setPatientChoice]=useState("");
+
   const [sessionChoice, setSessionChoice] = useState("__none__");
   const [newSessionName, setNewSessionName] = useState("");
   const mutate = useMutate();
-  useEffect(() => { if (open) { setV(dose ? { ...dose } : { ...blank(), ...preset }); setReason(""); setSessionChoice(dose?.session_id ?? preset?.session_id ?? "__none__"); setNewSessionName(""); setPatientChoice(presetPatientId ?? (dose ? pq.data?.exposures.find(x=>x.dose_entry_id===dose.id)?.patient_id : "") ?? ""); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { setV(dose ? { ...dose } : { ...blank(), ...preset }); setReason(""); setSessionChoice(dose?.session_id ?? preset?.session_id ?? "__none__"); setNewSessionName(""); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (p: Draft) => setV((x) => ({ ...x, ...p }));
   const sub = ws.substances.find((s) => s.id === v.substance_id);
   const forms = ws.formulations.filter((f) => f.substance_id === v.substance_id);
@@ -64,6 +65,8 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
     if (dose) payload.change_reason = reason || null;
     let createdSessionId: string | null = null;
     try {
+      const { id: patientChoice } = await requireAccountPatient();
+      if (presetPatientId && presetPatientId !== patientChoice) throw new Error("Perfil indisponível.");
       if (sessionChoice === "__new__" || sessionChoice === "__auto__") {
         const name = sessionChoice === "__auto__"
           ? `Sessão ${new Date(v.at || Date.now()).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`
@@ -156,13 +159,6 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
           </>}
           <Field label="Contexto"><Input value={v.context ?? ""} onChange={(e) => set({ context: e.target.value })} placeholder="ex.: em jejum, após refeição" /></Field>
           <Field label="Origem da informação"><select className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm" value={v.information_origin ?? "relatado"} onChange={(e) => set({ information_origin: e.target.value })}>{DATA_NATURES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}</select></Field>
-          <Field label="Paciente" hint="Obrigatório para análises individualizadas. Se não selecionar, o histórico ficará sem paciente.">
-            <select className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm" value={patientChoice} onChange={e=>setPatientChoice(e.target.value)}>
-              <option value="">Não atribuído — não participa de análises por paciente</option>
-              {(pq.data?.patients ?? []).filter(p=>!p.archived).map(p=><option key={p.id} value={p.id}>{p.code} · {p.display_label}</option>)}
-            </select>
-            {dose && pq.data?.exposures.some(x=>x.dose_entry_id===dose.id)&&<p className="mt-1 text-xs text-muted-foreground">Exposição já vinculada: para mudar o paciente, desvincule primeiro no prontuário atual.</p>}
-          </Field>
           <Field label="Sessão" hint="Escolha uma sessão existente ou crie com apenas um nome.">
             <select className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm" value={sessionChoice} onChange={(e)=>setSessionChoice(e.target.value)}>
               <option value="__none__">Sem sessão</option>

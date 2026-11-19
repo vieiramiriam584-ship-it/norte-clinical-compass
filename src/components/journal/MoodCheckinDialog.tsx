@@ -1,3 +1,4 @@
+import { requireAccountPatient } from "@/lib/db/account-patient";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,8 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId}:{trigger
   const save=async()=>{
     setBusy(true);
     try{
+      const {id: activeId}=await requireAccountPatient();
+      if(patientId && patientId !== activeId) throw new Error("Perfil indisponível.");
       const user=await currentUser();
       const sleep = {
         hours:hours.trim()===""?null:Number(hours),
@@ -41,7 +44,7 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId}:{trigger
         scores:{humor:mood,ansiedade:anxiety,energia:energy,qualidade_sono:sleepQuality},
         sleep,related_dose_ids:relatedDoseIds,
       }));
-      if(patientId){try{await patientMutate(()=>assignCheckin(patientId,saved.id));}
+      {try{await patientMutate(()=>assignCheckin(activeId,saved.id));}
         catch(e){toast.error("Check-in salvo, mas não foi vinculado ao paciente: "+(e as Error).message);setOpen(false);return;}}
       toast.success("Check-in de humor registrado.");
       setOpen(false);setNotes("");

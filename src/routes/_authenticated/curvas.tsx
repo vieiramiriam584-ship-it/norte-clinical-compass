@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Disclaimer, EmptyState, LoadingBlock, PageHeader, Section } from "@/components/kit";
 import { useApp } from "@/lib/db/use-app";
-import { usePatientWorkspace } from "@/lib/db/patients";
+import { PatientAnalysisGate } from "@/components/patients/PatientAnalysisGate";
 import { buildPdModels, buildPkSeries, pdValueAt, phaseMarkers, pkValueAt, sampleTimes, type PkSeries } from "@/lib/engine/curves";
 import { fmtDateTime } from "@/lib/format";
 import { Slider } from "@/components/ui/slider";
@@ -23,23 +23,8 @@ export const Route = createFileRoute("/_authenticated/curvas")({
   component: CurvesLanding,
 });
 
-function CurvesLanding(){
-  const q=usePatientWorkspace();
-  if(q.isLoading)return <LoadingBlock/>;
-  if(q.error)return <p role="alert" className="text-destructive">Não foi possível carregar o escopo de pacientes: {String(q.error)}</p>;
-  const patients=q.data?.patients.filter(p=>!p.archived)??[];
-  if(!patients.length)return <CurvesPage/>;
-  return <div>
-    <PageHeader eyebrow="Curvas PK/PD" title="Escolha o paciente" description="Em um ambiente com vários pacientes, não é seguro combinar automaticamente doses, check-ins e contexto clínico de pessoas diferentes. Abra o prontuário para visualizar a curva individual e suas interações."/>
-    <div className="grid gap-3 sm:grid-cols-2">
-      {patients.map(p=><div key={p.id} className="rounded-xl border border-border bg-card p-4">
-        <p className="text-xs text-muted-foreground">{p.code}</p>
-        <h2 className="font-semibold">{p.display_label||"Paciente"}</h2>
-        <Button className="mt-3 w-full" asChild><Link to="/pacientes/$patientId" params={{patientId:p.id}} hash="curvas">Abrir curvas e interações individuais</Link></Button>
-      </div>)}
-    </div>
-    <p className="mt-4 text-xs text-muted-foreground">Exposições históricas ainda não atribuídas permanecem preservadas e podem ser vinculadas manualmente no prontuário correto.</p>
-  </div>;
+function CurvesLanding() {
+  return <PatientAnalysisGate area="Curvas"><CurvesPage /></PatientAnalysisGate>;
 }
 
 const H = 3_600_000;
@@ -70,10 +55,10 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const requestedEnd = endIso ? Date.parse(endIso) : NaN;
   const now = Date.now();
   // The main view always means NOW. Browsing old records requires explicit session or date.
-  const endMs = Number.isFinite(requestedEnd) ? requestedEnd : (sessionId ? latest+6*H : now+2*H);
+  const endMs = Number.isFinite(requestedEnd) ? requestedEnd : (sessionId || includeHistory ? latest+2*H : now+2*H);
   const spanHours = sessionId ? Math.max(hours, Math.min(720,Math.ceil((latest-earliest)/H)+12)) : hours;
   const startMs = endMs - spanHours*H;
-  const cursorMs = Math.max(startMs,Math.min(endMs,cursorValue ?? (sessionId ? latest : now)));
+  const cursorMs = Math.max(startMs,Math.min(endMs,cursorValue ?? (sessionId || includeHistory ? latest : now)));
 
   const candidates = useMemo(() => sourceDoses
     .filter(d => {const t=Date.parse(d.at);return Number.isFinite(t)&&t<=endMs&&t>=startMs-30*24*H;})
@@ -147,8 +132,8 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
 
 
       {!sessionId && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-xs">
-        <div><strong>Agora · registros temporalmente relevantes</strong><span className="ml-2 text-muted-foreground">{doses.length} recentes · {residualDoses.length} residuais em revisão</span></div>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>setIncludeHistory(e.target.checked)}/>Exibir histórico no gráfico</label>
+        <div><strong>{includeHistory ? "Histórico · última exposição" : "Agora · registros temporalmente relevantes"}</strong><span className="ml-2 text-muted-foreground">{doses.length} recentes · {residualDoses.length} residuais em revisão</span></div>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>}
       <Section className="mt-4" title="Gráfico integrado: linha do tempo" description="Linhas sólidas: exposição PK relativa ao pico de cada perfil, sem unidade clínica; linhas tracejadas: PD somente quando documentada. Pontos na base: registros de administração mesmo sem curva. Arraste a régua vertical ou toque no gráfico.">
         {!doses.length ? <p className="text-sm text-muted-foreground">Nenhuma exposição classificada como recente/atual neste instante. Registros antigos permanecem disponíveis ao ativar “Exibir histórico no gráfico”.</p> : <>

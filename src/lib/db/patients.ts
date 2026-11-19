@@ -67,6 +67,14 @@ export async function updatePatient(id:string, v:Partial<T["clinical_patients"][
   if(error||!data)throw new Error(error?.message||"Erro ao salvar contexto clínico.");
   return data;
 }
+export async function deleteArchivedPatient(id: string) {
+  const userId = await ensureUser();
+  const { error, data } = await supabase.from("clinical_patients").delete()
+    .eq("id", id).eq("user_id", userId).eq("archived", true).select("id").single();
+  if (error?.code === "23503") throw new Error("Há tratamento ou estoque vinculado. O perfil continua desativado e o histórico foi preservado.");
+  if (error || !data) throw new Error(error?.message ?? "Cadastro não encontrado.");
+}
+
 export async function assignDose(patientId:string,doseId:string):Promise<void>{
   const user_id=await ensureUser();
   const {error}=await supabase.from("patient_exposure_links").insert({user_id,patient_id:patientId,dose_entry_id:doseId});

@@ -6,7 +6,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { LoadingBlock, Section } from "@/components/kit";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAccountPatient, selectAccountPatient } from "@/lib/db/account-patient";
-import { createPatient, updatePatient, patientQueryKey } from "@/lib/db/patients";
+import { PatientDiagnosesPanel } from "./PatientDiagnosesPanel";
+import { TreatmentInventoryPanel } from "./TreatmentInventoryPanel";
+import { patientSettings } from "@/lib/db/patient-scope";
+import { deleteArchivedPatient, createPatient, updatePatient, patientQueryKey } from "@/lib/db/patients";
 import { invalidateWorkspace } from "@/lib/db/workspace";
 
 export function AccountProfile() {
@@ -24,17 +27,26 @@ export function AccountProfile() {
    <label className="block text-sm">Nome de exibição<Input defaultValue={p.display_label} onChange={e=>setLabel(e.target.value)}/></label>
    <Button disabled={busy} onClick={()=>void run(()=>updatePatient(p.id,{display_label:label||p.display_label}))}>Salvar nome</Button>
    {(["psychiatric","neurodevelopmental","cognitive_baseline","substance_use_history","current_treatment","risk_history","safety_plan","care_notes"] as const).map((k,i)=><label className="block text-sm" key={k}>{["História psiquiátrica","Neurodesenvolvimento","Linha de base cognitiva","História de substâncias","Tratamento atual","História de risco","Plano de segurança","Notas clínicas"][i]}<Textarea defaultValue={p[k]} onBlur={e=>{if(e.target.value!==p[k])void run(()=>updatePatient(p.id,{[k]:e.target.value}));}}/></label>)}
+   <PatientDiagnosesPanel patientId={p.id} existing={p.confirmed_diagnoses}/>
+   {q.account && <TreatmentInventoryPanel patientId={p.id} ws={q.account}/>}
+   <label className="flex gap-2 text-sm"><input type="checkbox" disabled={busy}
+     checked={patientSettings(q.account?.profile?.settings).account_history_patient_id===p.id}
+     onChange={e=>{const checked=e.target.checked; void run(()=>selectAccountPatient(p.id,checked));}}/>
+     Incluir os registros sem vínculo da conta que reconheço como pertencentes a este perfil.</label>
    <p className="text-sm text-muted-foreground">Excluir desativa o perfil. Exposições, notas, tratamentos e vínculos permanecem guardados; análises ficam indisponíveis até definir um perfil. Nenhum histórico é apagado.</p>
    <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/>Confirmo a desativação do perfil, preservando o histórico.</label>
-   <Button variant="destructive" disabled={busy||!confirm} onClick={()=>void run(async()=>{await updatePatient(p.id,{archived:true});await selectAccountPatient(null);setConfirm(false);})}>Excluir perfil (preservar histórico)</Button>
+   <Button variant="destructive" disabled={busy||!confirm} onClick={()=>void run(async()=>{await updatePatient(p.id,{archived:true});await selectAccountPatient(null);setConfirm(false);})}>Desativar perfil e preservar histórico</Button>
   </div> : <div className="space-y-3">
    <label className="flex gap-2 text-sm"><input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)}/>Confirmo que os registros sem vínculo da conta pertencem a este perfil. Vínculos de outros legados continuam excluídos.</label>
    {active.length ? active.map(p=><Button key={p.id} disabled={busy} variant="outline" onClick={()=>void run(()=>selectAccountPatient(p.id,include))}>Usar {p.code} · {p.display_label}</Button>) : <>
     <label className="block text-sm">Código<Input value={code} onChange={e=>setCode(e.target.value)}/></label>
     <label className="block text-sm">Nome de exibição<Input value={label} onChange={e=>setLabel(e.target.value)}/></label>
-    <Button disabled={busy||!code.trim()} onClick={()=>void run(async()=>{const p=await createPatient({code,display_label:label});await selectAccountPatient(p.id,include);})}>Criar perfil</Button>
+    <Button disabled={busy||!code.trim()} onClick={()=>void run(async()=>{const p=await createPatient({code,display_label:label});await selectAccountPatient(p.id,include || (!q.workspace?.patients.length && !!q.account && ![q.account.doses,q.account.checkins,q.account.journal,q.account.symptoms,q.account.vitals,q.account.assessments,q.account.tolerance].some(rows=>rows.length) && !q.account.profile));})}>Criar perfil</Button>
    </>}
    {q.workspace?.patients.filter(p=>p.archived).map(p=><Button key={p.id} disabled={busy||active.length>0} variant="outline" onClick={()=>void run(async()=>{await updatePatient(p.id,{archived:false});await selectAccountPatient(p.id,include);})}>Restaurar perfil {p.code}</Button>)}
   </div>}
+  {q.workspace?.patients.filter(row=>row.archived).map(row=><Button key={row.id} variant="destructive" disabled={busy} onClick={()=>{
+    if(window.confirm(`Excluir definitivamente o cadastro ${row.code}, suas notas clínicas e os vínculos com doses e check-ins? Os registros originais ficam na conta sem vínculo. Esta ação não pode ser desfeita.`)) void run(()=>deleteArchivedPatient(row.id));
+  }}>Excluir definitivamente {row.code}</Button>)}
  </Section>;
 }

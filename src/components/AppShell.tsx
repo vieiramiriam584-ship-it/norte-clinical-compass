@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
@@ -105,6 +106,7 @@ function AddExposure({ variant }: { variant: "fab" | "sidebar" }) {
 }
 
 export function AppShell() {
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -112,6 +114,7 @@ export function AppShell() {
   const moreActive = !BOTTOM.some((b) => isActive(path, b.to));
   const signOut = async () => {
     await supabase.auth.signOut();
+    queryClient.clear();
     navigate({ to: "/auth" });
   };
   return (

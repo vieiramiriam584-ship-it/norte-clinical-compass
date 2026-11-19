@@ -19,7 +19,7 @@ import { fmtDateTime, fromLocalInput, toLocalInput } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/interacoes")({
   head: () => ({ meta: [{ title: "Interações — Norte Clinical Sync" }, { name: "description", content: "Motor contextual de interações farmacológicas com regras editáveis e rastreáveis." }] }),
-  component: ()=><PatientAnalysisGate area="Interações"><InteractionsPage/></PatientAnalysisGate>,
+  component: InteractionsPage,
 });
 
 const RULE_SPECS: FieldSpec[] = [
@@ -43,15 +43,16 @@ const RULE_SPECS: FieldSpec[] = [
 ];
 
 function InteractionsPage() {
-  const { ws, isLoading } = useApp();
+  const { ws, isLoading, error, refetch } = useApp();
+  if (error) return <div role="alert">{error.message} <Button onClick={()=>void refetch()}>Tentar novamente</Button></div>;
   if (isLoading) return <LoadingBlock />;
   return (
     <div>
       <PageHeader eyebrow="Motor contextual" title="Interações" description="Avalie combinações reais ou hipotéticas considerando horários, exposição residual, efeitos 0–100, tolerância, perfil clínico, sinais vitais e sintomas." />
       <Disclaimer>Ferramenta informativa de documentação e pesquisa — não prescreve nem substitui avaliação profissional. A gravidade só é atribuída a partir de regras com evidência cadastrada.</Disclaimer>
-      <Tabs defaultValue="avaliar" className="mt-4">
-        <TabsList className="mb-4"><TabsTrigger value="avaliar">Avaliar combinação</TabsTrigger><TabsTrigger value="regras">Regras ({ws.rules.length})</TabsTrigger><TabsTrigger value="salvas">Avaliações salvas ({ws.assessments.length})</TabsTrigger></TabsList>
-        <TabsContent value="avaliar"><Assess ws={ws} /></TabsContent>
+      <Tabs defaultValue="regras" className="mt-4">
+        <TabsList className="mb-4"><TabsTrigger value="avaliar">Avaliar combinação</TabsTrigger><TabsTrigger value="regras">Catálogo ({ws.rules.filter(r=>!r.archived).length})</TabsTrigger><TabsTrigger value="salvas">Avaliações salvas ({ws.assessments.length})</TabsTrigger></TabsList>
+        <TabsContent value="avaliar"><PatientAnalysisGate area="Avaliar combinação"><Assess ws={ws} /></PatientAnalysisGate></TabsContent>
         <TabsContent value="regras"><Rules ws={ws} /></TabsContent>
         <TabsContent value="salvas"><Saved ws={ws} /></TabsContent>
       </Tabs>
@@ -60,7 +61,7 @@ function InteractionsPage() {
 }
 
 function Assess({ ws }: { ws: Workspace }) {
-  const { data } = useApp();
+  const { data, patient } = useApp();
   const mutate = useMutate();
   const [doseIds, setDoseIds] = useState<string[]>([]);
   const [hyp, setHyp] = useState<NonNullable<AssessmentInput["hypothetical"]>>([]);
@@ -95,7 +96,7 @@ function Assess({ ws }: { ws: Workspace }) {
         title: res.participants.map((p) => p.substance.name).join(" + "), assessed_at: new Date().toISOString(), reference_time: new Date(res.referenceTime).toISOString(),
         dose_entry_ids: doseIds, substance_ids: [...new Set(res.participants.map((p) => p.substance.id))], max_severity: res.maxSeverity,
         findings: JSON.parse(JSON.stringify({ pairs: res.pairs, groups: res.groups, potentialRisks: res.potentialRisks, observed: res.observed, nonNeutralization: res.nonNeutralization, emergency: res.emergency, limitations: res.limitations, contextFactors: res.contextFactors })),
-        snapshot: JSON.parse(JSON.stringify({ hypothetical: hyp, participants: res.participants.map((p) => ({ name: p.substance.name, at: p.log.at, dose: p.doseText, phase: p.phase, residual: p.residual })) })),
+        snapshot: JSON.parse(JSON.stringify({ patient_id: patient?.id, hypothetical: hyp, participants: res.participants.map((p) => ({ name: p.substance.name, at: p.log.at, dose: p.doseText, phase: p.phase, residual: p.residual })) })),
         engine_version: ENGINE_VERSION, status: "em_revisao",
       }));
       toast.success("Avaliação salva na linha do tempo.");
@@ -190,7 +191,7 @@ function Rules({ ws }: { ws: Workspace }) {
         <select className="h-9 rounded-md border border-input bg-card px-2 text-sm" value={sev} onChange={(e) => setSev(e.target.value)}><option value="">Toda gravidade</option>{SEVERITIES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select>
         <select className="h-9 rounded-md border border-input bg-card px-2 text-sm" value={rev} onChange={(e) => setRev(e.target.value)}><option value="">Todo status</option>{REVIEW_STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select>
         <RowDialog table="interaction_rules" title="Nova regra de interação" specs={RULE_SPECS} defaults={{ severity: "evidencia_insuficiente", review_status: "rascunho", type: "Farmacodinâmica", evidence_quality: "não identificada" }}
-          validate={(v) => (v["title"] || v["with_label"] ? [] : ["Informe um título."])} trigger={<Button><Plus />Nova regra</Button>} />
+          validate={(v) => (v["title"] || v["with_label"] ? [] : ["Informe um título."])} trigger={<Button><Plus />Adicionar interação</Button>} />
       </div>
       {list.length === 0 ? <EmptyState title="Nenhuma regra." description="Ausência de regra não significa ausência de interação." /> : list.map((r) => {
         const parts = ws.participants.filter((p) => p.rule_id === r.id).map((p) => p.value);
@@ -200,7 +201,7 @@ function Rules({ ws }: { ws: Workspace }) {
               <div><p className="font-serif text-lg font-semibold">{r.title || (parts.length >= 2 ? parts.join(" + ") : `${nameOf(r.owner_substance_id)} + ${r.with_label}`)}</p>
                 <p className="text-xs text-muted-foreground">{[r.type, ...r.interaction_types].filter(Boolean).join(" · ")} · {REVIEW_STATUS.find((s) => s.value === r.review_status)?.label}{r.reviewed_at ? ` em ${new Date(r.reviewed_at).toLocaleDateString("pt-BR")}` : ""}{r.legacy_id ? ` · origem ${r.source_system}` : ""}</p></div>
               <div className="flex items-center gap-1"><SeverityBadge severity={r.severity} />
-                <RowDialog table="interaction_rules" title="Editar regra" specs={RULE_SPECS} row={r as never} reasonField trigger={<Button size="icon" variant="ghost" aria-label="Editar"><Pencil /></Button>} />
+                <RowDialog table="interaction_rules" title="Editar regra" specs={RULE_SPECS} row={r as never} reasonField trigger={<Button size="sm" variant="outline"><Pencil />Editar interação</Button>} />
                 <ConfirmButton variant="ghost" size="icon" title="Excluir regra?" onConfirm={async () => { try { await mutate(() => deleteRow("interaction_rules", r.id)); } catch (e) { toast.error((e as Error).message); } }}><Trash2 /></ConfirmButton></div>
             </div>
             {r.mechanism && <p className="mt-1 text-sm">{r.mechanism}</p>}

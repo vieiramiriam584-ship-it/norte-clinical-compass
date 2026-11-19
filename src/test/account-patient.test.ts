@@ -11,10 +11,10 @@ describe("account identity",()=>{
   expect(resolveAccountPatient([{...a,archived:true},b],saved)).toBeNull();
  });
  it("never mixes other legacy links, even with consent for unlinked history",()=>{
-  const pw={patients:[a,b],exposures:[{dose_entry_id:"1",patient_id:"a"},{dose_entry_id:"2",patient_id:"b"}],checkins:[]} as PatientWorkspace;
+  const pw={patients:[a,b],exposures:[{dose_entry_id:"1",patient_id:"a"},{dose_entry_id:"2",patient_id:"b"}],checkins:[]} as unknown as PatientWorkspace;
   const ws={...EMPTY_WORKSPACE,doses:[{id:"1"},{id:"2"},{id:"3"}] as typeof EMPTY_WORKSPACE.doses};
   expect(scopePatientWorkspace(ws,pw,a).doses.map(d=>d.id)).toEqual(["1"]);
-  const consent={...ws,profile:{settings:{account_history_patient_id:"a"}} as NonNullable<typeof ws.profile>};
+  const consent={...ws,profile:{settings:{account_history_patient_id:"a"}} as unknown as NonNullable<typeof ws.profile>};
   expect(scopePatientWorkspace(consent,pw,a).doses.map(d=>d.id)).toEqual(["1","3"]);
   expect(scopePatientWorkspace(consent,pw,null).doses).toEqual([]);
  });

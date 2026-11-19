@@ -31,10 +31,19 @@ export function scopePatientWorkspace(ws: Workspace, pw: PatientWorkspace, patie
   const symptoms = ws.symptoms.filter(s =>
     (s.dose_entry_id ? doseIds.has(s.dose_entry_id) : s.checkin_id ? checkIds.has(s.checkin_id) : s.journal_entry_id ? journalIds.has(s.journal_entry_id) : includeUnlinked));
   const vitalIds = new Set([...checkins.map(c => c.vital_sign_id), ...symptoms.map(s => s.vital_sign_id)]);
-  const vitals = ws.vitals.filter(v => includeUnlinked || vitalIds.has(v.id));
+  const excludedVitals = new Set([
+    ...ws.checkins.filter(c => !checkIds.has(c.id)).map(c => c.vital_sign_id),
+    ...ws.symptoms.filter(s => !symptoms.includes(s)).map(s => s.vital_sign_id),
+  ]);
+  const vitals = ws.vitals.filter(v => !excludedVitals.has(v.id) && (includeUnlinked || vitalIds.has(v.id)));
   return { ...ws, doses, checkins, journal, symptoms, vitals,
     orthostatics: ws.orthostatics.filter(o => vitals.some(v => v.orthostatic_id === o.id)),
     tolerance: includeUnlinked ? ws.tolerance : [], profile: includeUnlinked ? ws.profile : null,
-    assessments: ws.assessments.filter(a => a.dose_entry_ids.length > 0 && a.dose_entry_ids.every(id => doseIds.has(id))),
+    assessments: ws.assessments.filter(a => {
+      const owner = patientSettings(a.snapshot).patient_id;
+      if (!patient || (owner && owner !== patient.id)) return false;
+      if (!a.dose_entry_ids.length) return owner === patient.id || includeUnlinked;
+      return a.dose_entry_ids.every(id => doseIds.has(id));
+    }),
   };
 }

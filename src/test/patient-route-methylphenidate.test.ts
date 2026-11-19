@@ -26,20 +26,9 @@ describe("methylphenidate: release formulation and route never conflated",()=>{
   expect(matchCurveProfile(legacy,log)).toBeNull();
  });
 });
-describe("nested patient charts render",()=>{
- it("parent route provides an outlet and record creation opens the saved child path",()=>{
-  const page=readFileSync("src/routes/_authenticated/pacientes.tsx","utf8");
-  expect(page).toContain("component:PatientsLayout");
-  expect(page).toContain("<Outlet/>");
-  expect(page).toContain('to:"/pacientes/$patientId",params:{patientId:created.id}');
-  const tree=readFileSync("src/routeTree.gen.ts","utf8");
-  expect(tree).toContain("AuthenticatedPacientesPatientIdRoute");
- });
- it("patient chart includes real clinical and inventory tabs",()=>{
+describe("legacy patient routes",()=>{
+ it("keeps chart and interpretation bookmarks connected to account screens",()=>{
   const page=readFileSync("src/routes/_authenticated/pacientes.$patientId.tsx","utf8");
-  for(const tab of ["prontuario","curvas","tratamento","interpretacao"]){
-   expect(page).toContain('TabsTrigger value="'+tab+'"');
-   expect(page).toContain('TabsContent value="'+tab+'"');
-  }
+  for (const path of ["/curvas", "/interpretacao-clinica", "/configuracoes"]) expect(page).toContain('to: "' + path + '"');
  });
 });
