@@ -85,7 +85,7 @@ describe("formatos temporais por fases documentadas",()=>{
      effectTimelineSource:"https://example.org/observational-timeline"};
    const d=dose("only-phase",base);
    const data=dataFor(p,[d]);
-   const ws={effects:[],pdProfiles:[]} as Parameters<typeof buildPdModels>[0];
+   const ws={effects:[],pdProfiles:[]} as unknown as Parameters<typeof buildPdModels>[0];
    const result=buildPdModels(ws,data,[d.id]);
    expect(result.models).toHaveLength(1);
    expect(result.models[0]?.effect).toMatch(/qualitativa/);
