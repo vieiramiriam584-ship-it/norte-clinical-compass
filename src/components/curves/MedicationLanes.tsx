@@ -36,10 +36,14 @@ export function MedicationLanes({lanes, rows, start, end, now, cursor, onSelect}
     <div className="space-y-2" onPointerLeave={()=>setHover(null)}>
       {lanes.map(lane=><div key={lane.id}>
         <div className="flex items-center gap-2 text-xs font-semibold"><i className="h-2 w-2 rounded-full" style={{backgroundColor:lane.color}}/>{lane.name}</div>
-        <div className="relative h-14 overflow-hidden rounded border bg-muted/25 touch-pan-y"
+        <div className="relative h-16 sm:h-20 overflow-hidden rounded border bg-muted/25 touch-pan-y"
           onPointerMove={e=>{const b=e.currentTarget.getBoundingClientRect();setHover(start+(end-start)*Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)));}}
           onClick={e=>{const b=e.currentTarget.getBoundingClientRect();onSelect(start+(end-start)*Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)));}}>
           <svg aria-label={lane.name} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
+            <g stroke="var(--border)" aria-hidden="true">
+              {[25,50,75].map(v=><line key={v} x1={v} x2={v} y1={0} y2={100} vectorEffect="non-scaling-stroke"/>)}
+              {[8,50,92].map(v=><line key={v} x1={0} x2={100} y1={v} y2={v} strokeDasharray="2 4" vectorEffect="non-scaling-stroke"/>)}
+            </g>
             {lane.lines.map(line=><polyline key={line.key} fill="none" stroke={lane.color} strokeWidth={line.dashed?1.3:2} vectorEffect="non-scaling-stroke" strokeDasharray={line.dashed?"4 3":undefined}
               points={paths.get(line.key)}/>)}
           </svg>
@@ -50,7 +54,12 @@ export function MedicationLanes({lanes, rows, start, end, now, cursor, onSelect}
         </div>
       </div>)}
     </div>
-    <div className="mt-1 flex justify-between text-[11px] text-muted-foreground"><span>{stamp(start)}</span><span>{stamp(end)}</span></div>
+    <div className="relative mt-1 h-5 text-[10px] tabular-nums text-muted-foreground">
+      {[0,25,50,75,100].map(pct=>{
+        const mark=start+(end-start)*pct/100;
+        return <span key={pct} className={"absolute whitespace-nowrap "+(pct===25||pct===75?"hidden sm:block":"")} style={{left:pct+"%",transform:"translateX(-"+pct+"%)"}}>{pct===0||pct===100||end-start>86400000?stamp(mark):clock(mark)}</span>;
+      })}
+    </div>
     <div className="my-3 rounded-md border p-3"><strong className="text-sm">Leitura em {stamp(time)}</strong>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">{lanes.map(l=><div key={l.id} className="text-xs"><strong>{l.name}</strong>{l.describe(time).map((s,i)=><p key={i}>{s}</p>)}</div>)}</div>
     </div>
