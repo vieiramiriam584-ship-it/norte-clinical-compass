@@ -6,9 +6,10 @@ import { effectsAt, effectLevel, levels, regions, type EffectAtTime } from "@/li
 import { fmtDateTime } from "@/lib/format";
 
 function EffectList({items}:{items:EffectAtTime[]}) {
-  return <ul className="divide-y divide-border">{items.map(({model:m,direction,phase,score,targets})=><li className="py-2 text-sm" key={m.key}>
+  return <ul className="divide-y divide-border">{items.map(({model:m,direction,phase,score,targets,mechanism})=><li className="py-2 text-sm" key={m.key}>
     <strong>{m.effect}</strong> · {direction} · {levels[effectLevel(score)]!.label}
     <div className="text-xs text-muted-foreground">{m.substanceName} · dose de {fmtDateTime(new Date(m.startMs).toISOString())} · {phase}</div>
+    <p className="mt-1 text-xs">{mechanism|| (targets.length?"Alvos da ficha: "+targets.join(", "):"Mecanismo não descrito na ficha.")}</p>
     <details className="mt-1 text-xs"><summary>Base da estimativa</summary>
       <p>Potencial de referência {m.intensity}/100 · índice no instante {score.toFixed(1)}/100. {m.kind==="perfil_pd"?"Cronologia específica do efeito.":"Cronologia geral da formulação aplicada ao potencial."}</p>
       <p>Fonte da cronologia: {m.source||"não informada na ficha"}.</p>
@@ -23,7 +24,7 @@ export function PotentialSummary({items,time}:{items:EffectAtTime[];time:number}
     if(!grouped.has(key))grouped.set(key,item);
   }
   return <Section className="mt-4" title="O que pode ser percebido" description={fmtDateTime(new Date(time).toISOString())+" · Estimativa pelos potenciais cadastrados e pela fase de cada dose. A resposta individual pode variar."}>
-    {items.length?<><p className="text-sm">{[...grouped.values()].slice(0,5).map(i=>i.model.effect+" ("+i.direction.toLowerCase()+", intensidade "+levels[effectLevel(i.score)]!.label.toLowerCase()+")").join(" · ")}</p>
+    {items.length?<><p className="text-sm">{[...grouped.values()].slice(0,5).map(i=>(i.direction==="Aumenta"?"Possível aumento de ":i.direction==="Reduz"?"Possível redução de ":i.direction==="Variável"?"Resposta variável quanto a ":"Possível efeito associado a ")+i.model.effect.toLocaleLowerCase("pt-BR")+" — "+i.model.substanceName+" em "+i.phase).join(". ")+ "."}</p>
       <details className="mt-2"><summary className="text-sm">Ver contribuições por administração ({items.length})</summary><EffectList items={items}/></details></>
     :<p className="text-sm">Nenhum potencial com intensidade e cronologia aplicáveis a este instante.</p>}
   </Section>;
