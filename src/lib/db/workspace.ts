@@ -1,3 +1,4 @@
+import { assertTextPersisted } from "./text-integrity";
 // Camada única de dados: todas as telas leem o mesmo "workspace" do usuário autenticado
 // (RLS isola por usuário) e gravam pelas funções abaixo, que invalidam o cache compartilhado.
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -125,6 +126,7 @@ function fail(table: string, error: { message: string } | null): never {
 export async function insertRow<T extends TableName>(table: T, row: Insert<T>): Promise<Row<T>> {
   const { data, error } = await supabase.from(table).insert(row as never).select("*").single();
   if (error || !data) fail(table, error);
+  assertTextPersisted(table, row, data);
   return data as unknown as Row<T>;
 }
 
@@ -142,6 +144,7 @@ export async function insertRows<T extends TableName>(table: T, rows: Insert<T>[
 export async function updateRow<T extends TableName>(table: T, id: string, patch: Update<T>): Promise<Row<T>> {
   const { data, error } = await supabase.from(table).update(patch as never).eq("id" as never, id as never).select("*").single();
   if (error || !data) fail(table, error);
+  assertTextPersisted(table, patch, data);
   return data as unknown as Row<T>;
 }
 
