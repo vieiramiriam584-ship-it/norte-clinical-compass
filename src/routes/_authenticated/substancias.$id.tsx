@@ -9,6 +9,7 @@ import { ChildTable, type FieldSpec } from "@/components/forms";
 import { AuditTrail } from "@/components/AuditTrail";
 import { ProfileTab, PdProfileFields, SafetyTab } from "@/components/substances/ProfileTab";
 import { EffectsEditor } from "@/components/substances/EffectsTab";
+import { DosesTab } from "@/components/substances/DosesTab";
 import { CurvesTab } from "@/components/substances/CurvesTab";
 import { PharmacologyOverview } from "@/components/substances/PharmacologyOverview";
 import { TemporalRangeEditor } from "@/components/substances/TemporalRangeEditor";
@@ -122,7 +123,7 @@ function SubstancePage() {
       </Section>
       <Tabs defaultValue="integrado">
         <div className="-mx-1 mb-4 overflow-x-auto px-1"><TabsList className="w-max">
-          {[["integrado", "Visão farmacológica"], ["perfil", "Perfil"], ["formulacoes", "Formulações"], ["pk", "Farmacocinética"], ["pd", "Farmacodinâmica"], ["efeitos", "Efeitos 0–100"], ["adversos", "Adversos 0–100"], ["curvas", "Curvas"], ["seguranca", "Segurança"], ["interacoes", "Interações"], ["fontes", "Fontes"], ["avancado", "Avançado"], ["historico", "Histórico"]].map(([v, l]) => <TabsTrigger key={v} value={v!}>{l}</TabsTrigger>)}
+          {[["integrado", "Visão farmacológica"], ["perfil", "Perfil"], ["doses", "Doses"], ["formulacoes", "Formulações"], ["pk", "Farmacocinética"], ["pd", "Farmacodinâmica e potenciais"], ["curvas", "Curvas"], ["seguranca", "Segurança"], ["interacoes", "Interações"], ["fontes", "Fontes"], ["avancado", "Avançado"], ["historico", "Histórico"]].map(([v, l]) => <TabsTrigger key={v} value={v!}>{l}</TabsTrigger>)}
         </TabsList></div>
         <TabsContent value="integrado"><PharmacologyOverview s={s} ws={ws}/></TabsContent>
         <TabsContent value="perfil" className="space-y-4">
@@ -131,6 +132,7 @@ function SubstancePage() {
             defaults={{ substance_id: id, kind: "sinonimo" }} validate={(v) => { v["normalized"] = normalize(String(v["alias"] ?? "")); return v["alias"] ? [] : ["Informe o alias."]; }}
             columns={[{ key: "alias", label: "Alias" }, { key: "kind", label: "Tipo" }]} /></Section>
         </TabsContent>
+        <TabsContent value="doses"><DosesTab s={s} formulations={formulations} /></TabsContent>
         <TabsContent value="formulacoes"><Section title="Formulações e apresentações" description="Uma molécula pode ter várias formulações; o perfil de uma não vale automaticamente para as demais.">
           <ChildTable table="substance_formulations" title="Formulações" rows={formulations as never} specs={fSpecs} defaults={{ substance_id: id }}
             columns={[{ key: "label", label: "Rótulo" }, { key: "release_type", label: "Liberação" }, { key: "route", label: "Via" }, { key: "presentation", label: "Apresentação" }, { key: "strength", label: "Teor" }]} />
@@ -164,9 +166,9 @@ function SubstancePage() {
                 { key: "efficacy_text", label: "Eficácia" }, { key: "source_text", label: "Fonte" }]} />
           </Section>
           <PdProfileFields s={s} />
+          <EffectsEditor title="Potenciais e efeitos 0–100" description="Direção, intensidade e contexto documentados na mesma aba da farmacodinâmica. A escala não representa segurança, probabilidade ou equivalência de dose." rows={refEffects.filter((e) => e.panel !== "adverso")} target={{ substance_id: id }} />
+          <EffectsEditor adverse title="Potenciais adversos 0–100" description="Um mesmo fenômeno pode ser terapêutico ou adverso conforme o contexto e a população." rows={refEffects.filter((e) => e.panel === "adverso")} target={{ substance_id: id }} />
         </TabsContent>
-        <TabsContent value="efeitos"><EffectsEditor title="Efeitos — perfil e respostas" rows={refEffects.filter((e) => e.panel !== "adverso")} target={{ substance_id: id }} /></TabsContent>
-        <TabsContent value="adversos"><EffectsEditor adverse title="Efeitos adversos" description="Mesma escala 0–100. Um efeito pode ser terapêutico em um contexto e adverso em outro." rows={refEffects.filter((e) => e.panel === "adverso")} target={{ substance_id: id }} /></TabsContent>
         <TabsContent value="curvas"><CurvesTab substanceId={id} curves={ws.curves.filter((c) => c.substance_id === id)} pdProfiles={ws.pdProfiles.filter((p) => p.substance_id === id)} formulations={formulations} sources={sources} />
           <p className="mt-2 text-sm"><Link to="/curvas" className="text-primary hover:underline">Ver curvas com seus registros →</Link></p></TabsContent>
         <TabsContent value="seguranca"><SafetyTab s={s} /></TabsContent>
