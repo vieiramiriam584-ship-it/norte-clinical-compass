@@ -68,7 +68,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   // Choose display bounds from visible *recorded* exposures and documented effect durations.
   // In the default view, keep "NOW" as the clinical analysis cursor, independently of the future chart horizon.
   const referenceMs = sessionId || includeHistory ? latest : now;
-  const latestEligibleMs = Number.isFinite(requestedEnd) && windowMode==="janela" ? requestedEnd : referenceMs;
+  const latestEligibleMs = Number.isFinite(requestedEnd) && windowMode==="janela" ? Math.min(referenceMs,requestedEnd) : referenceMs;
   const focusDoses = sourceDoses.filter(d=>{
     const at=Date.parse(d.at);
     if(!Number.isFinite(at) || at>referenceMs) return false;
@@ -225,7 +225,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
 
       {!sessionId && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-xs">
         <div><strong>{includeHistory ? "Histórico · última exposição" : "Agora · registros temporalmente relevantes"}</strong><span className="ml-2 text-muted-foreground">{doses.length} exposições exibidas · {residualDoses.length} residuais</span></div>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setDragReference(null); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setWindowMode("evolucao");setDragReference(null); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>}
       <div className={expanded?"fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8":""}>
       <Section actions={<Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Fechar ampliação":"Ampliar gráfico"}</Button>} className="mt-4" title="Evolução temporal de exposição e efeitos" description="Eixo X: horário real desde as administrações. PK individual e PD normalizada são curvas diferentes; as cores representam substâncias, e os tipos de traço distinguem os modelos. Arraste a régua A para consultar cada instante.">
@@ -308,12 +308,12 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
       </Section>}
       <Section className="mt-4" title="Controles">
         <div className="flex flex-wrap items-end gap-3">
-          <div><p className="eyebrow mb-1">Janela</p><div className="flex gap-1">{[12, 24, 48, 72, 168, 720].map((h) => <Button key={h} size="sm" variant={hours === h ? "default" : "outline"} onClick={() => setHours(h)}>{h < 48 ? `${h} h` : `${h / 24} d`}</Button>)}</div></div>
-          <div className="flex gap-1"><Button size="icon" variant="outline" aria-label="Aproximar" onClick={() => setHours(Math.max(2, Math.round(hours / 2)))}><ZoomIn /></Button><Button size="icon" variant="outline" aria-label="Afastar" onClick={() => setHours(Math.min(24 * 90, hours * 2))}><ZoomOut /></Button></div>
-          <div><p className="eyebrow mb-1">Fim da janela</p><div className="flex gap-1"><Input type="datetime-local" className="h-8 w-52" value={endIso} onChange={(e) => setEndIso(e.target.value)} />
-            <Button size="sm" variant="outline" onClick={() => setEndIso(new Date(endMs - (hours * H) / 2 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16))}>◀</Button>
-            <Button size="sm" variant="outline" onClick={() => setEndIso(new Date(endMs + (hours * H) / 2 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16))}>▶</Button>
-            <Button size="sm" variant="ghost" onClick={() => setEndIso("")}>Agora</Button></div></div>
+          <div><p className="eyebrow mb-1">Janela manual</p><div className="flex flex-wrap gap-1">{[3,6,12,24,48,72,168,720].map((h) => <Button key={h} size="sm" variant={windowMode==="janela"&&hours===h ? "default" : "outline"} onClick={() => {setHours(h);setWindowMode("janela");}}>{h < 48 ? `${h} h` : `${h / 24} d`}</Button>)}</div></div>
+          <div className="flex gap-1"><Button size="icon" variant="outline" aria-label="Aproximar" onClick={() => {setWindowMode("janela");setHours(Math.max(1, Math.round(hours / 2)));}}><ZoomIn /></Button><Button size="icon" variant="outline" aria-label="Afastar" onClick={() => {setWindowMode("janela");setHours(Math.min(24 * 90, hours * 2));}}><ZoomOut /></Button></div>
+          <div><p className="eyebrow mb-1">Fim da janela</p><div className="flex gap-1"><Input type="datetime-local" className="h-8 w-52" value={endIso} onChange={(e) => {setWindowMode("janela");setEndIso(e.target.value);}} />
+            <Button size="sm" variant="outline" onClick={() => {setWindowMode("janela");setEndIso(new Date(endMs - (hours * H) / 2 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16));}}>◀</Button>
+            <Button size="sm" variant="outline" onClick={() => {setWindowMode("janela");setEndIso(new Date(endMs + (hours * H) / 2 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16));}}>▶</Button>
+            <Button size="sm" variant="ghost" onClick={() => {setEndIso("");setWindowMode("evolucao");}}>Evolução</Button></div></div>
           <div><p className="eyebrow mb-1">Exibir</p><div className="flex gap-1">{(["pk", "pd", "ambos"] as const).map((m) => <Button key={m} size="sm" variant={mode === m ? "default" : "outline"} onClick={() => setMode(m)}>{m === "ambos" ? "PK + PD" : m.toUpperCase()}</Button>)}</div></div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showVitals} onChange={(e) => setShowVitals(e.target.checked)} />Sinais vitais</label>
         </div>
