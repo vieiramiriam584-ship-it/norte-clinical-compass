@@ -74,7 +74,7 @@ export function doseProfilesOf(advanced: unknown): DoseProfile[] {
   if (!object(advanced) || !Array.isArray(advanced["doseProfiles"])) return [];
   return (advanced["doseProfiles"] as unknown[]).filter(object).map((raw) => {
     const initial = createDoseProfile(String(raw["id"] || ""));
-    const givenTiers = object(raw["tiers"]) ? raw["tiers"] : {};
+    const givenTiers: Record<string, unknown> = object(raw["tiers"]) ? raw["tiers"] : {};
     const tiers = Object.fromEntries(
       DOSE_LEVELS.map(({ key }) => [key, { ...initial.tiers[key], ...(object(givenTiers[key]) ? givenTiers[key] : {}) }]),
     ) as DoseProfile["tiers"];
@@ -134,5 +134,5 @@ export function validateDoseProfiles(profiles: DoseProfile[]): string[] {
 export function canonicalJson(v: unknown): string {
   if (Array.isArray(v)) return "[" + v.map(canonicalJson).join(",") + "]";
   if (object(v)) return "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + canonicalJson(v[k])).join(",") + "}";
-  return JSON.stringify(v);
+  return JSON.stringify(v) ?? "null";
 }
