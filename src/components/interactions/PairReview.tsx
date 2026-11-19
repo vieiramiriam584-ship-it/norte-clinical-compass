@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { prepareInteractionReview } from "@/lib/ai/interpret.functions";
 import { Button } from "@/components/ui/button";
 import { insertRow, useMutate, type AssessmentRow } from "@/lib/db/workspace";
 
@@ -14,7 +16,9 @@ export function PairReview({findingKey, title, exposures, original, patientId, a
   findingKey:string; title:string; exposures:string[]; original:unknown; patientId:string; assessments:AssessmentRow[]; time:number; version:string;
 }) {
   const mutate = useMutate();
+  const prepare = useServerFn(prepareInteractionReview);
   const [editing,setEditing] = useState(false);
+  const [reviewTime,setReviewTime]=useState<number|null>(null);
   const [input,setInput] = useState("");
   const [draft,setDraft] = useState<ReturnType<typeof splitExplanation>|null>(null);
   const [busy,setBusy] = useState(false);
@@ -26,13 +30,24 @@ export function PairReview({findingKey, title, exposures, original, patientId, a
       s.review_pair===findingKey && [...a.dose_entry_ids].sort().join(",")===doseIds.join(",");
   }).sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id));
   const last=history[0];
+  async function interpret() {
+    setBusy(true);setError("");
+    try {
+      const response=await prepare({data:{text:input}});
+      if(!response.ok)throw new Error();
+      setDraft(response.draft);
+    }catch{
+      setDraft(splitExplanation(input));
+      setError("IA indisponível. A revisão está aberta com seu texto para edição manual.");
+    }finally{setBusy(false);}
+  }
   async function save(restore=false) {
     if(busy || (!restore && !draft?.conclusion.trim())) return;
     setBusy(true);setError("");
     try {
       await mutate(()=>insertRow("interaction_assessments",{
         title:"Revisão clínica · "+title,
-        dose_entry_ids:doseIds, reference_time:new Date(time).toISOString(), engine_version:version,
+        dose_entry_ids:doseIds, reference_time:new Date(restore?time:reviewTime??time).toISOString(), engine_version:version,
         status:"em_revisao", note:restore?"Restaurada a interpretação automática":draft!.conclusion.trim(),
         findings:{ justification:restore?"":draft!.reason, explanation:restore?"":input, restored:restore },
         snapshot:{patient_id:patientId,review_pair:findingKey,original:JSON.parse(JSON.stringify(original))},
@@ -43,11 +58,13 @@ export function PairReview({findingKey, title, exposures, original, patientId, a
   }
   return <div className="mt-3 rounded border p-3 text-sm">
     {last&&<div><strong>Última revisão clínica</strong><p>{last.note}</p><small>{fmtDateTime(last.reference_time??last.created_at)} · horário analisado</small></div>}
-    <Button size="sm" variant="outline" aria-expanded={editing} onClick={()=>setEditing(!editing)}>Verificar / editar interpretação</Button>
+    <Button size="sm" variant="outline" aria-expanded={editing} onClick={()=>{if(!editing)setReviewTime(time);setEditing(!editing);}}>Verificar / editar interpretação</Button>
     {editing&&<div className="mt-2 grid gap-2">
-      <label>O que você corrigiria e por quê?<textarea className="block w-full rounded border bg-background p-2" rows={3} value={input}
+      <label>O que você corrigiria e por quê?<textarea className="block w-full rounded border bg-background p-2" rows={3} disabled={busy} maxLength={4000} value={input}
         onChange={e=>{setInput(e.target.value);setDraft(null);}}/></label>
-      <Button size="sm" variant="secondary" disabled={!input.trim()||busy} onClick={()=>setDraft(splitExplanation(input))}>Preparar revisão</Button>
+      <Button size="sm" variant="secondary" disabled={!input.trim()||busy} onClick={()=>setDraft(splitExplanation(input))}>Organizar localmente</Button>
+      <Button size="sm" variant="outline" disabled={!input.trim()||busy} onClick={interpret}>Interpretar com IA</Button>
+      <small>A IA recebe apenas o texto digitado neste campo. Omita identificadores do paciente.</small>
       {draft&&<><label>Interpretação clínica<textarea className="block w-full rounded border bg-background p-2" value={draft.conclusion} onChange={e=>setDraft({...draft,conclusion:e.target.value})}/></label>
         <label>Justificativa<textarea className="block w-full rounded border bg-background p-2" value={draft.reason} onChange={e=>setDraft({...draft,reason:e.target.value})}/></label>
         <Button disabled={busy||!draft.conclusion.trim()} onClick={()=>save()}>Confirmar revisão destas administrações</Button></>}

@@ -277,7 +277,13 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
                 <XAxis dataKey="t" type="number" scale="time" domain={[startMs,endMs]} allowDataOverflow tickCount={7} tickFormatter={fmtTick} minTickGap={42} tick={{fontSize:10}} height={34} />
                 <YAxis yAxisId="pk" domain={[0,chartYMax]} tick={{fontSize:10}} width={44} tickFormatter={v=>String(Math.round(Number(v)*100))} label={{value:"índice relativo",angle:-90,position:"insideLeft",fontSize:10}} />
                 <YAxis yAxisId="pd" orientation="right" domain={[0,100]} hide />
-                <Tooltip formatter={(value,name)=>[typeof value==="number" ? (value*100).toFixed(1)+"% do referencial" : value,name]} labelFormatter={v=>fmtDateTime(new Date(Number(v)).toISOString())} />
+                <Tooltip content={({active,label})=>{
+                  const t=Number(label);
+                  if(!active||!Number.isFinite(t))return null;
+                  return <div className="max-h-64 max-w-[65vw] overflow-auto rounded border bg-background p-2 text-xs">
+                    <strong>{fmtTick(t)}</strong>{lanes.map(l=><div key={l.id}><strong>{l.name}</strong>{l.describe(t).map((v,i)=><p key={i}>{v}</p>)}</div>)}
+                  </div>;
+                }}/>
                 {(mode==="pk" || mode==="ambos") && visiblePk.flatMap(s=>[
                   <Area key={s.key+":band"} yAxisId="pk" dataKey={s.key+":band"} stroke="none" fill={colorForSeries(s)} fillOpacity={0.11} isAnimationActive={false} legendType="none"/>,
                   <Line key={s.key} yAxisId="pk" dataKey={s.key} name={s.label} stroke={colorForSeries(s)} strokeWidth={2.6} dot={false} isAnimationActive={false}/>,
