@@ -95,7 +95,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const cursorMs = Math.max(startMs,Math.min(endMs,cursorValue ?? referenceMs));
 
   const candidates = useMemo(() => sourceDoses
-    .filter(d => {const t=Date.parse(d.at);return Number.isFinite(t)&&t<=latestEligibleMs && (!(sessionId || includeHistory) || t>=startMs-30*24*H);})
+    .filter(d => {const t=Date.parse(d.at);return Number.isFinite(t)&&t<=latestEligibleMs && (!sessionId&&!includeHistory || t>=startMs-(sessionId?30*24*H:24*H));})
     .filter(d => !subFilter.length || (d.substance_id && subFilter.includes(d.substance_id)))
     .sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)),
     [ws.doses, sessionId, includeHistory, startMs, latestEligibleMs, subFilter]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -270,6 +270,12 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
           <Slider aria-label="Explorar fases das doses" min={startMs} max={endMs} step={60000} value={[cursorMs]} onValueChange={([value])=>setCursorValue(value??null)}/>
           <Button variant="ghost" size="sm" onClick={()=>{setWindowMode("evolucao");setCursorValue(null);setDragReference(null);setEndIso("");setIncludeHistory(false);}}>Voltar ao instante atual</Button>
           <div className="mt-2 flex flex-wrap gap-3 text-xs">{keysBySubstance.map(key=><span key={key} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{backgroundColor:colorBySubstance(key)}}/>{doses.find(d=>keyOf(d)===key)?.substance_name}</span>)}</div>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+            <span>— PK individual (linha sólida)</span>
+            <span>– – PD / cronologia subjetiva (tracejado curto)</span>
+            {visibleAggregates.length>0&&<span>— – Superposição PK validada (tracejado longo)</span>}
+            {continuity.length>0&&<span>— – Continuidade temporal PD (linha espessa)</span>}
+          </div>
           {visiblePk.length===0 && !visibleAggregates.length && !approximations.length && !visiblePd.length && <p className="mt-2 text-xs text-sev-moderate">Nenhuma curva PK válida para as exposições selecionadas. Pontos coloridos mostram as administrações; confira vínculos, via e perfis. Não inventamos curvas para substâncias sem parâmetros documentados.</p>}
           <p className="mt-1 text-xs text-muted-foreground">Linha vertical A = {fmtDateTime(new Date(cursorMs).toISOString())}. Cada curva individual usa seu próprio pico como referência (100%). Superposição PK validada pode exceder 100% da dose de referência; o traço PD de continuidade é apenas o envelope temporal, não uma previsão da soma de efeitos.</p>
           {continuity.length>0&&<p className="mt-2 text-xs text-muted-foreground">Doses repetidas detectadas para {continuity.map(x=>x.group[0]!.substanceName+" ("+x.group[0]!.effect+")").join(", ")}: o envelope mostra se a cronologia documentada permanece contínua. Isso não demonstra saturação de receptores nem ausência de aumento de exposição.</p>}
