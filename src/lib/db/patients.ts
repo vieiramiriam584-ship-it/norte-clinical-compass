@@ -1,6 +1,6 @@
 /**
- * Multi-patient layer. The legacy workspace remains unassigned and untouched.
- * Patient identity is always selected explicitly; NEVER auto-match by date/name.
+ * Legacy patient links remain intact; the account identity is managed in Settings.
+ * NEVER auto-match records by date/name.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -16,10 +16,11 @@ export interface PatientWorkspace {
   checkins: CheckinLink[];
 }
 export async function fetchPatientWorkspace(): Promise<PatientWorkspace> {
+  const userId = await ensureUser();
   const [p,e,c] = await Promise.all([
-    supabase.from("clinical_patients").select("*").order("created_at",{ascending:false}),
-    supabase.from("patient_exposure_links").select("*"),
-    supabase.from("patient_checkin_links").select("*"),
+    supabase.from("clinical_patients").select("*").eq("user_id",userId).order("created_at",{ascending:false}),
+    supabase.from("patient_exposure_links").select("*").eq("user_id",userId),
+    supabase.from("patient_checkin_links").select("*").eq("user_id",userId),
   ]);
   if(p.error) throw new Error("Pacientes: "+p.error.message);
   if(e.error) throw new Error("Vínculos de exposição: "+e.error.message);
@@ -47,6 +48,8 @@ export async function createPatient(
   v:Pick<T["clinical_patients"]["Insert"],"code"|"display_label">,
 ):Promise<Patient>{
   const user_id=await ensureUser();
+  const existing=await fetchPatientWorkspace();
+  if(existing.patients.some(p=>!p.archived))throw new Error("Já existe um perfil. Edite ou escolha o cadastro legado em Configurações.");
   const code=v.code.trim();
   if(!code || code.length>80)throw new Error("Identificador inválido.");
   const {data,error}=await supabase.from("clinical_patients").insert({

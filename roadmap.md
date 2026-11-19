@@ -1,5 +1,11 @@
 # Norte Clinical Sync — reconstrução
 
+## Paciente único por conta — solicitação atual
+- [ ] Perfil persistente em Configurações, escolha legada e exclusão não destrutiva confirmada.
+- [ ] Navegação e escopo único em diário/importação, gráficos, interações e interpretação.
+- [ ] Persistência de interações, gráficos com registros e testes fictícios sem alterar dados reais.
+- [ ] Verificação e commit; sem publicação.
+
 ## PharmaCore — solicitação atual
 - [ ] Diagnóstico e comparação de integridade dos registros existentes (sem migração ou alteração clínica automática).
 - [ ] Enquadramento Auto, navegação temporal e administrações independentes no prontuário e gráfico compartilhado.

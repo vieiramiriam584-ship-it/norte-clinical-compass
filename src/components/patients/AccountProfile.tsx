@@ -1,0 +1,40 @@
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { LoadingBlock, Section } from "@/components/kit";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAccountPatient, selectAccountPatient } from "@/lib/db/account-patient";
+import { createPatient, updatePatient, patientQueryKey } from "@/lib/db/patients";
+import { invalidateWorkspace } from "@/lib/db/workspace";
+
+export function AccountProfile() {
+ const q=useAccountPatient(), qc=useQueryClient();
+ const [code,setCode]=useState(""), [label,setLabel]=useState(""), [busy,setBusy]=useState(false);
+ const [include,setInclude]=useState(false), [confirm,setConfirm]=useState(false);
+ const run=async(fn:()=>Promise<unknown>)=>{setBusy(true);try{await fn();await Promise.all([invalidateWorkspace(qc),qc.invalidateQueries({queryKey:patientQueryKey})]);toast.success("Perfil atualizado.");}catch(e){toast.error((e as Error).message);}finally{setBusy(false);}};
+ if(q.isLoading)return <LoadingBlock/>;
+ if(q.error)return <Section title="Perfil indisponível"><p role="alert">{String(q.error)}</p><Button onClick={()=>void q.refetch()}>Tentar novamente</Button></Section>;
+ const p=q.patient, active=q.workspace?.patients.filter(p=>!p.archived)??[];
+ return <Section title="Perfil único da conta">
+  <p className="mb-3 text-sm text-muted-foreground">Os vínculos existentes são preservados. Históricos de outros cadastros legados não serão combinados.</p>
+  {p ? <div className="space-y-3" key={p.id}>
+   <p>{p.code} · {p.display_label}</p>
+   <label className="block text-sm">Nome de exibição<Input defaultValue={p.display_label} onChange={e=>setLabel(e.target.value)}/></label>
+   <Button disabled={busy} onClick={()=>void run(()=>updatePatient(p.id,{display_label:label||p.display_label}))}>Salvar nome</Button>
+   {(["psychiatric","neurodevelopmental","cognitive_baseline","substance_use_history","current_treatment","risk_history","safety_plan","care_notes"] as const).map((k,i)=><label className="block text-sm" key={k}>{["História psiquiátrica","Neurodesenvolvimento","Linha de base cognitiva","História de substâncias","Tratamento atual","História de risco","Plano de segurança","Notas clínicas"][i]}<Textarea defaultValue={p[k]} onBlur={e=>{if(e.target.value!==p[k])void run(()=>updatePatient(p.id,{[k]:e.target.value}));}}/></label>)}
+   <p className="text-sm text-muted-foreground">Excluir desativa o perfil. Exposições, notas, tratamentos e vínculos permanecem guardados; análises ficam indisponíveis até definir um perfil. Nenhum histórico é apagado.</p>
+   <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/>Confirmo a desativação do perfil, preservando o histórico.</label>
+   <Button variant="destructive" disabled={busy||!confirm} onClick={()=>void run(async()=>{await updatePatient(p.id,{archived:true});await selectAccountPatient(null);setConfirm(false);})}>Excluir perfil (preservar histórico)</Button>
+  </div> : <div className="space-y-3">
+   <label className="flex gap-2 text-sm"><input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)}/>Confirmo que os registros sem vínculo da conta pertencem a este perfil. Vínculos de outros legados continuam excluídos.</label>
+   {active.length ? active.map(p=><Button key={p.id} disabled={busy} variant="outline" onClick={()=>void run(()=>selectAccountPatient(p.id,include))}>Usar {p.code} · {p.display_label}</Button>) : <>
+    <label className="block text-sm">Código<Input value={code} onChange={e=>setCode(e.target.value)}/></label>
+    <label className="block text-sm">Nome de exibição<Input value={label} onChange={e=>setLabel(e.target.value)}/></label>
+    <Button disabled={busy||!code.trim()} onClick={()=>void run(async()=>{const p=await createPatient({code,display_label:label});await selectAccountPatient(p.id,include);})}>Criar perfil</Button>
+   </>}
+   {q.workspace?.patients.filter(p=>p.archived).map(p=><Button key={p.id} disabled={busy||active.length>0} variant="outline" onClick={()=>void run(async()=>{await updatePatient(p.id,{archived:false});await selectAccountPatient(p.id,include);})}>Restaurar perfil {p.code}</Button>)}
+  </div>}
+ </Section>;
+}

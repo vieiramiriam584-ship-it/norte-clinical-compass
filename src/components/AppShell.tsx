@@ -25,14 +25,12 @@ export const NAV = [
   { to: "/interpretacao-clinica", label: "Interpretação clínica", icon: ClipboardList },
   { to: "/comparador", label: "Comparador", icon: GitCompare },
   { to: "/fontes", label: "Fontes", icon: LibraryBig },
-  { to: "/pacientes", label: "Pacientes", icon: UserRound },
-  { to: "/perfil-clinico", label: "Perfil legado (conta)", icon: UserRound },
   { to: "/configuracoes", label: "Dados e configurações", icon: Settings },
 ] as const;
 
 /** Ações fixas da navegação inferior no celular; o restante fica no painel "Mais". */
 const BOTTOM = [
-  { to: "/pacientes", label: "Paciente", icon: UserRound },
+  { to: "/configuracoes", label: "Perfil", icon: UserRound },
   { to: "/exposicoes", label: "Exposições", icon: Syringe },
   { to: "/curvas", label: "Curvas", icon: LineChart },
   { to: "/diario", label: "Diário", icon: BookOpen },
@@ -101,9 +99,8 @@ function AddExposure({ variant }: { variant: "fab" | "sidebar" }) {
     </button>
   );
   if (!ready) return button;
-  return <DoseDialog ws={ws} trigger={button} onSaved={(_dose,patientId)=>{
-    if(patientId)navigate({to:"/pacientes/$patientId",params:{patientId}});
-    else navigate({to:"/curvas"});
+  return <DoseDialog ws={ws} trigger={button} onSaved={()=>{
+    navigate({to:"/curvas"});
   }} />;
 }
 
