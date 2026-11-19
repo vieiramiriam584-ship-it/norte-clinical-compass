@@ -19,6 +19,7 @@ import { estimateCurve, relativeCurveAt } from "@/lib/pharma/curve-engine";
 import { exposureVisibility } from "@/lib/engine/exposure-visibility";
 import { SubjectiveTimelineAtCursor } from "@/components/curves/SubjectiveTimelineAtCursor";
 import { CoexposurePanel } from "@/components/interactions/CoexposurePanel";
+import { planCurveViewport, type CurveWindowMode } from "@/lib/engine/curve-viewport";
 
 export const Route = createFileRoute("/_authenticated/curvas")({
   head: () => ({ meta: [{ title: "Curvas PK/PD — Norte Clinical Sync" }, { name: "description", content: "Exposição relativa modelada e evolução de efeitos ligadas aos registros reais." }] }),
@@ -39,6 +40,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const [expanded,setExpanded]=useState(false);
   useEffect(()=>{if(!expanded)return;const exit=(e:KeyboardEvent)=>{if(e.key==="Escape")setExpanded(false);};window.addEventListener("keydown",exit);return ()=>window.removeEventListener("keydown",exit);},[expanded]);
   const [hours, setHours] = useState(12);
+  const [windowMode,setWindowMode]=useState<CurveWindowMode>("evolucao");
   const [cursorValue, setCursorValue] = useState<number | null>(null);
   const [cursorB, setCursorB] = useState<number | null>(null);
   const [endIso, setEndIso] = useState("");
@@ -63,17 +65,40 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
-  // The main view always means NOW. Browsing old records requires explicit session or date.
-  const endMs = Number.isFinite(requestedEnd) ? requestedEnd : (sessionId || includeHistory ? latest+2*H : now+2*H);
-  const spanHours = sessionId ? Math.max(hours, Math.min(720,Math.ceil((latest-earliest)/H)+12)) : hours;
-  const startMs = endMs - spanHours*H;
-  const cursorMs = Math.max(startMs,Math.min(endMs,cursorValue ?? (sessionId || includeHistory ? latest : now)));
+  // Choose display bounds from visible *recorded* exposures and documented effect durations.
+  // In the default view, keep "NOW" as the clinical analysis cursor, independently of the future chart horizon.
+  const referenceMs = sessionId || includeHistory ? latest : now;
+  const latestEligibleMs = Number.isFinite(requestedEnd) && windowMode==="janela" ? requestedEnd : referenceMs;
+  const focusDoses = sourceDoses.filter(d=>{
+    const at=Date.parse(d.at);
+    if(!Number.isFinite(at) || at>referenceMs) return false;
+    if(sessionId) return true;
+    if(includeHistory) return at>=referenceMs-72*H;
+    if(at<now-72*H)return false;
+    const log=data.logs.find(l=>l.id===d.id);
+    const substance=data.substances.find(s=>s.id===log?.substanceId);
+    const state=log?exposureVisibility(log,substance,now).state:"history";
+    return ["current","uncertain"].includes(state)
+      || (state==="residual"&&at>=now-24*H)
+      || at>=now-12*H;
+  });
+  const focusEvents=focusDoses.map(d=>{
+    const at=Date.parse(d.at);
+    const markers=phaseMarkers(data,d.id);
+    return {administeredMs:at,clinicalEndMs:markers?.afterEffectsEndMs??markers?.offsetEndMs,
+      pkTailEndMs:markers?.tailEndMs};
+  });
+  const window=planCurveViewport(focusEvents,referenceMs,windowMode,
+    {hours:sessionId?Math.max(hours,Math.min(720,Math.ceil((latest-earliest)/H)+12)):hours,
+     endMs:Number.isFinite(requestedEnd)?requestedEnd:null});
+  const {startMs,endMs}=window;
+  const cursorMs = Math.max(startMs,Math.min(endMs,cursorValue ?? referenceMs));
 
   const candidates = useMemo(() => sourceDoses
-    .filter(d => {const t=Date.parse(d.at);return Number.isFinite(t)&&t<=endMs && (!(sessionId || includeHistory) || t>=startMs-30*24*H);})
+    .filter(d => {const t=Date.parse(d.at);return Number.isFinite(t)&&t<=latestEligibleMs && (!(sessionId || includeHistory) || t>=startMs-30*24*H);})
     .filter(d => !subFilter.length || (d.substance_id && subFilter.includes(d.substance_id)))
     .sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)),
-    [ws.doses, sessionId, includeHistory, startMs, endMs, subFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+    [ws.doses, sessionId, includeHistory, startMs, latestEligibleMs, subFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   const statusByDose = new Map(candidates.map(d=>{
     const log=data.logs.find(x=>x.id===d.id);
     const substance=data.substances.find(s=>s.id===log?.substanceId);
@@ -116,19 +141,46 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
     ...approximations.map(a=>a.est.startMs + modeledPeakMinutes(a.est.profile)*60_000),
     ...pd.models.flatMap(m=>[m.comeUpEnd,m.peakEnd,m.offsetEnd].map(minutes=>m.startMs + minutes*60_000)),
   ];
-  const times = [...new Set([...sampleTimes(startMs,endMs,300), endMs, ...peakTimes.filter(t=>t>=startMs && t<=endMs)])].sort((a,b)=>a-b);
+  const sampled=Math.min(1500,Math.max(480,Math.ceil((endMs-startMs)/120_000)));
+  const administered=doses.map(d=>Date.parse(d.at));
+  const pdTransitions=pd.models.flatMap(m=>[m.onset,m.comeUpEnd,m.peakEnd,m.offsetEnd].map(x=>m.startMs+x*60_000));
+  const times=[...new Set([...sampleTimes(startMs,endMs,sampled),startMs,endMs,
+    ...[...peakTimes,...administered,...pdTransitions].filter(t=>t>=startMs&&t<=endMs)])].sort((a,b)=>a-b);
   const visiblePk = pk.series.filter((s) => !hiddenSeries.includes(s.key));
+  const visibleAggregates=pk.aggregates.filter(s=>!hiddenSeries.includes(s.key));
   const visiblePd = pd.models.filter((m) => !hiddenSeries.includes(m.key));
+  // Non-additive MAX envelope: an illustration of continuity of documented PD windows,
+  // NOT an Emax prediction, concentration, or linear accumulation of clinical effects.
+  const repeatedEffects = new Map<string, typeof visiblePd>();
+  for(const m of visiblePd){
+    const key=m.substanceId+"::"+m.effect;
+    const list=repeatedEffects.get(key)??[];
+    list.push(m);
+    repeatedEffects.set(key,list);
+  }
+  const continuity=[...repeatedEffects].filter(([,group])=>group.length>=2).map(([key,group])=>({
+    key:"continuity:"+key,group,substanceId:group[0]!.substanceId,
+    label:group[0]!.substanceName+" · "+group[0]!.effect+" · continuidade temporal (PD)",
+  }));
   const rows = useMemo(() => times.map((t) => {
     const r: Record<string, number | number[]> = { t };
-    for (const s of visiblePk) { r[s.key] = +pkValueAt(s, data, t).toFixed(4); r[`${s.key}:band`] = [+pkValueAt(s, data, t, "low").toFixed(4), +pkValueAt(s, data, t, "high").toFixed(4)]; }
+    for (const s of [...visiblePk,...visibleAggregates]) {
+      r[s.key]=+pkValueAt(s,data,t).toFixed(4);
+      r[`${s.key}:band`]=[+pkValueAt(s,data,t,"low").toFixed(4),+pkValueAt(s,data,t,"high").toFixed(4)];
+    }
     for (const a of approximations) r[a.key]=relativeCurveAt(a.est.profile,(t-a.est.startMs)/60_000);
     for (const m of visiblePd) {
       r[m.key] = +pdValueAt(m, t).toFixed(1);
       r[m.key+":relative"] = pdValueAt(m,t) / m.intensity;
     }
+    for(const layer of continuity){
+      r[layer.key]=+Math.max(...layer.group.map(m=>pdValueAt(m,t)/m.intensity)).toFixed(4);
+    }
     return r;
-  }), [times, visiblePk, visiblePd, data, approximations]);
+  }), [times, visiblePk, visibleAggregates, visiblePd, data, approximations]); // eslint-disable-line react-hooks/exhaustive-deps
+  const relativeYMax=Math.max(1,
+    ...(mode!=="pd" ? rows.flatMap(r=>visibleAggregates.map(layer=>Number(r[layer.key]??0))) : []));
+  const chartYMax=Math.ceil(relativeYMax*4)/4;
 
   const vitals = ws.vitals.filter((v) => { const t = Date.parse(v.at); return t >= startMs && t <= endMs; }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const symptoms = ws.symptoms.filter((s) => { const t = Date.parse(s.at); return t >= startMs && t <= endMs && !s.negated; });
