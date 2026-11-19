@@ -16,7 +16,6 @@ type Mode = "basal" | "livre";
 type MedicationAssessment = { medicationId:string; medicationName:string; impression:string; symptom:string; onset:string; note:string };
 const EMPTY_MED = {medicationId:"",medicationName:"",impression:"indeterminado",symptom:"",onset:"desconhecido",note:""};
 const num = (v:string) => v.trim() ? Number(v.replace(",", ".")) : null;
-const choose = ["Nenhum", "Leve", "Moderado", "Intenso"];
 const fields = Object.entries(CLINICAL_SCORE_FIELDS);
 export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,initialMode="livre"}:{
   trigger:ReactNode;relatedDoseIds?:string[];patientId?:string;initialMode?:Mode;
@@ -43,21 +42,21 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,initialMo
 
   const addAssessment=()=>{
     const medication=medications.find(m=>m.id===selectedMed);
-    if(!medication) return toast.error("Selecione um medicamento do prontuário.");
-    if(!symptom.trim()&&!medNote.trim()) return toast.error("Descreva o efeito ou a observação clínica.");
+    if(!medication) {toast.error("Selecione um medicamento do prontuário.");return;}
+    if(!symptom.trim()&&!medNote.trim()) {toast.error("Descreva o efeito ou a observação clínica.");return;}
     setMedAssessments(list=>[...list,{...EMPTY_MED,medicationId:medication.id,medicationName:medication.medication_name,
       impression,symptom:symptom.trim(),onset,note:medNote.trim()}]);
     setSymptom("");setMedNote("");
   };
   const save=async()=>{
     const parsed=Object.entries(scores).filter(([,v])=>v.trim()).map(([k,v])=>[k,num(v)] as const);
-    if(parsed.some(([,v])=>v===null||!Number.isFinite(v)||v<0||v>100))return toast.error("As escalas devem estar entre 0 e 100.");
+    if(parsed.some(([,v])=>v===null||!Number.isFinite(v)||v<0||v>100)){toast.error("As escalas devem estar entre 0 e 100.");return;}
     const sleep={hours:num(hours),latencyMinutes:num(latency),awakenings:num(wakeUps)};
     if(Object.entries(sleep).some(([,v])=>v!==null&&(!Number.isFinite(v)||v<0))
       ||sleep.hours!==null&&sleep.hours>24
-      ||sleep.awakenings!==null&&!Number.isInteger(sleep.awakenings))return toast.error("Confira os dados de sono.");
+      ||sleep.awakenings!==null&&!Number.isInteger(sleep.awakenings)){toast.error("Confira os dados de sono.");return;}
     if(mode==="basal"&&!notes.trim()&&!parsed.length&&sleep.hours===null&&!sleepContext.trim()&&sleepStatus==="nao_informado"){
-      return toast.error("Registre ao menos um dado basal antes de salvar.");
+      toast.error("Registre ao menos um dado basal antes de salvar.");return;
     }
     setBusy(true);
     try{
