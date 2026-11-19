@@ -31,7 +31,7 @@ function SleepDiary(){
      if(!Object.keys(draft).length)throw new Error("Preencha pelo menos um campo.");
      const sleep={...current?.s,diary:"night",patient_id:patient.id,wakeDate:date,
        bedDate:value("bedDate")||previousDay(date),bedtime:value("bedtime"),waking:value("waking"),context:value("context"),terror:value("terror"),restorative:value("restorative"),status:value("status"),
-       hours:value("hours")!==""?Number(value("hours")):null,awakenings:value("awakenings")!==""?Number(value("awakenings")):null,latencyMinutes:value("latencyMinutes")!==""?Number(value("latencyMinutes")):null};
+       goalHours:value("goalHours")!==""?Number(value("goalHours")):null,hours:value("hours")!==""?Number(value("hours")):null,awakenings:value("awakenings")!==""?Number(value("awakenings")):null,latencyMinutes:value("latencyMinutes")!==""?Number(value("latencyMinutes")):null};
      if(sleep.bedtime&&sleep.waking&&new Date(sleep.bedDate+"T"+sleep.bedtime)>new Date(date+"T"+sleep.waking))throw new Error("O horário de deitar precisa anteceder o despertar.");
      const at=new Date(date+"T"+(sleep.waking||"12:00")).toISOString();
      const payload={at,sleep:JSON.parse(JSON.stringify(sleep)),timezone:localTimeZone()};
@@ -51,7 +51,7 @@ function SleepDiary(){
  <Field label="Data do despertar"><Input type="date" required value={date} max={localDay(new Date())} onChange={e=>choose(e.target.value)}/></Field>
  <Field label="Data em que se deitou"><Input type="date" value={value("bedDate")||previousDay(date)} max={date} onChange={e=>change("bedDate",e.target.value)}/></Field>
  {([["bedtime","Deitou-se às"],["waking","Acordou às"]] as const).map(([k,label])=><Field key={k} label={label}><Input type="time" value={value(k)} onChange={e=>change(k,e.target.value)}/></Field>)}
- {([["hours","Horas efetivamente dormidas",24,.01],["awakenings","Despertares estimados",undefined,1],["latencyMinutes","Minutos até adormecer",undefined,1]] as const).map(([k,label,max,step])=><Field key={k} label={label}><Input type="number" min={0} max={max} step={step} value={value(k)} onChange={e=>change(k,e.target.value)}/></Field>)}
+ {([["hours","Horas efetivamente dormidas",24,.01],["goalHours","Duração habitual desejada (h)",24,.01],["awakenings","Despertares estimados",undefined,1],["latencyMinutes","Minutos até adormecer",undefined,1]] as const).map(([k,label,max,step])=><Field key={k} label={label}><Input type="number" min={0} max={max} step={step} value={value(k)} onChange={e=>change(k,e.target.value)}/></Field>)}
  {([["terror","Episódio percebido como terror noturno?",["Sim","Não","Incerto"]],["restorative","Sentiu o sono reparador?",["Sim","Parcialmente","Não"]],["status","Padrão percebido",["regular","fragmentado","parcial","total","invertido"]]] as const).map(([k,label,options])=><Field key={k} label={label}><select value={value(k)} onChange={e=>change(k,e.target.value)}><option value="">Não informado</option>{options.map(o=><option key={o}>{o}</option>)}</select></Field>)}
  <Field label="Como foi a noite?"><Textarea value={value("context")} onChange={e=>change("context",e.target.value)} placeholder="Pesadelos, dor, ruído, sonolência ao despertar…"/></Field>
  <Button type="submit" disabled={busy}>{current?.s.diary==="night"?"Atualizar noite":"Salvar noite"}</Button></form></Section>

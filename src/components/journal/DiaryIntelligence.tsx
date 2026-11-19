@@ -10,7 +10,9 @@ type Theme={topic:string;question:string;passages:{entry:number;quote:string}[]}
 export function DiaryIntelligence(){
  const {ws}=useApp();
  const nights=nightsFrom(ws.checkins).slice(0,14);
- const {rows,streak}=sleepEvidence(nights,ws.doses);
+ const {rows,streak}=sleepEvidence(nights,ws.doses,ws.effects);
+ const compared=rows.filter(r=>r.bedKnown&&(r.poor||["sim","Sim"].includes(String(r.s.restorative))));
+ const poor=compared.filter(r=>r.poor),good=compared.filter(r=>!r.poor);
  const entries=ws.journal.filter(j=>!j.archived&&j.body.trim()&&Date.parse(j.at)<=Date.now()).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,20)
    .map(j=>({day:localDay(new Date(j.at)),text:(j.title+"\n"+j.body).slice(0,2200)}));
  const ai=useServerFn(reviewMoodJournal);
@@ -25,13 +27,15 @@ export function DiaryIntelligence(){
    catch{setResult({key,themes:[],message:"Não foi possível consultar a IA."});}finally{setBusy(false);}
  }
  return <><Section title="Sono e exposições próximas de deitar" description="Até 14 noites registradas. A janela de oito horas organiza a entrevista e não representa a duração do efeito.">
- {streak>1&&<p className="mb-2 font-semibold">{streak} noites consecutivas com relato de sono ruim, fragmentado ou privação, até {displayDay(rows[0]!.day)}.</p>}
+ {streak>1&&<p className="mb-2 font-semibold">{streak} noites consecutivas com sono abaixo da duração desejada, não reparador, fragmentado ou com privação relatada, até {displayDay(rows[0]!.day)}.</p>}
+ {compared.length>0&&<div className="mb-3 overflow-auto"><table className="w-full text-left text-sm"><caption className="text-left font-semibold">Coincidências antes de deitar</caption><thead><tr><th>Contexto registrado</th><th>Noites ruins</th><th>Reparadoras</th></tr></thead><tbody>
+ {([["Cafeína próxima","caffeine"],["Exposição estimulante","stimulant"]] as const).map(([label,k])=><tr key={k}><td>{label}</td><td>{poor.filter(r=>r[k]).length} de {poor.length}</td><td>{good.filter(r=>r[k]).length} de {good.length}</td></tr>)}<tr><td>Dois ou mais sedativos</td><td>{poor.filter(r=>r.sedatives>=2).length} de {poor.length}</td><td>{good.filter(r=>r.sedatives>=2).length} de {good.length}</td></tr></tbody></table></div>}
  {rows.length?<div className="space-y-2">{rows.map(n=><details key={n.day} className="rounded border p-2 text-sm"><summary>{displayDay(n.day)} · {n.s.hours==null?"Duração não informada":String(n.s.hours)+" h"} · reparador: {String(n.s.restorative||"—")} · {n.events.length} registro(s) próximo(s) de deitar</summary>
  <p>Despertares: {String(n.s.awakenings??"—")} · terror noturno relatado: {String(n.s.terror||"—")}</p>
  <p>{n.bedKnown?(n.events.join(" · ")||"Sem exposição rastreada nessa janela."):"Informe o horário de deitar para comparar a cafeína e os medicamentos."}</p>
  {n.poor&&n.sedatives>=2&&<p>Sono ruim relatado em noite com múltiplos fármacos potencialmente sedativos. Revisar horários, sonolência ao despertar e relatos de ronco ou pausas respiratórias na consulta.</p>}
  </details>)}</div>:<p>Registre a primeira noite para iniciar a comparação.</p>}
- <p className="mt-2 text-xs text-muted-foreground">Rastreio por nome de clonazepam, metadona, clonidina, metilfenidato, anfetaminas, modafinil e cafeína. Confira o intervalo entre cafeína ou estimulante e o horário de deitar nas noites boas e ruins. Cafeína sem horário estimável fica fora da comparação.</p></Section>
+ <p className="mt-2 text-xs text-muted-foreground">Rastreio por potenciais cadastrados e por nome de clonazepam, metadona, clonidina, metilfenidato, anfetaminas, modafinil e cafeína. Confira o intervalo entre cafeína ou estimulante e o horário de deitar nas noites boas e ruins. Cafeína sem horário estimável fica fora da comparação.</p></Section>
  <Section title="Temas recorrentes no diário do humor" description={"Amostra: "+entries.length+" relato(s) recente(s), até 20 entradas e 2.200 caracteres por entrada."}>
  {topics.map(([name,pattern])=>{const matches=entries.filter(e=>pattern.test(e.text));return matches.length>=2?<details key={name} className="mb-2 rounded border p-2 text-sm"><summary>{name} · mencionado em {matches.length} relatos</summary>{matches.map((e,i)=>{const at=e.text.search(pattern);return <p key={i}>{displayDay(e.day)} · “{e.text.slice(Math.max(0,at-40),at+100)}”</p>;})}</details>:null;})}
  <p className="text-xs text-muted-foreground">Ao solicitar a análise, o serviço de IA recebe as datas e os textos da amostra. Revise os trechos e o impacto descrito antes de interpretar o tema.</p>
