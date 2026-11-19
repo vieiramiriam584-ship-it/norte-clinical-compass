@@ -261,7 +261,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
                 {(mode==="pd" || mode==="ambos") && visiblePd.map(m=><Line key={m.key} yAxisId="pk" dataKey={m.key+":relative"} name={m.effect+" · "+m.substanceName} stroke={colorBySubstance(m.substanceId)} strokeWidth={1.5} strokeOpacity={0.68} strokeDasharray="4 4" dot={false} isAnimationActive={false}/>)}
                 {(mode==="pd" || mode==="ambos") && continuity.map(layer=><Line key={layer.key} yAxisId="pk"
                   dataKey={layer.key} name={layer.label} stroke={colorBySubstance(layer.substanceId)}
-                  strokeWidth={3.2} strokeDasharray="8 3" dot={false} isAnimationActive={false}/>)}}
+                  strokeWidth={3.2} strokeDasharray="8 3" dot={false} isAnimationActive={false}/>)}
                 {keysBySubstance.map(key=><Scatter tooltipType="none" key={"events:"+key} yAxisId="pk" name={"Registro · "+(doses.find(d=>keyOf(d)===key)?.substance_name||key)} data={visibleDoses.filter(d=>keyOf(d)===key).map(d=>({t:Date.parse(d.at),level:0.035}))} dataKey="level" fill={colorBySubstance(key)}/>)}
                 {cursorLines.map((l) => cloneElement(l, { yAxisId: "pk" }))}
               </ComposedChart>
