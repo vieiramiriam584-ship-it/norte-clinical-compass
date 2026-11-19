@@ -1,3 +1,4 @@
+import { PairReview } from "./PairReview";
 import { useMemo, useState } from "react";
 import { BookOpen, ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +10,7 @@ const KIND_LABEL = { "metabólica": "Metabólica", "farmacodinâmica": "Farmacod
 
 /** Interpretações documentadas para as exposições registradas antes do instante escolhido. */
 export function CoexposurePanel({ referenceTime, doseIds }: { referenceTime: number; doseIds?: string[] }) {
-  const { ws } = useApp();
+  const { ws, patient } = useApp();
   const [windowHours, setWindowHours] = useState(12);
   const doses: CoexposureDose[] = useMemo(() => {
     const subs = new Map(ws.substances.map((s) => [s.id, s]));
@@ -39,6 +40,8 @@ export function CoexposurePanel({ referenceTime, doseIds }: { referenceTime: num
           <li key={it.key} className="rounded-md border border-border p-3">
             <div className="flex flex-wrap items-center gap-2"><Badge variant="outline" className="text-[10px]">{KIND_LABEL[it.kind]}</Badge><p className="text-sm font-medium">{it.title}</p></div>
             <p className="mt-1 text-sm">{it.statement}</p>
+            {patient && <PairReview key={[patient.id,it.key,...it.doseIds].join(":")} findingKey={"coexposure:"+it.key}
+              title={it.title} exposures={it.doseIds} original={it} patientId={patient.id} assessments={ws.assessments} time={referenceTime} version="coexposure"/>}
             {it.caveats.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs text-muted-foreground">{it.caveats.map((c) => <li key={c}>{c}</li>)}</ul>}
             {it.doseIds.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Registros envolvidos: {it.doseIds.map((id) => doseById.get(id)?.substance_name).filter(Boolean).join(", ")}</p>}
             {it.references.length > 0 && <div className="mt-2"><p className="eyebrow mb-0.5 flex items-center gap-1"><BookOpen className="size-3" />Bibliografia autoritativa</p>

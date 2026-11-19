@@ -1,3 +1,5 @@
+import { PairReview } from "./PairReview";
+import type { AssessmentRow } from "@/lib/db/workspace";
 import { Badge } from "@/components/ui/badge";
 import { EmergencyBanner, Section, SeverityBadge } from "@/components/kit";
 import type { AssessmentResult, RuleView } from "@/lib/engine/interactions";
@@ -23,7 +25,7 @@ function Rule({ r }: { r: RuleView }) {
   );
 }
 
-export function AssessmentView({ res }: { res: AssessmentResult }) {
+export function AssessmentView({ res, review }: { res: AssessmentResult; review?: {patientId:string; assessments:AssessmentRow[]} }) {
   const distinctCount = new Set(res.participants.map(p=>p.substance.id)).size;
   const routeCount = new Set(res.participants.map(p=>p.log.route.toLowerCase())).size;
   return (
@@ -61,6 +63,7 @@ export function AssessmentView({ res }: { res: AssessmentResult }) {
           const b=res.participants.filter(x=>x.substance.id===pair.b);
           return <article key={pair.canonicalKey} className="rounded-md border border-border p-3">
             <h3 className="text-sm font-semibold">{pair.labelA} + {pair.labelB}</h3>
+            {review && <PairReview key={[review.patientId,...pair.exposuresA,...pair.exposuresB].join(":")} findingKey={pair.canonicalKey} title={pair.labelA+" + "+pair.labelB} exposures={[...pair.exposuresA,...pair.exposuresB]} original={pair} {...review} time={res.referenceTime} version={res.engineVersion}/> }
             <p className="mt-1 text-xs text-muted-foreground">Menor intervalo entre administrações registrado: {Math.round(pair.temporal.intervalMin)} min · {pair.temporal.status}. A coincidência temporal não estima exposição sistêmica nem risco absoluto.</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">{[a,b].map((group,i)=><div key={i} className="rounded border border-border/50 p-2">
               {group.map(x=><div key={x.key} className="mb-1 text-xs">
