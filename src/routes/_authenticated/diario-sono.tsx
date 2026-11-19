@@ -7,7 +7,7 @@ import {Input} from "@/components/ui/input";
 import {Textarea} from "@/components/ui/textarea";
 import {PatientAnalysisGate} from "@/components/patients/PatientAnalysisGate";
 import {useApp} from "@/lib/db/use-app";
-import {insertRow,updateRow,useMutate} from "@/lib/db/workspace";
+import {currentUser,insertRow,updateRow,useMutate} from "@/lib/db/workspace";
 import {requireAccountPatient} from "@/lib/db/account-patient";
 import {localTimeZone} from "@/lib/format";
 import {displayDay,localDay,previousDay,nightsFrom} from "@/lib/engine/night-diary";
@@ -40,7 +40,8 @@ function SleepDiary(){
        const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(patient.id+"|sleep|"+date)));
        const h=Array.from(digest.slice(0,16),b=>b.toString(16).padStart(2,"0")).join("");
        const id=[h.slice(0,8),h.slice(8,12),"4"+h.slice(13,16),"8"+h.slice(17,20),h.slice(20)].join("-");
-       await mutate(()=>insertRow("checkins",{...payload,id,kind:"livre",certainty:"autorrelato",overall:"",notes:""}));
+       const user=await currentUser();
+       await mutate(()=>insertRow("checkins",{...payload,id,user_id:user.id,kind:"livre",certainty:"autorrelato",overall:"",notes:""}));
      }
      setDraft({});toast.success("Noite registrada.");
    }catch(e){toast.error((e as Error).message);}finally{setBusy(false);}
