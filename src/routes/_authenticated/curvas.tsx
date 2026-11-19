@@ -220,7 +220,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   return (
     <div>
       <PageHeader eyebrow="Motor PK/PD" title={sessionId ? (ws.journal.find(j=>j.id===sessionId)?.title || "Sessão") : "Curvas e interações"} description={sessionId ? "Gráfico, exposições, fases, observações e interações da sessão selecionada." : "Exposições registradas com fases farmacocinéticas estimadas e avaliação contextual no cursor."} />
-      <Disclaimer>Nenhuma curva é concentração plasmática individual. Substâncias diferentes nunca são somadas; administrações repetidas só são sobrepostas quando o perfil declara superposição validada.</Disclaimer>
+      <Disclaimer>Curvas PK são exposições relativas modeladas, não concentrações plasmáticas individuais. Efeitos clínicos (PD) têm cronologia própria. Doses repetidas são mostradas individualmente; soma PK somente se modelo, proporcionalidade e superposição estiverem documentados. Continuidade PD não equivale a soma de respostas nem permite inferir segurança.</Disclaimer>
 
 
       {!sessionId && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-xs">
@@ -228,35 +228,51 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
         <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setDragReference(null); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>}
       <div className={expanded?"fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8":""}>
-      <Section actions={<Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Fechar ampliação":"Ampliar gráfico"}</Button>} className="mt-4" title="Gráfico integrado: linha do tempo" description="Linhas sólidas mostram o modelo PK. Traços longos mostram aproximação temporal por Tmax e meia-vida. Traços curtos mostram cada efeito em relação ao próprio pico. Pontos na base: registros de administração mesmo sem curva. Arraste a régua vertical ou toque no gráfico.">
+      <Section actions={<Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Fechar ampliação":"Ampliar gráfico"}</Button>} className="mt-4" title="Evolução temporal de exposição e efeitos" description="Eixo X: horário real desde as administrações. PK individual e PD normalizada são curvas diferentes; as cores representam substâncias, e os tipos de traço distinguem os modelos. Arraste a régua A para consultar cada instante.">
         {!doses.length ? <p className="text-sm text-muted-foreground">Nenhuma exposição classificada como recente/atual neste instante. Registros antigos permanecem disponíveis ao ativar “Exibir histórico no gráfico”.</p> : <>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {([["evolucao","Evolução completa"],["janela","Janela manual"],["residual","PK residual estendida"]] as const).map(([value,label])=>
+                <Button key={value} size="sm" variant={windowMode===value?"default":"outline"}
+                  aria-pressed={windowMode===value} onClick={()=>setWindowMode(value)}>{label}</Button>)}
+            </div>
+            <span className="text-xs text-muted-foreground">{fmtTick(startMs)} → {fmtTick(endMs)}</span>
+          </div>
+          {viewport.limited&&<p className="mb-2 text-xs text-sev-moderate">Horizonte extenso limitado para manter a legibilidade. Use a janela manual para explorar outra parte da cronologia.</p>}
           <div className={(expanded?"h-[55vh]":"h-72 sm:h-96")+" w-full touch-none"}
-            onPointerDown={e=>{setDragReference(reference=>reference??cursorMs);e.currentTarget.setPointerCapture(e.pointerId); const bounds=e.currentTarget.getBoundingClientRect(); setCursorValue(startMs+Math.min(1,Math.max(0,(e.clientX-bounds.left-32)/(bounds.width-40)))*(endMs-startMs));}}
-            onPointerMove={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;const bounds=e.currentTarget.getBoundingClientRect();setCursorValue(startMs+Math.min(1,Math.max(0,(e.clientX-bounds.left-32)/(bounds.width-40)))*(endMs-startMs));}}>
+            onPointerDown={e=>{setDragReference(reference=>reference??cursorMs);e.currentTarget.setPointerCapture(e.pointerId); const bounds=e.currentTarget.getBoundingClientRect(); setCursorValue(startMs+Math.min(1,Math.max(0,(e.clientX-bounds.left-60)/(Math.max(1,bounds.width-80))))*(endMs-startMs));}}
+            onPointerMove={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;const bounds=e.currentTarget.getBoundingClientRect();setCursorValue(startMs+Math.min(1,Math.max(0,(e.clientX-bounds.left-60)/(Math.max(1,bounds.width-80))))*(endMs-startMs));}}>
 
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={rows} margin={{left:2,right:8,top:14,bottom:8}}>
+              <ComposedChart data={rows} margin={{left:14,right:16,top:14,bottom:16}}>
                 <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
-                <XAxis dataKey="t" type="number" scale="time" domain={[startMs,endMs]} tickFormatter={fmtTick} minTickGap={35} tick={{fontSize:10}} />
-                <YAxis yAxisId="pk" domain={[0,1]} tick={{fontSize:10}} width={30} tickFormatter={v=>String(Math.round(Number(v)*100))} label={{value:"% do pico",angle:-90,position:"insideLeft",fontSize:10}} />
+                <XAxis dataKey="t" type="number" scale="time" domain={[startMs,endMs]} allowDataOverflow tickCount={7} tickFormatter={fmtTick} minTickGap={42} tick={{fontSize:10}} height={34} />
+                <YAxis yAxisId="pk" domain={[0,chartYMax]} tick={{fontSize:10}} width={44} tickFormatter={v=>String(Math.round(Number(v)*100))} label={{value:"índice relativo",angle:-90,position:"insideLeft",fontSize:10}} />
                 <YAxis yAxisId="pd" orientation="right" domain={[0,100]} hide />
-                <Tooltip formatter={(value,name)=>[typeof value==="number" ? (value*100).toFixed(1)+"%" : value,name]} labelFormatter={v=>fmtDateTime(new Date(Number(v)).toISOString())} />
+                <Tooltip formatter={(value,name)=>[typeof value==="number" ? (value*100).toFixed(1)+"% do referencial" : value,name]} labelFormatter={v=>fmtDateTime(new Date(Number(v)).toISOString())} />
                 {(mode==="pk" || mode==="ambos") && visiblePk.flatMap(s=>[
                   <Area key={s.key+":band"} yAxisId="pk" dataKey={s.key+":band"} stroke="none" fill={colorForSeries(s)} fillOpacity={0.11} isAnimationActive={false} legendType="none"/>,
                   <Line key={s.key} yAxisId="pk" dataKey={s.key} name={s.label} stroke={colorForSeries(s)} strokeWidth={2.6} dot={false} isAnimationActive={false}/>,
                 ])}
+                {(mode==="pk" || mode==="ambos") && visibleAggregates.map(s=><Line key={s.key} yAxisId="pk" dataKey={s.key}
+                  name={s.label} stroke={colorBySubstance(s.substanceId)} strokeWidth={3.4} strokeDasharray="11 3"
+                  dot={false} isAnimationActive={false}/>)}
                 {mode!=="pd" && approximations.map(a=><Line key={a.key} yAxisId="pk" dataKey={a.key} name={a.est.substance.name+" · aproximação temporal"} stroke={colorBySubstance(a.est.substance.id)} strokeDasharray="8 4" dot={false} isAnimationActive={false}/>)}
-                {(mode==="pd" || mode==="ambos") && visiblePd.map(m=><Line key={m.key} yAxisId="pk" dataKey={m.key+":relative"} name={m.effect+" · "+m.substanceName} stroke={colorBySubstance(m.substanceId)} strokeWidth={1.5} strokeDasharray="4 4" dot={false} isAnimationActive={false}/>)}
+                {(mode==="pd" || mode==="ambos") && visiblePd.map(m=><Line key={m.key} yAxisId="pk" dataKey={m.key+":relative"} name={m.effect+" · "+m.substanceName} stroke={colorBySubstance(m.substanceId)} strokeWidth={1.5} strokeOpacity={0.68} strokeDasharray="4 4" dot={false} isAnimationActive={false}/>)}
+                {(mode==="pd" || mode==="ambos") && continuity.map(layer=><Line key={layer.key} yAxisId="pk"
+                  dataKey={layer.key} name={layer.label} stroke={colorBySubstance(layer.substanceId)}
+                  strokeWidth={3.2} strokeDasharray="8 3" dot={false} isAnimationActive={false}/>)}}
                 {keysBySubstance.map(key=><Scatter tooltipType="none" key={"events:"+key} yAxisId="pk" name={"Registro · "+(doses.find(d=>keyOf(d)===key)?.substance_name||key)} data={visibleDoses.filter(d=>keyOf(d)===key).map(d=>({t:Date.parse(d.at),level:0.035}))} dataKey="level" fill={colorBySubstance(key)}/>)}
                 {cursorLines.map((l) => cloneElement(l, { yAxisId: "pk" }))}
               </ComposedChart>
             </ResponsiveContainer>
           </div>
           <Slider aria-label="Explorar fases das doses" min={startMs} max={endMs} step={60000} value={[cursorMs]} onValueChange={([value])=>setCursorValue(value??null)}/>
-          <Button variant="ghost" size="sm" onClick={()=>{setCursorValue(null);setDragReference(null);setEndIso("");setIncludeHistory(false);}}>Voltar ao instante atual</Button>
+          <Button variant="ghost" size="sm" onClick={()=>{setWindowMode("evolucao");setCursorValue(null);setDragReference(null);setEndIso("");setIncludeHistory(false);}}>Voltar ao instante atual</Button>
           <div className="mt-2 flex flex-wrap gap-3 text-xs">{keysBySubstance.map(key=><span key={key} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{backgroundColor:colorBySubstance(key)}}/>{doses.find(d=>keyOf(d)===key)?.substance_name}</span>)}</div>
-          {visiblePk.length===0 && !approximations.length && !visiblePd.length && <p className="mt-2 text-xs text-sev-moderate">Nenhuma curva PK válida para as exposições selecionadas. Pontos coloridos mostram as administrações; confira vínculos, via e perfis. Não inventamos curvas para substâncias sem parâmetros documentados.</p>}
-          <p className="mt-1 text-xs text-muted-foreground">Linha vertical = {fmtDateTime(new Date(cursorMs).toISOString())}. 100% corresponde somente ao máximo do modelo relativo, não à ocupação de receptores, à potência clínica ou à segurança.</p>
+          {visiblePk.length===0 && !visibleAggregates.length && !approximations.length && !visiblePd.length && <p className="mt-2 text-xs text-sev-moderate">Nenhuma curva PK válida para as exposições selecionadas. Pontos coloridos mostram as administrações; confira vínculos, via e perfis. Não inventamos curvas para substâncias sem parâmetros documentados.</p>}
+          <p className="mt-1 text-xs text-muted-foreground">Linha vertical A = {fmtDateTime(new Date(cursorMs).toISOString())}. Cada curva individual usa seu próprio pico como referência (100%). Superposição PK validada pode exceder 100% da dose de referência; o traço PD de continuidade é apenas o envelope temporal, não uma previsão da soma de efeitos.</p>
+          {continuity.length>0&&<p className="mt-2 text-xs text-muted-foreground">Doses repetidas detectadas para {continuity.map(x=>x.group[0]!.substanceName+" ("+x.group[0]!.effect+")").join(", ")}: o envelope mostra se a cronologia documentada permanece contínua. Isso não demonstra saturação de receptores nem ausência de aumento de exposição.</p>}
         </>}
       </Section>
       <Section className="mt-4" title="Exposições e fases no cursor" description="Dose e horário originais; a percentagem é exposição relativa modelada, jamais percentagem de fase clínica.">
