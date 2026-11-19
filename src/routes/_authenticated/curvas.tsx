@@ -1,3 +1,5 @@
+import { PotentialSummary } from "@/components/curves/EffectAtlas";
+import { effectsAt } from "@/lib/engine/effect-atlas";
 import { MedicationLanes, type MedicationLane } from "@/components/curves/MedicationLanes";
 import { cloneElement, useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -315,6 +317,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
           {continuity.length>0&&<p className="mt-2 text-xs text-muted-foreground">Doses repetidas detectadas para {continuity.map(x=>x.group[0]!.substanceName+" ("+x.group[0]!.effect+")").join(", ")}: o envelope mostra se a cronologia documentada permanece contínua. Isso não demonstra saturação de receptores nem ausência de aumento de exposição.</p>}
         </>}
       </Section>
+      <PotentialSummary time={cursorMs} items={effectsAt(doseEffects.filter(m=>cursorDoseIds.includes(m.doseId)),ws,cursorMs)}/>
         <Section className="mt-4" title="Interações no instante selecionado" description="As regras farmacológicas documentadas são confrontadas com as administrações, vias, formulações e fases estimadas. Sobreposição temporal não equivale à gravidade clínica.">
           {cursorDoseIds.length===0?<p className="text-sm text-muted-foreground">Nenhuma administração até este instante na janela selecionada.</p>:<AssessmentView res={assessment} review={patient ? {patientId:patient.id, assessments:ws.assessments} : undefined}/>}
           <div className="mt-4 border-t border-border pt-4"><CoexposurePanel referenceTime={cursorMs} doseIds={cursorDoseIds} /></div>

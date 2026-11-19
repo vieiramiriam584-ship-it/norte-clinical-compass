@@ -1,3 +1,4 @@
+import { BrainAtlas } from "@/components/curves/EffectAtlas";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ function Dashboard() {
         <Stat label="Fontes" value={ws.sources.length} />
       </div>
       {vitalAlerts.length > 0 && <Section className="mt-4" title="Alertas das últimas 48 h"><ul className="list-disc space-y-0.5 pl-5 text-sm">{vitalAlerts.slice(0, 8).map((a) => <li key={a}>{a}</li>)}</ul></Section>}
+      <BrainAtlas/>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Section title="Últimas exposições" actions={<Button size="sm" variant="ghost" asChild><Link to="/exposicoes">Ver todas</Link></Button>}>
           {doses.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma.</p> : <ul className="divide-y divide-border">{doses.slice(0, 7).map((d) => (
