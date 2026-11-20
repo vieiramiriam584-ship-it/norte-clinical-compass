@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { effectHeight, effectPhase, type EffectWindow } from "@/lib/engine/effect-window";
+import { effectPhase, type EffectWindow } from "@/lib/engine/effect-window";
 
 export type EffectDose = { id: string; name: string; at: number; color: string; windows: EffectWindow[] };
 const MIN = 60000;
@@ -18,7 +18,7 @@ export function EffectTimeline({doses, anchor, now, select}: {doses: EffectDose[
   const cursor = hover ?? (pinned!==null && pinned>=start && pinned<=end ? pinned : anchor);
   return <section className="mt-4 space-y-3 rounded-xl border bg-card p-4 sm:p-6">
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-semibold">Janela de efeito clínico</h2><div className="flex gap-1">{[12,24,48].map(h=><button type="button" key={h} aria-pressed={hours===h} onClick={()=>setHours(h)} className={hours===h?"rounded bg-primary px-3 py-1 text-primary-foreground":"rounded border px-3 py-1"}>{h} h</button>)}</div></div>
-    <p className="text-sm text-muted-foreground">Cada área acompanha um efeito desde o início até o declínio. A altura representa a fração do próprio pico de referência. Os traços na base indicam marcos com cronologia parcial.</p>
+    <p className="text-sm text-muted-foreground">Cada área acompanha um efeito desde o início até o declínio. A altura ilustra a sequência de fases. A intensidade clínica depende do desfecho e do paciente. Os traços na base indicam marcos com cronologia parcial.</p>
     <div className="flex flex-wrap gap-2">{names.map(n=><button key={n} type="button" aria-pressed={!hidden.includes(n)} onClick={()=>setHidden(hidden.includes(n)?hidden.filter(v=>v!==n):[...hidden,n])} className={"rounded-full border px-3 py-1 text-xs "+(hidden.includes(n)?"opacity-50":"")}><span style={{color:visible.find(d=>d.name===n)?.color}}>● </span>{n}</button>)}</div>
     <div className="relative rounded-lg border bg-muted/25" role="slider" tabIndex={0} aria-label="Horário da janela clínica" aria-valuemin={start} aria-valuemax={end} aria-valuenow={cursor} aria-valuetext={date(cursor)+" "+time(cursor)}
       onPointerMove={e=>{const b=e.currentTarget.getBoundingClientRect();setHover(start+Math.min(1,Math.max(0,(e.clientX-b.left)/b.width))*(end-start));}}
@@ -44,7 +44,7 @@ export function EffectTimeline({doses, anchor, now, select}: {doses: EffectDose[
     {shown.some(d=>d.windows.some(w=>w.label.startsWith("Analgesia ·")))&&<p className="text-xs text-muted-foreground">Metadona oral · A janela representa analgesia após dose única. Em tomadas repetidas pode haver acúmulo. A depressão respiratória pode atingir o máximo mais tarde e persistir além do alívio da dor.</p>}
     <h3 className="text-sm font-semibold">Leitura em {date(cursor)} às {time(cursor)} {pinned!==null&&<button type="button" className="ml-2 text-primary underline" onClick={()=>{setPinned(null);setHover(null);select(anchor);}}>Voltar à referência</button>}</h3>
     <div className="grid gap-2 sm:grid-cols-2">{shown.map(d=><div key={d.id} className="rounded border p-2 text-xs" style={{borderLeft:"3px solid "+d.color}}><strong>{d.name}</strong> · {date(d.at)} {time(d.at)}
-      {d.windows.map((w,i)=>{const m=(cursor-d.at)/MIN,v=effectHeight(w,m);return <div key={i} className="mt-1"><p>{w.label} · {effectPhase(w,m)}{v===null?"":" · "+Math.round(100*v)+"% do pico ilustrativo"}</p><details><summary>Parâmetros e fonte</summary>{w.detail} {/^https?:\/\//.test(w.source)?<a href={w.source} target="_blank" rel="noreferrer" className="underline">Referência</a>:w.source}{w.label.startsWith("Analgesia ·")&&<a className="ml-1 underline" href="https://health.uconn.edu/pain-center/wp-content/uploads/sites/235/2021/08/Oral-and-Facial-Pain-Management-Toolkit_FINAL.pdf" target="_blank" rel="noreferrer">UConn</a>}</details></div>})}
+      {d.windows.map((w,i)=>{const m=(cursor-d.at)/MIN;return <div key={i} className="mt-1"><p>{w.label} · {effectPhase(w,m)}</p><details><summary>Parâmetros e fonte</summary>{w.detail} {/^https?:\/\//.test(w.source)?<a href={w.source} target="_blank" rel="noreferrer" className="underline">Referência</a>:w.source}{w.label.startsWith("Analgesia ·")&&<a className="ml-1 underline" href="https://health.uconn.edu/pain-center/wp-content/uploads/sites/235/2021/08/Oral-and-Facial-Pain-Management-Toolkit_FINAL.pdf" target="_blank" rel="noreferrer">UConn</a>}</details></div>})}
       {!d.windows.length&&<p>{/venlafax/i.test(d.name)?"Resposta antidepressiva acompanhada ao longo de semanas. Veja abaixo a exposição por tomada.":"Sem cronologia clínica documentada para esta via e formulação."}</p>}</div>)}</div>
     {!shown.length&&<p className="text-sm text-muted-foreground">Nenhuma administração visível neste intervalo.</p>}
   </section>;
