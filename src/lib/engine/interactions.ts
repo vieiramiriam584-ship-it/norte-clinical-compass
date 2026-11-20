@@ -1,3 +1,5 @@
+import { effectPhase, effectWindows, temporalProxy } from "./effect-window";
+import { buildPdModels, curveUnavailableReason } from "./curves";
 // Motor contextual de interações: combina regras específicas cadastradas, tempo/exposição residual,
 // perfis de efeito 0–100, tolerância, perfil clínico informado, sinais vitais e sintomas.
 // Princípios: (1) gravidade vem só de regras com evidência específica; (2) interações com 3+
@@ -24,7 +26,7 @@ export interface AssessmentInput {
 
 export interface ParticipantView {
   key: string; log: DoseLog; substance: Substance; hypothetical: boolean;
-  phase: CurvePhase; residual: number | null; curveAvailable: boolean;
+  pkDisplay?: string; clinicalDisplay?: string; phase: CurvePhase; residual: number | null; curveAvailable: boolean;
   doseText: string; doseFlags: string[]; repeatedIn24h: number;
   effects: Array<{ name: string; intensity: number; category: string; panel: string }>;
   tolerance: string[];
@@ -119,6 +121,7 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
   });
 
   const participants: ParticipantView[] = [];
+  const modeled = buildPdModels(ws, data, logs.filter(x=>!x.hypothetical).map(x=>x.log.id)).models;
   for (const { log, hypothetical } of logs) {
     const substance = data.substances.find((s) => s.id === log.substanceId);
     if (!substance) continue;
@@ -126,6 +129,10 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
     const est = candidate && !quantitativeProfileReason(candidate.profile) ? candidate : null;
     const elapsed = (refTime - Date.parse(log.at)) / MIN;
     const residual = est && elapsed >= 0 ? relativeCurveAt(est.profile, elapsed, 1) : null;
+    const proxy = candidate && temporalProxy(candidate.profile);
+    const pkDisplay = est || proxy ? phaseAt(candidate!.profile, elapsed) + (est ? "" : " · aproximação temporal") : curveUnavailableReason(log, substance);
+    const clinicalDisplay = effectWindows(log, substance, modeled.filter(m=>m.doseId===log.id))
+      .map(w=>w.label+" · "+effectPhase(w,elapsed)).join(" / ");
     const doseFlags: string[] = [];
     if (log.isUnknownDose || !log.amount) doseFlags.push("Quantidade desconhecida/não informada.");
     if (log.isDoseEstimate) doseFlags.push("Quantidade estimada.");
@@ -136,7 +143,7 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
       .map((t) => `Tolerância ${t.status} (${t.type}${t.effect ? `; ${t.effect}` : ""}) — contexto descritivo; não reduz gravidade.`);
     if (log.toleranceContext) tolerance.push(`Informada no registro: ${log.toleranceContext}`);
     participants.push({
-      key: log.id, log, substance, hypothetical,
+      key: log.id, log, substance, hypothetical, pkDisplay, clinicalDisplay,
       phase: est ? phaseAt(est.profile, elapsed) : "não estimável", residual, curveAvailable: Boolean(est),
       doseText: log.amount ? `${log.amount} ${log.unit}`.trim() : "quantidade não informada",
       doseFlags, repeatedIn24h: repeated,

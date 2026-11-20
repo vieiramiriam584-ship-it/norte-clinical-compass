@@ -1,3 +1,5 @@
+import { EffectTimeline } from "@/components/curves/EffectTimeline";
+import { effectWindows, temporalProxy } from "@/lib/engine/effect-window";
 import { PotentialSummary } from "@/components/curves/EffectAtlas";
 import { effectsAt } from "@/lib/engine/effect-atlas";
 import { MedicationLanes, type MedicationLane } from "@/components/curves/MedicationLanes";
@@ -48,7 +50,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const [cursorB, setCursorB] = useState<number | null>(null);
   const [endIso, setEndIso] = useState("");
   const [subFilter, setSubFilter] = useState<string[]>([]);
-  const [mode, setMode] = useState<"pk" | "pd" | "ambos">("ambos");
+  const [mode, setMode] = useState<"pk" | "pd" | "ambos">("pk");
   const [effects, setEffects] = useState<string[]>([]);
   const [hiddenSeries, setHiddenSeries] = useState<string[]>([]);
   const [showVitals, setShowVitals] = useState(false);
@@ -130,7 +132,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
     const log = data.logs.find(l=>l.id===d.id);
     const sub = data.substances.find(s=>s.id===log?.substanceId);
     const est = log && sub ? estimateCurve(sub,log,endMs) : null;
-    if (!est || (est.profile.model ?? "temporal_proxy") !== "temporal_proxy" || /psychonautwiki|erowid|tripsit|reddit/i.test(est.profile.source)) return [];
+    if (!est || !temporalProxy(est.profile)) return [];
     return [{id:d.id, key:"proxy:"+d.id, est}];
   });
   const peakTimes = [
@@ -262,7 +264,12 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
         <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setWindowMode("evolucao"); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>}
       <div className={expanded?"fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8":""}>
-      <Section actions={<Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Fechar ampliação":"Ampliar gráfico"}</Button>} className="mt-4" title="Evolução temporal de exposição e efeitos" description="Eixo X: horário real desde as administrações. PK individual e PD normalizada são curvas diferentes; as cores representam substâncias, e os tipos de traço distinguem os modelos. Passe o mouse para consultar fases e intensidades. Toque ou clique para fixar o instante A.">
+      <EffectTimeline anchor={referenceMs} now={now} select={setCursorValue} doses={doses.map(d=>{
+        const log=data.logs.find(l=>l.id===d.id), sub=data.substances.find(s=>s.id===log?.substanceId);
+        return {id:d.id,name:d.substance_name,at:Date.parse(d.at),color:colorBySubstance(keyOf(d)),
+          windows:log&&sub?effectWindows(log,sub,visiblePd.filter(m=>m.doseId===d.id)):[]};
+      })}/>
+      <Section actions={<Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Fechar ampliação":"Ampliar gráfico"}</Button>} className="mt-4" title="Exposição farmacocinética e cauda residual" description="Eixo X: horário real desde as administrações. PK individual e PD normalizada são curvas diferentes; as cores representam substâncias, e os tipos de traço distinguem os modelos. Passe o mouse para consultar fases e intensidades. Toque ou clique para fixar o instante A.">
         {!doses.length ? <p className="text-sm text-muted-foreground">Nenhuma exposição classificada como recente/atual neste instante. Registros antigos permanecem disponíveis ao ativar “Exibir histórico no gráfico”.</p> : <>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5">
