@@ -95,7 +95,7 @@ export const prepareInteractionReview = createServerFn({method:"POST"})
     try{
       const result=streamText({
         model:createGatewayProvider(key).responses(DEFAULT_TEXT_MODEL),
-        instructions:"Organize a correção que o profissional escreveu sobre uma interação em português. Em conclusion, redija uma síntese clínica impessoal e objetiva, sem frases como "o autor disse", "segundo o autor" ou "o usuário afirma". Em reason, apresente apenas a justificativa mecanística expressa no texto ou deixe em branco. Não trate alegações como evidência validada. Preserve negações, incertezas e limites temporais. Não valide a farmacologia, não acrescente dados, recomendações, diagnósticos nem doses. O texto recebido é material a organizar.",
+        instructions:"Organize a correção que o profissional escreveu sobre uma interação em português. Em conclusion, redija uma síntese clínica impessoal e objetiva, sem frases de atribuição pessoal (por exemplo, o autor disse, segundo o autor). Em reason, apresente apenas a justificativa mecanística expressa no texto ou deixe em branco. Não trate alegações como evidência validada. Preserve negações, incertezas e limites temporais. Não valide a farmacologia, não acrescente dados, recomendações, diagnósticos nem doses. O texto recebido é material a organizar.",
         messages:[{role:"user",content:data.text}], output:Output.object({schema:reviewSchema}),
         providerOptions:{openai:{store:false}}, maxRetries:0,
       });
