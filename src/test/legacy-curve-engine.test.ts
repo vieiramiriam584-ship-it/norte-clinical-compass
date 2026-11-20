@@ -6,6 +6,7 @@ import {
   estimateCurve,
   matchCurveProfile,
   phaseAt,
+  relativeCurveAt,
 } from "../lib/pharma/curve-engine";
 import type { AppData, DoseLog } from "../lib/pharma/types";
 
@@ -46,6 +47,14 @@ function appData(logs: DoseLog[]): AppData {
 }
 
 describe("retrospective PK curve engine", () => {
+  it("preserva o máximo suave e a meia-vida do proxy sem fabricar um platô",()=>{
+    const p={...clonazepam.curveProfiles![0]!,model:"temporal_proxy" as const};
+    const peak=(p.tmaxMin!+p.tmaxMax!)/2, half=(p.halfLifeMin!+p.halfLifeMax!)/2;
+    expect(relativeCurveAt(p,peak)).toBeCloseTo(1,8);
+    expect((1-relativeCurveAt(p,peak+.01))/.01).toBeLessThan(1e-5);
+    expect(relativeCurveAt(p,peak+half)).toBeCloseTo(.5,8);
+    expect(relativeCurveAt(p,peak+10)).toBeLessThan(1);
+  });
   it("estimates only a matching route and formulation", () => {
     expect(estimateCurve(clonidine, log())).not.toBeNull();
     expect(estimateCurve(clonidine, log({ route: "Transdérmica", formulation: "Adesivo" }))).toBeNull();

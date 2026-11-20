@@ -6,6 +6,7 @@ export interface MedicationLane {
   color: string;
   lines: { key: string; dashed?: boolean }[];
   administrations: number[];
+  peaks?: {start:number;end:number;label:string}[];
   describe: (time: number) => string[];
 }
 interface Props {
@@ -36,7 +37,7 @@ export function MedicationLanes({lanes, rows, start, end, now, cursor, onSelect}
     <div className="space-y-2" onPointerLeave={()=>setHover(null)}>
       {lanes.map(lane=><div key={lane.id}>
         <div className="flex items-center gap-2 text-xs font-semibold"><i className="h-2 w-2 rounded-full" style={{backgroundColor:lane.color}}/>{lane.name}</div>
-        <div className="relative h-16 sm:h-20 overflow-hidden rounded border bg-muted/25 touch-pan-y"
+        <div className="relative h-20 sm:h-24 overflow-hidden rounded border bg-muted/25 touch-pan-y"
           onPointerMove={e=>{const b=e.currentTarget.getBoundingClientRect();setHover(start+(end-start)*Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)));}}
           onClick={e=>{const b=e.currentTarget.getBoundingClientRect();onSelect(start+(end-start)*Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)));}}>
           <svg aria-label={lane.name} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
@@ -44,7 +45,9 @@ export function MedicationLanes({lanes, rows, start, end, now, cursor, onSelect}
               {[25,50,75].map(v=><line key={v} x1={v} x2={v} y1={0} y2={100} vectorEffect="non-scaling-stroke"/>)}
               {[8,50,92].map(v=><line key={v} x1={0} x2={100} y1={v} y2={v} strokeDasharray="2 4" vectorEffect="non-scaling-stroke"/>)}
             </g>
-            {lane.lines.map(line=><polyline key={line.key} fill="none" stroke={lane.color} strokeWidth={line.dashed?1.3:2} vectorEffect="non-scaling-stroke" strokeDasharray={line.dashed?"4 3":undefined}
+            {lane.peaks?.filter(w=>w.end>=start && w.start<=end).map((w,i)=><rect key={"tmax"+i} x={x(w.start)} width={Math.max(0.18,x(w.end)-x(w.start))} y="0" height="100" fill={lane.color} opacity=".11"><title>{w.label}</title></rect>)}
+            {lane.lines.map(line=><polygon key={"fill"+line.key} points={"0,92 "+(paths.get(line.key)??"")+" 100,92"} fill={lane.color} opacity=".09"/>)}
+            {lane.lines.map(line=><polyline key={line.key} fill="none" stroke={lane.color} strokeWidth={line.dashed?2.3:2.8} vectorEffect="non-scaling-stroke" strokeDasharray={line.dashed?"8 3":undefined}
               points={paths.get(line.key)}/>)}
           </svg>
           {lane.administrations.filter(t=>t>=start&&t<=end).map((t,i)=><span key={i} className="absolute bottom-0 text-[9px]" style={{left:x(t)+"%",color:lane.color}}>▲</span>)}
