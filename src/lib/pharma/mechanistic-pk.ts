@@ -8,7 +8,7 @@ export interface PkInput {
 }
 export interface MechanisticModel {
  version:1; product:string; route:string; species:string; source:string; conditions:string; reviewedAt:string;
- input:PkInput; bioavailability:EvidenceValue; volume:EvidenceValue; clearance:EvidenceValue;
+ input:PkInput; dispositionBasis?:"absolute"|"apparent_oral"; bioavailability?:EvidenceValue; volume:EvidenceValue; clearance:EvidenceValue;
  peripheral?:{volume:EvidenceValue;intercompartmentalClearance:EvidenceValue};
  nonlinear?:{vmax:EvidenceValue;km:EvidenceValue};
  metabolite?:{name:string;formationFraction:EvidenceValue;massRatio:EvidenceValue;volume:EvidenceValue;clearance:EvidenceValue};
@@ -24,7 +24,9 @@ export function modelReasons(m:MechanisticModel):string[] {
  };
  if(m.version!==1||!m.product?.trim()||!m.route?.trim()||!m.species?.trim()||!m.source?.trim()||!m.conditions?.trim()||!m.reviewedAt?.trim())errors.push("Produto, espécie/base, via, fonte, condições e data de revisão obrigatórios.");
  if(!m.input)return [...errors,"Entrada de liberação ausente."];
- check(m.input.lag,"h","Lag",true);check(m.bioavailability,"fração","F absoluto");
+ check(m.input.lag,"h","Lag",true);if(m.dispositionBasis==="apparent_oral"){
+  if(m.route.toLowerCase()!=="oral"||m.bioavailability?.value!=null||m.peripheral||m.nonlinear||m.metabolite)errors.push("CL/F e V/F exigem modelo oral simples com a mesma convenção de biodisponibilidade, sem aplicar F novamente.");
+ }else check(m.bioavailability,"fração","F absoluto");
  if(Number(m.bioavailability?.value)>1)errors.push("F absoluto não pode exceder 1.");
  check(m.volume,"L","Volume central");check(m.clearance,"L/h","Clearance",true);
  const kind=m.input.kind;
@@ -66,7 +68,7 @@ export function simulatePk(m:MechanisticModel,doseMg:number,hours:number,stepHou
  if(!Number.isFinite(doseMg)||doseMg<=0)reasons.push("Dose em mg da espécie modelada ausente.");
  if(!Number.isFinite(hours)||hours<=0||!Number.isFinite(stepHours)||stepHours<=0||hours/stepHours>100000)reasons.push("Janela/resolução numérica inválida.");
  if(reasons.length)return {points:[],reasons,tmax:null,cmax:null};
- const lag=val(m.input.lag),ka=m.input.ka?val(m.input.ka):0,F=val(m.bioavailability),V=val(m.volume),CL=val(m.clearance);
+ const lag=val(m.input.lag),ka=m.input.ka?val(m.input.ka):0,F=m.dispositionBasis==="apparent_oral"?1:val(m.bioavailability),V=val(m.volume),CL=val(m.clearance);
  const transit=m.input.transit?.count??0;
  // [depot, central, peripheral, metabolite, effect compartment, transit...]
  let y=Array(5+transit).fill(0) as number[];

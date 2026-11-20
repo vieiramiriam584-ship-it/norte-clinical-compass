@@ -40,6 +40,11 @@ describe("validação dimensional e numérica",()=>{
   const run=simulatePk(iv,10,6,0.02);
   expect(run.points[0].concentration).toBe(1);expect(run.points.at(-1)?.concentration).toBeCloseTo(Math.exp(-1.2),8);
  });
+ it("obtém o mesmo resultado com CL/F e V/F sem reaplicar F",()=>{
+  const apparent={...model,dispositionBasis:"apparent_oral" as const,bioavailability:undefined,volume:e(20,"L"),clearance:e(4,"L/h")};
+  expect(simulatePk(apparent,10,4,0.02).cmax).toBeCloseTo(simulatePk(model,10,4,0.02).cmax!,9);
+  expect(simulatePk({...apparent,bioavailability:e(0.5,"fração")},10,4,0.02).points).toEqual([]);
+ });
  it("recusa fonte ausente e soma não linear",()=>{
   expect(simulatePk({...model,volume:{...model.volume,source:""}},10,2,0.1).points).toEqual([]);
   expect(simulatePk({...model,nonlinear:{vmax:e(1,"mg/h"),km:e(1,"mg/L")}},10,2,0.1).points).toEqual([]);

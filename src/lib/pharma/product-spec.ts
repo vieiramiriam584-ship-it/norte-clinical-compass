@@ -22,7 +22,13 @@ export function emptyProduct(name: string): ProductSpec {
 export function productSpecOf(raw: unknown, name = ""): ProductSpec {
  if (!raw || typeof raw!=="object" || Array.isArray(raw) || !("version" in raw)) return emptyProduct(name);
  const r=raw as Partial<ProductSpec>;
- return {...emptyProduct(name),...r,actives:Array.isArray(r.actives)?r.actives:emptyProduct(name).actives};
+ const base=emptyProduct(name);
+ if(r.version!==1)return base;
+ const actives=Array.isArray(r.actives)?r.actives.filter(a=>a&&typeof a==="object").map(a=>{
+  const initial=base.actives[0];
+  return {...initial,...a,strength:{...initial.strength,...a.strength},molarMass:{...initial.molarMass,...a.molarMass},baseMolarMass:{...initial.baseMolarMass,...a.baseMolarMass},baseStoichiometry:{...initial.baseStoichiometry,...a.baseStoichiometry}};
+ }):base.actives;
+ return {...base,...r,actives,doseVolume:{...base.doseVolume,...r.doseVolume},patchRate:{...base.patchRate,...r.patchRate},patchDuration:{...base.patchDuration,...r.patchDuration}};
 }
 export function documented(v: EvidenceValue | undefined): v is EvidenceValue & {value:number} {
  return Boolean(v && v.status==="documentado" && v.source?.trim() && typeof v.value==="number" && Number.isFinite(v.value) && v.value>0);
