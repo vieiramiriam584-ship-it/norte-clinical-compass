@@ -271,6 +271,11 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
                   aria-pressed={windowMode===value} onClick={()=>setWindowMode(value)}>{label}</Button>)}
             </div>
             <div className="flex flex-wrap gap-1">{[6,12,24,48].map(h=><Button key={h} size="sm" variant={windowMode==="janela"&&hours===h?"secondary":"ghost"} onClick={()=>{setEndIso("");setHours(h);setWindowMode("janela");setCursorValue(null);}}>{h} h</Button>)}</div>
+            <label className="flex items-center gap-2 text-xs">Ampliar uma tomada<select value="" className="max-w-56 border bg-background p-1" onChange={e=>{
+              const d=sourceDoses.find(d=>d.id===e.target.value);if(!d)return;
+              const at=Date.parse(d.at),end=new Date(at+22*H);
+              setHours(24);setEndIso(new Date(end.getTime()-end.getTimezoneOffset()*60000).toISOString().slice(0,16));setWindowMode("janela");setCursorValue(at);
+            }}><option value="">Escolher administração</option>{[...sourceDoses].sort((a,b)=>b.at.localeCompare(a.at)).map(d=><option key={d.id} value={d.id}>{fmtTick(Date.parse(d.at))} · {d.substance_name}</option>)}</select></label>
             <span className="text-xs text-muted-foreground">{fmtTick(startMs)} → {fmtTick(endMs)}</span>
           </div>
           {viewport.limited&&<p className="mb-2 text-xs text-sev-moderate">Horizonte extenso limitado para manter a legibilidade. Use a janela manual para explorar outra parte da cronologia.</p>}
