@@ -116,7 +116,7 @@ export function vitalRowToVital(v: VitalRow): Vital {
 export function toAppData(ws: Workspace): AppData {
   const structured: KnowledgeRule[] = [];
   const byOwner = new Map<string, Interaction[]>();
-  for (const rule of ws.rules.filter((r) => !r.archived)) {
+  for (const rule of ws.rules.filter((r) => !r.archived && !(r.source_system === "norte_ai" && r.review_status !== "revisado"))) {
     const parts = ws.participants.filter((p) => p.rule_id === rule.id).sort((a, b) => a.position - b.position);
     if (parts.length >= 2) {
       structured.push({
