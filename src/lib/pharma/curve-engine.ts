@@ -142,6 +142,10 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
   if (!route) return null;
   // Historical diaries often omit formulation. Only allow a *single* route-specific
   // source-backed profile as an illustrative hypothesis; never choose among IR/ER.
+  if (log.formulationId) {
+    const bound=(substance.curveProfiles??[]).filter(p=>p.formulationId===log.formulationId && canonicalRoute(p.route)===route);
+    if(bound.length||log.structuredProduct)return bound.length===1?bound[0]:null;
+  }
   if (!form) {
     const candidates = (substance.curveProfiles ?? []).filter(p => canonicalRoute(p.route) === route);
     if (candidates.length !== 1) return null; // Even a placeholder XR profile makes formulation ambiguous.
@@ -152,6 +156,7 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
 
   const logRelease = releaseFamily(log.formulation);
   const candidates = (substance.curveProfiles ?? []).filter((profile) => {
+    if (log.formulationId && profile.formulationId && profile.formulationId!==log.formulationId) return false;
     if (!profile.route || canonicalRoute(profile.route) !== route) return false;
     // Read-only compatibility for legacy text labels. This is specific to unapproved
     // methylphenidate intranasal tablet records; it never authorizes oral PK extrapolation.

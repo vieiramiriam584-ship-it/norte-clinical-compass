@@ -123,7 +123,7 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
             <div className="flex gap-2">
               <Input inputMode="decimal" disabled={v.is_unknown_dose} value={v.amount ?? ""} onChange={(e) => set({ amount: e.target.value })} placeholder="sem sugestão" />
               <Input className="w-32" list="dose-units" value={v.unit ?? ""} onChange={(e) => set({ unit: e.target.value })} />
-              <datalist id="dose-units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
+              <datalist id="dose-units">{[...new Set([...UNITS,...(selectedProduct?[unit]:[])])].map((u) => <option key={u} value={u} />)}</datalist>
             </div>
           </Field>
           <div className="flex flex-col justify-end gap-2 text-sm">

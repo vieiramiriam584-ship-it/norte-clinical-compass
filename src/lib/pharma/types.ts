@@ -209,6 +209,7 @@ export interface ExposureResponseProfile {
 
 /** Parâmetros de curva publicados para uma via/formulação específica. Todos os tempos são minutos. */
 export interface CurveProfile {
+  formulationId?: string | null;
   id: string;
   label: string;
   route: string;
@@ -379,6 +380,8 @@ export interface Substance {
 }
 
 export interface DoseLog {
+  formulationId?: string | null;
+  structuredProduct?: boolean;
   id: string;
   demo: boolean;
   substanceId: string | null;

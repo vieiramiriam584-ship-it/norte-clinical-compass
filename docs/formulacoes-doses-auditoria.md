@@ -14,5 +14,20 @@
 ## Limites
 Não aprovar fontes automaticamente, não usar XR genérico como IR/OROS; não instalar parâmetros de metadona, Concerta, venlafaxina/ODV ou lisdexanfetamina sem estudo específico e revisão. Casos matemáticos sintéticos não constituem validação clínica. Cadastros reais somente consultados.
 
-## Implementação e validação
-Preencher ao concluir com arquivos, migração aplicada, testes realmente executados e pendências objetivas.
+## Constatação em registro persistido
+
+A inspeção da ficha selecionada encontrou faixa mínima/usual/máxima persistida, indicador de bula e população preenchida, sem indicação ou referência textual. O perfil PK separado usava `shape_only` com faixa de proporcionalidade e dose de referência nulas. A apresentação tinha teor em texto. Esses achados explicam a interface observada. O autor e a fonte bibliográfica dos números antigos permanecem indeterminados.
+
+## Caminhos após a revisão
+
+- `FormulationsTab` grava especificação versionada em `substance_formulations.product_spec`. Metadados desconhecidos permanecem preservados. Teor e massa molar precisam de fonte e conferência explícita para conversão.
+- `DosesTab` filtra por indicação/população/via. Os campos novos indicam proveniência e contexto. Campos antigos permanecem no mesmo JSON, exibidos como legado, sem reinterpretar mínimo como dose inicial.
+- `DoseDialog` usa a força do produto na conversão dimensional. A RPC autenticada cria a exposição. Um trigger captura a versão do produto e calcula a dose efetiva quando aplicável. A revisão posterior da apresentação não altera o snapshot. A migração complementar impede que uma simples edição atribua a um registro legado a apresentação de hoje.
+- `adapter` transporta identificadores estáveis para o seletor de perfis PK usado pelas interações. A visualização relativa histórica permanece separada da concentração em mg/L.
+- `ProductExposure` usa apenas o produto capturado, dose exata, mesma via e espécie. Mostra motivos de indisponibilidade, equações parametrizadas, fontes, resolução numérica, contribuições e soma linear restrita à mesma versão. A farmacodinâmica parametrizada permanece identificada por endpoint e unidade própria.
+- `mechanistic-pk` aceita entrada de primeira ordem, segmentos finitos, pulsos e entrada mista. Os parâmetros da apresentação e disposição devem ter unidades e referências. Dados de literatura exibidos na ficha não viram constantes do integrador.
+- A suíte contém comparação com Bateman, caso Ka=Ke, lag, liberação finita, conversões, restrições não lineares e cadastro pela interface. O fluxo SQL exercita migrações em banco isolado com registros sintéticos e rollback.
+
+## Limites
+
+O máximo relatado é o maior valor observado na janela numérica solicitada. Séries PK relativas, formas clínicas ilustrativas e ensaios sintéticos não demonstram validade preditiva individual. A associação nos pares segue as regras de interação específicas cadastradas. Sem parâmetros publicados de indução ou ocupação, não se infere magnitude ou tempo de recuperação. Acesso em modo autenticado no navegador do usuário não integra os testes automatizados.

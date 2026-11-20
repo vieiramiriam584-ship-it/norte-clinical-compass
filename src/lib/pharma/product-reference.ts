@@ -1,0 +1,9 @@
+export function productReference(substance:string,product:string,technology:string,route:string) {
+ if(route!=="Oral")return null;
+ const name=(substance+" "+product).toLowerCase();
+ if(/lisdexanfetamina|lisdexamfetamine/.test(name))return {title:"Lisdexanfetamina · pró-fármaco",detail:"A conversão após a absorção ocorre predominantemente no sangue. Para estimar dextroanfetamina é preciso parametrizar sua formação e eliminação. A massa do dimesilato e a da espécie ativa têm bases distintas.",source:"https://dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid=a310fc51-2743-4755-8398-fed5402283f6"};
+ if(/concerta/.test(product.toLowerCase())&&technology==="OROS")return {title:"Concerta · sistema osmótico",detail:"A fração inicial e a entrega subsequente produzem uma elevação inicial seguida por várias horas de ascensão. Ajuste a entrada aos dados específicos desta apresentação.",source:"https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?name=CONCERTA&setid=1a88218c-5b18-4220-8f56-526de1a276cd"};
+ if(/venlafax/.test(name)&&["XR","XL","ER"].includes(technology))return {title:"Referência comparativa · Effexor XR",detail:"Na bula de Effexor XR 150 mg a cada 24 h, Tmax de venlafaxina e O-desmetilvenlafaxina foi de 5,5 e 9 h, respectivamente. Esses valores pertencem ao produto e regime estudados. Cada espécie exige parâmetros próprios.",source:"https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f2f03495-12b6-457a-901f-958b9c844bfd"};
+ if(/metadona|methadone/.test(name))return {title:"Metadona oral · analgesia e exposição residual",detail:"A duração analgésica de referência em dose única é 4–8 h. A meia-vida de eliminação descrita varia de 8 a 59 h. O efeito respiratório pode persistir além da analgesia.",source:"https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8f4cf84e-165c-489d-a668-0f715053f196"};
+ return null;
+}

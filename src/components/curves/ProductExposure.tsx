@@ -19,7 +19,7 @@ function calculate(d:DoseRow,end:number){
  const step=Math.max(1/120,hours/12000);
  const result=simulatePk(m,mass.value,hours,step);
  if(result.reasons.length)return {reason:result.reasons.join(" ")};
- return {reason:"",result,at,m,step,mass,group:JSON.stringify([snap.id,snap.version_at,m]),summable:m.linearSuperposition&&!m.nonlinear};
+ return {reason:"",result,at,m,step,mass,group:JSON.stringify([snap.id,snap.version_at,m]),summable:m.linearSuperposition&&Boolean(m.superpositionSource?.trim())&&!m.nonlinear};
 }
 function interpolate(points:PkPoint[],h:number,key:"concentration"|"metabolite"|"effect"){
  if(h<0)return 0;
@@ -34,7 +34,7 @@ export function ProductExposure({doses,start,end,now}:{doses:DoseRow[];start:num
  const groups=new Map<string,typeof calcs>();
  for(const c of calcs)if(c.group&&c.summable)groups.set(c.group,[...(groups.get(c.group)??[]),c]);
  const cols=calcs.filter(c=>c.result).flatMap(c=>[{key:c.d.id,label:c.d.substance_name+" "+format(c.at!),unit:"mg/L"},...(c.m?.metabolite?[{key:c.d.id+"met",label:c.m.metabolite.name+" "+format(c.at!),unit:"mg/L"}]:[]),...(c.m?.effect?[{key:c.d.id+"pd",label:c.m.effect.endpoint,unit:"efeito"}]:[])]);
- for(const [key,list] of groups)if(list.length>1)cols.push({key:"sum"+list[0].d.id,label:"Total · "+list[0].d.substance_name,unit:"mg/L"});
+ for(const list of groups.values())if(list.length>1)cols.push({key:"sum"+list[0].d.id,label:"Total · "+list[0].d.substance_name,unit:"mg/L"});
  const times=[...new Set([...Array.from({length:241},(_,i)=>start+(end-start)*i/240),...calcs.flatMap(c=>c.result?[c.at!,c.at!+(c.result.tmax??0)*H]:[]).filter(t=>t>=start&&t<=end)])].sort((a,b)=>a-b);
  const rows=cols.length?times.map(t=>{
   const row:Record<string,number|null>={t};

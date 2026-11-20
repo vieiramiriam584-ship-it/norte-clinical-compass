@@ -13,7 +13,7 @@ const obj = <T,>(v: unknown, fallback: T): T => (v && typeof v === "object" && !
 
 export function curveRowToProfile(c: CurveRow): CurveProfile {
   return {
-    id: c.id, label: c.label, route: c.route, formulation: c.formulation, release: c.release,
+    id: c.id, formulationId:c.formulation_id, label: c.label, route: c.route, formulation: c.formulation, release: c.release,
     absorptionLagMin: n(c.absorption_lag_min), absorptionLagMax: n(c.absorption_lag_max),
     effectOnsetMin: n(c.effect_onset_min), effectOnsetMax: n(c.effect_onset_max),
     tmaxMin: n(c.tmax_min), tmaxMax: n(c.tmax_max), halfLifeMin: n(c.half_life_min), halfLifeMax: n(c.half_life_max),
@@ -99,7 +99,7 @@ export function substanceRowToLegacy(s: SubstanceRow, ws: Workspace, legacyInter
 
 export function doseRowToLog(d: DoseRow): DoseLog {
   return {
-    id: d.id, demo: d.demo, substanceId: d.substance_id, sessionId: d.session_id ?? undefined, substanceName: d.substance_name,
+    id: d.id, formulationId:d.formulation_id, structuredProduct:Boolean((d.product_snapshot as {product_spec?:{version?:number}}|null)?.product_spec?.version), demo: d.demo, substanceId: d.substance_id, sessionId: d.session_id ?? undefined, substanceName: d.substance_name,
     amount: d.amount, unit: d.unit, formulation: d.formulation, route: d.route, at: d.at, context: d.context, notes: d.notes,
     effects: d.effects, toleranceContext: d.tolerance_context, sourceLabel: d.source_label, externalSourceId: d.external_source_id ?? undefined,
     isDoseEstimate: d.is_dose_estimate, isUnknownDose: d.is_unknown_dose, hiddenInTimeline: d.hidden_in_timeline,

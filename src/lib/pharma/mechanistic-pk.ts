@@ -1,7 +1,7 @@
 /** Numerical reference engine. Hours, mg, L; never supplies clinical parameters. */
 import type { EvidenceValue } from "./product-spec";
 export interface PkInput {
- kind:"first_order"|"finite"|"pulses"; lag:EvidenceValue; ka?:EvidenceValue;
+ kind:"first_order"|"finite"|"pulses"|"mixed"; lag:EvidenceValue; ka?:EvidenceValue;
  segments?:{start:EvidenceValue;duration:EvidenceValue;fraction:EvidenceValue}[];
  pulses?:{time:EvidenceValue;fraction:EvidenceValue}[];
  transit?:{count:number;rate:EvidenceValue};
@@ -13,7 +13,7 @@ export interface MechanisticModel {
  nonlinear?:{vmax:EvidenceValue;km:EvidenceValue};
  metabolite?:{name:string;formationFraction:EvidenceValue;massRatio:EvidenceValue;volume:EvidenceValue;clearance:EvidenceValue};
  effect?:{ke0:EvidenceValue;emax:EvidenceValue;ec50:EvidenceValue;hill:EvidenceValue;endpoint:string};
- linearSuperposition:boolean;
+ linearSuperposition:boolean;superpositionSource?:string;
 }
 export interface PkPoint {t:number;concentration:number;metabolite:number|null;effect:number|null;remainingMg:number}
 export function modelReasons(m:MechanisticModel):string[] {
@@ -26,18 +26,16 @@ export function modelReasons(m:MechanisticModel):string[] {
  check(m.input.lag,"h","Lag",true);check(m.bioavailability,"fração","F absoluto");
  if(Number(m.bioavailability?.value)>1)errors.push("F absoluto não pode exceder 1.");
  check(m.volume,"L","Volume central");check(m.clearance,"L/h","Clearance",true);
- if(m.input.kind==="first_order")check(m.input.ka,"1/h","Ka");
- else if(m.input.kind==="finite"){
-  if(!m.input.segments?.length)errors.push("Segmentos de liberação ausentes.");
-  for(const s of m.input.segments??[]){check(s.start,"h","Início",true);check(s.duration,"h","Duração");check(s.fraction,"fração","Fração liberada");}
-  if(Math.abs((m.input.segments??[]).reduce((n,s)=>n+Number(s.fraction.value),0)-1)>1e-6)errors.push("Frações de liberação devem somar 1, sem normalização oculta.");
-  check(m.input.ka,"1/h","Ka pós-liberação");
- }else if(m.input.kind==="pulses"){
-  if(!m.input.pulses?.length)errors.push("Pulsos ausentes.");
-  for(const p of m.input.pulses??[]){check(p.time,"h","Tempo do pulso",true);check(p.fraction,"fração","Fração do pulso");}
-  if(Math.abs((m.input.pulses??[]).reduce((n,s)=>n+Number(s.fraction.value),0)-1)>1e-6)errors.push("Frações dos pulsos devem somar 1.");
-  check(m.input.ka,"1/h","Ka pós-liberação");
- }else errors.push("Mecanismo não suportado; XR genérico não herda IR.");
+ const kind=m.input.kind;
+ if(!["first_order","finite","pulses","mixed"].includes(kind))errors.push("Mecanismo de entrada desconhecido.");
+ check(m.input.ka,"1/h","Ka");
+ const segments=m.input.segments??[],pulses=m.input.pulses??[];
+ if((kind==="finite"||kind==="mixed")!==Boolean(segments.length))errors.push("Segmentos incompatíveis com o mecanismo.");
+ if((kind==="pulses"||kind==="mixed")!==Boolean(pulses.length))errors.push("Pulsos incompatíveis com o mecanismo.");
+ for(const s of segments){check(s.start,"h","Início",true);check(s.duration,"h","Duração");check(s.fraction,"fração","Fração liberada");}
+ for(const p of pulses){check(p.time,"h","Tempo do pulso",true);check(p.fraction,"fração","Fração do pulso");}
+ const total=[...segments,...pulses].reduce((sum,p)=>sum+Number(p.fraction?.value),0);
+ if(kind!=="first_order"&&Math.abs(total-1)>1e-6)errors.push("Frações de entrada devem somar 1.");
  if(m.input.transit){if(!Number.isInteger(m.input.transit.count)||m.input.transit.count<1||m.input.transit.count>20)errors.push("Número de compartimentos de trânsito inválido.");check(m.input.transit.rate,"1/h","Taxa de trânsito");}
  if(m.peripheral){check(m.peripheral.volume,"L","Volume periférico");check(m.peripheral.intercompartmentalClearance,"L/h","Q");}
  if(m.nonlinear){check(m.nonlinear.vmax,"mg/h","Vmax");check(m.nonlinear.km,"mg/L","Km");if(m.linearSuperposition)errors.push("Modelo não linear não permite superposição.");}
@@ -61,7 +59,7 @@ export function simulatePk(m:MechanisticModel,doseMg:number,hours:number,stepHou
  const transit=m.input.transit?.count??0;
  // [depot, central, peripheral, metabolite, effect compartment, transit...]
  let y=Array(5+transit).fill(0) as number[];
- const pulses=m.input.kind==="first_order"?[{time:lag,mass:doseMg}]:m.input.kind==="pulses"?(m.input.pulses??[]).map(p=>({time:lag+val(p.time),mass:doseMg*val(p.fraction)})):[];
+ const pulses=m.input.kind==="first_order"?[{time:lag,mass:doseMg}]:(m.input.kind==="pulses"||m.input.kind==="mixed")?(m.input.pulses??[]).map(p=>({time:lag+val(p.time),mass:doseMg*val(p.fraction)})):[];
  const boundaries=[...pulses.map(p=>p.time),...(m.input.segments??[]).flatMap(s=>[lag+val(s.start),lag+val(s.start)+val(s.duration)])];
  const times=[...new Set([0,hours,...Array.from({length:Math.ceil(hours/stepHours)},(_,i)=>Math.min(hours,i*stepHours)),...boundaries.filter(t=>t>=0&&t<=hours)])].sort((a,b)=>a-b);
  const deriv=(t:number,s:number[])=>{
@@ -80,7 +78,7 @@ export function simulatePk(m:MechanisticModel,doseMg:number,hours:number,stepHou
  };
  const points:PkPoint[]=[];
  for(let i=0;i<times.length;i++){
-  const t=times[i];for(const p of pulses)if(Math.abs(t-p.time)<1e-10)y[0]+=p.mass;
+  const t=times[i];for(const p of pulses)if(t===p.time)y[0]+=p.mass;
   const c=y[1]/V,ce=y[4],e=m.effect;
   points.push({t,concentration:c,metabolite:m.metabolite?y[3]/val(m.metabolite.volume):null,effect:e?val(e.emax)*ce**val(e.hill)/(val(e.ec50)**val(e.hill)+ce**val(e.hill)):null,remainingMg:y[0]+y[1]+y[2]+y.slice(5).reduce((a,b)=>a+b,0)});
   if(i===times.length-1)break;

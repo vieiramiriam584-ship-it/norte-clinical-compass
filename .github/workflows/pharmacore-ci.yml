@@ -18,3 +18,19 @@ jobs:
         run: bunx tsc --noEmit
       - name: Unit tests
         run: bun run test
+  product-storage:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify immutable product versions in an isolated database
+        env:
+          PGPASSWORD: test
+        run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f scripts/sql/test-product-storage.sql
