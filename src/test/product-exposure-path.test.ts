@@ -11,5 +11,9 @@ it("calcula a partir do snapshot, rejeita extrapolação e não reaproveita outr
  expect(calculateProductExposure(d,t).result?.cmax).toBeGreaterThan(0);
  expect(calculateProductExposure({...d,amount:"11"},t).reason).toContain("fora do domínio");
  expect(calculateProductExposure({...d,route:"Intravenosa"},t).result).toBeUndefined();
+ const fed={...(p.pkModel as Record<string,unknown>),foodContext:{state:"Após refeição",source:"estudo sintético"}};
+ p.pkModel=fed;
+ expect(calculateProductExposure(d,t).reason).toContain("alimentar");
+ expect(calculateProductExposure({...d,meal_context:{state:"Após refeição"}},t).result?.cmax).toBeGreaterThan(0);
  expect(calculateProductExposure({...d,product_snapshot:null},t).reason).toContain("histórico");
 });

@@ -7,7 +7,7 @@ export interface PkInput {
  transit?:{count:number;rate:EvidenceValue};
 }
 export interface MechanisticModel {
- version:1; product:string; doseDomain?:{minMg:number;maxMg:number;source:string}; route:string; species:string; source:string; conditions:string; reviewedAt:string;
+ version:1; product:string; foodContext?:{state:"Em jejum"|"Após refeição";mealType?:string;source:string}; doseDomain?:{minMg:number;maxMg:number;source:string}; route:string; species:string; source:string; conditions:string; reviewedAt:string;
  input:PkInput; dispositionBasis?:"absolute"|"apparent_oral"; bioavailability?:EvidenceValue; volume:EvidenceValue; clearance:EvidenceValue;
  peripheral?:{volume:EvidenceValue;intercompartmentalClearance:EvidenceValue};
  nonlinear?:{vmax:EvidenceValue;km:EvidenceValue};

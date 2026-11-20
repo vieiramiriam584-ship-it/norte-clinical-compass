@@ -5,7 +5,14 @@ const H=3600000;
 export function calculateProductExposure(d:DoseRow,end:number){
  if(d.demo)return {reason:"Registro de demonstração."};
  const snap=d.product_snapshot as {product_spec?:unknown;id?:string;label?:string;route?:string;version_at?:string}|null;
- const product=productSpecOf(snap?.product_spec),m=modelOf(product.pkModel);
+ const product=productSpecOf(snap?.product_spec);
+ const rawModels=[product.pkModel,...(Array.isArray(product.foodModels)?product.foodModels:[])].map(modelOf).filter(x=>x!=null);
+ const matched=rawModels.filter(x=>x.foodContext?.source?.trim()&&x.foodContext.state===d.meal_context?.state&&(!x.foodContext.mealType||x.foodContext.mealType===d.meal_context?.type));
+ const generic=rawModels.filter(x=>!x.foodContext);
+ const candidates=matched.length?matched:generic;
+ if(candidates.length>1)return {reason:"Mais de um modelo corresponde ao contexto alimentar registrado."};
+ if(rawModels.length&&!candidates.length)return {reason:"Estado alimentar ausente ou incompatível com o estudo farmacocinético."};
+ const m=candidates[0];
  if(!snap||!m)return {reason:snap?"Modelo quantitativo e parâmetros documentados ausentes na versão administrada.":"Registro histórico sem versão da apresentação."};
  if(["OROS","XR","ER","XL","Bifásica","Pulsátil"].includes(product.technology)&&m.input.kind==="first_order"&&!m.input.transit)return {reason:"Entrada incompatível com a liberação modificada."};
  if(product.technology==="DR"&&!(Number(m.input.lag.value)>0))return {reason:"Atraso de liberação não parametrizado."};

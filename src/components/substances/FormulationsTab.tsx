@@ -25,6 +25,7 @@ function Editor({s,row,close}:{s:SubstanceRow;row?:FormulationRow;close:()=>void
  const [source,setSource]=useState(row?.source_text??"");
  const [mechanism,setMechanism]=useState(row?.release_mechanism??"");
  const [model,setModel]=useState(spec.pkModel?JSON.stringify(spec.pkModel,null,2):"");
+ const [foodModels,setFoodModels]=useState(spec.foodModels?JSON.stringify(spec.foodModels,null,2):"");
  const [busy,setBusy]=useState(false);
  const patch=(v:Partial<ProductSpec>)=>setSpec(old=>({...old,...v}));
  const active=(i:number,v:Partial<ProductActive>)=>setSpec(old=>({...old,actives:old.actives.map((a,j)=>j===i?{...a,...v}:a)}));
@@ -41,7 +42,9 @@ function Editor({s,row,close}:{s:SubstanceRow;row?:FormulationRow;close:()=>void
    if(pkModel?.linearSuperposition && !pkModel.superpositionSource?.trim())throw Error("Informe superpositionSource com a evidência de linearidade e sobreposição.");
    if(pkModel&&(!modelOf(pkModel)||pkModel.product!==name.trim()||pkModel.route!==route))throw Error("Confira produto, via, fontes, unidades e parâmetros do modelo.");
    if(pkModel&&["OROS","DR","Bifásica","Pulsátil","XR","XL","ER"].includes(tech)&&pkModel.input.kind==="first_order"&&!pkModel.input.transit&&!(tech==="DR"&&pkModel.input.lag.value>0))throw Error("Esta tecnologia exige entrada específica de liberação ou trânsito documentado.");
-   const product={...spec,form:spec.form||legacyForm,technology:tech,pkModel};const errors=validateProduct(product);if(errors.length)throw Error(errors[0]);
+   const variants=foodModels.trim()?JSON.parse(foodModels):[];
+   if(!Array.isArray(variants)||variants.some(raw=>{const m=modelOf(raw);return !m||m.product!==name.trim()||m.route!==route||!m.foodContext?.source?.trim()||!["Em jejum","Após refeição"].includes(m.foodContext.state);}))throw Error("Confira a identidade do produto, o contexto alimentar e a fonte de cada variante.");
+   const product={...spec,form:spec.form||legacyForm,technology:tech,pkModel,foodModels:variants};const errors=validateProduct(product);if(errors.length)throw Error(errors[0]);
    const strength=product.actives.filter(a=>a.strength.value!==null).map(a=>a.strength.value+" "+a.strength.unit+(spec.kind==="liquido"?"/mL":"/unidade")).join(" + ");
    const data={label:name.trim(),substance_id:s.id,route,release_type:tech,presentation:product.form,strength:strength||row?.strength||"",source_text:source,release_mechanism:mechanism,product_spec:product as never};
    setBusy(true);
@@ -52,7 +55,7 @@ function Editor({s,row,close}:{s:SubstanceRow;row?:FormulationRow;close:()=>void
  };
  return <div className="space-y-4 rounded border p-4"><div className="grid gap-3 md:grid-cols-2">
  <label>Nome da apresentação<Input value={name} onChange={e=>setName(e.target.value)} placeholder="Dimesilato de lisdexanfetamina"/></label><label>Substância vinculada<Input value={s.name} readOnly/></label>
- <Select label="Forma farmacêutica" options={forms} value={spec.form||legacyForm} change={form=>{setModel("");const kind=/Solução|Suspensão/.test(form)?"liquido":form==="Adesivo"?"adesivo":"solido";patch({form,kind,...(kind!==spec.kind?{actives:spec.actives.map(a=>({...a,strength:emptyProduct(a.name).actives[0].strength}))}:{})});}}/>
+ <Select label="Forma farmacêutica" options={forms} value={spec.form||legacyForm} change={form=>{setModel("");setFoodModels("");const kind=/Solução|Suspensão/.test(form)?"liquido":form==="Adesivo"?"adesivo":"solido";patch({form,kind,...(kind!==spec.kind?{actives:spec.actives.map(a=>({...a,strength:emptyProduct(a.name).actives[0].strength}))}:{})});}}/>
  <Select label="Via de administração" options={routes} value={route} change={v=>{setRoute(v);setModel("");}}/>
  {spec.actives.map((a,i)=><div className="grid gap-2 rounded border p-3" key={i}><label>Princípio ativo<Input value={a.name} onChange={e=>active(i,{name:e.target.value})}/></label>
  <label>{spec.kind==="liquido"?"Concentração":"Quantidade por unidade"}<Input type="number" step="any" min="0" value={a.strength.value==null?"":a.strength.value*(spec.kind==="liquido"&&a.displayVolumeUnit==="L"?1000:1)} onChange={e=>active(i,{strength:{...a.strength,value:e.target.value===""?null:Number(e.target.value)/(spec.kind==="liquido"&&a.displayVolumeUnit==="L"?1000:1),status:"personalizado"}})}/></label>
@@ -79,6 +82,7 @@ function Editor({s,row,close}:{s:SubstanceRow;row?:FormulationRow;close:()=>void
  tech==="Pulsátil"?{kind:"pulses",lag:time,ka:rate,pulses:[{time,fraction}]}:{kind:"first_order",lag:time,ka:rate};
  setModel(JSON.stringify({version:1,product:name.trim(),route,species:spec.actives[0]?.basis,source:"",conditions:"",reviewedAt:"",doseDomain:{minMg:null,maxMg:null,source:""},input,bioavailability:fraction,volume:emptyEvidence("L"),clearance:emptyEvidence("L/h"),linearSuperposition:false},null,2));}} disabled={!!model.trim()}>Preparar campos do modelo sem constantes predefinidas</Button>
  <label>Modelo quantitativo documentado (JSON versionado)<textarea className="block w-full rounded border p-2 font-mono text-xs" rows={5} value={model} onChange={e=>setModel(e.target.value)} /></label>
+ <label>Modelos específicos de alimento (lista JSON opcional)<textarea className="block w-full rounded border p-2 font-mono text-xs" value={foodModels} onChange={e=>setFoodModels(e.target.value)} placeholder='Cada modelo precisa de foodContext.state e foodContext.source.' /></label>
  {spec.kind==="liquido"&&<p>{molarityOf(spec).value??"Molaridade indisponível"} · {molarityOf(spec).reason}</p>}
  </div></details><Button disabled={busy} onClick={()=>void save()}>Salvar apresentação</Button> <Button variant="outline" onClick={close}>Cancelar</Button></div>;
 }
