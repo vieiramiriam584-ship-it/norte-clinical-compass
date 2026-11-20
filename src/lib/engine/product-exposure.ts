@@ -13,6 +13,9 @@ export function calculateProductExposure(d:DoseRow,end:number){
  if(d.is_unknown_dose||d.is_dose_estimate)return {reason:"Dose exata indisponível."};
  const mass=convertProductDose(product,Number(String(d.amount).replace(",",".")),d.unit,"mg");
  if(mass.value===null||mass.value<=0)return {reason:mass.reason};
+ const range=m.doseDomain;
+ if(!range||!range.source?.trim()||!Number.isFinite(range.minMg)||!Number.isFinite(range.maxMg)||range.minMg<=0||range.maxMg<range.minMg)return {reason:"Domínio de doses do estudo farmacocinético não documentado."};
+ if(mass.value<range.minMg||mass.value>range.maxMg)return {reason:"Administração fora do domínio de doses do modelo farmacocinético."};
  const at=Date.parse(d.at),hours=(end-at)/H;
  if(hours<=0||!Number.isFinite(hours))return {reason:"Dose fora do intervalo até o fim da janela."};
  const step=Math.max(1/120,hours/12000);

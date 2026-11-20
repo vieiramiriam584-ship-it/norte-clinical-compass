@@ -3,7 +3,7 @@ export interface EvidenceValue {
  value: number | null; unit: string; status: Provenance; source: string; conditions: string; reviewedAt: string;
 }
 export interface ProductActive {
- name: string; basis: string; strength: EvidenceValue; molarMass: EvidenceValue;
+ name: string; basis: string; displayVolumeUnit?:"mL"|"L"; strength: EvidenceValue; molarMass: EvidenceValue;
  baseMolarMass: EvidenceValue; baseName: string; baseStoichiometry: EvidenceValue;
 }
 export interface ProductSpec {
@@ -42,6 +42,8 @@ export function convertProductDose(p:ProductSpec, amount:number, from:string, to
  const a=p.actives[0];
  if(!a||!documented(a.strength)||!massFactor(a.strength.unit))return {value:null,reason:"Força por unidade/volume sem fator documentado."};
  const strength=a.strength.value*massFactor(a.strength.unit);
+ if(from==="L"&&p.kind==="liquido"&&t)return {value:amount*1000*strength/t,reason:"Volume em L convertido para mL com teor documentado."};
+ if(to==="L"&&p.kind==="liquido"&&f)return {value:amount*f/(1000*strength),reason:"Massa dividida pelo teor e volume convertido para L."};
  const productUnit=p.kind==="liquido"?"mL":p.kind==="solido"?"unidades":null;
  const aliases=p.kind==="solido"?["unidades","comprimidos","cápsulas"]:["mL"];
  if(productUnit&&aliases.includes(from)&&t)return {value:amount*strength/t,reason:"Força documentada: "+a.strength.source};
