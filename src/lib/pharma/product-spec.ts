@@ -59,6 +59,10 @@ export function validateProduct(p:ProductSpec):string[] {
  const errors:string[]=[];
  if(!p.form.trim())errors.push("Escolha a forma farmacêutica.");
  if(!p.actives.length)errors.push("Informe ao menos um ativo.");
+ for(const v of [p.doseVolume,p.patchRate,p.patchDuration]){
+  if(v.value!==null&&(!Number.isFinite(v.value)||v.value<=0))errors.push("Volume, taxa e duração devem ser positivos.");
+  if(v.status==="documentado"&&(!v.source.trim()||v.value==null))errors.push("Parâmetro documentado exige valor e fonte.");
+ }
  for(const a of p.actives){
   if(!a.name.trim())errors.push("Ativo sem nome.");
   for(const v of [a.strength,a.molarMass,a.baseMolarMass,a.baseStoichiometry]){

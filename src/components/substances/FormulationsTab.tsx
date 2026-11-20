@@ -34,6 +34,7 @@ function Editor({s,row,close}:{s:SubstanceRow;row?:FormulationRow;close:()=>void
  const save=async()=>{
   if(busy)return;
   try {
+   if(row?.product_spec&&typeof row.product_spec==="object"&&"version" in row.product_spec&&row.product_spec.version!==1)throw Error("Versão do produto desconhecida. A gravação foi bloqueada para preservar os dados.");
    if(!name.trim()||!route||!tech)throw Error("Informe nome, via e liberação (ou não documentada).");
    const pkModel=model.trim()?JSON.parse(model):null;
    if(pkModel?.linearSuperposition && !pkModel.superpositionSource?.trim())throw Error("Informe superpositionSource com a evidência de linearidade e sobreposição.");
@@ -68,6 +69,7 @@ function Editor({s,row,close}:{s:SubstanceRow;row?:FormulationRow;close:()=>void
  {spec.actives.map((a,i)=><div key={i} className="grid gap-2 sm:grid-cols-2">{inheritedMolar(a.basis)&&<Button variant="outline" onClick={()=>{const v=inheritedMolar(a.basis)!;active(i,{molarMass:{value:Number(v.valor),unit:"g/mol",status:"documentado",source:v.fonte,conditions:v.condições||"",reviewedAt:v.revisão||""}});patch({inheritance:"Massa molar da espécie "+a.basis+" · substância "+s.id+" · versão "+s.updated_at});}}>Usar massa molar documentada da substância</Button>}
  <label>Massa molar da espécie declarada (g/mol)<Input type="number" step="any" value={a.molarMass.value??""} onChange={e=>active(i,{molarMass:{...a.molarMass,value:e.target.value?Number(e.target.value):null,status:"personalizado"}})}/></label><label>Fonte da massa molar<Input value={a.molarMass.source} onChange={e=>active(i,{molarMass:{...a.molarMass,source:e.target.value,status:"personalizado"}})}/></label><label><input type="checkbox" checked={a.molarMass.status==="documentado"} onChange={e=>active(i,{molarMass:{...a.molarMass,status:e.target.checked?"documentado":"personalizado",reviewedAt:new Date().toISOString().slice(0,10)}})}/> Massa molar conferida para a mesma espécie</label></div>)}
  <label>Mecanismo de liberação<Input value={mechanism} onChange={e=>setMechanism(e.target.value)}/></label>
+ {spec.kind==="adesivo"&&(["patchRate","patchDuration"] as const).map(k=><label key={k}>Fonte de {k==="patchRate"?"taxa de entrega":"duração de aplicação"}<Input value={spec[k].source} onChange={e=>patch({[k]:{...spec[k],source:e.target.value,status:"personalizado"}})}/><input type="checkbox" checked={spec[k].status==="documentado"} onChange={e=>patch({[k]:{...spec[k],status:e.target.checked?"documentado":"personalizado",reviewedAt:new Date().toISOString().slice(0,10)}})}/> Conferido</label>)}
  <label>Referência da apresentação<Input value={source} onChange={e=>setSource(e.target.value)}/></label>
  <Select label="Fracionamento" options={["não documentado","não divisível","divisível em metades"]} value={spec.divisible} change={divisible=>patch({divisible})}/>
  <Button variant="outline" onClick={()=>{if(model.trim())return;const rate=emptyEvidence("1/h"),fraction=emptyEvidence("fração"),time=emptyEvidence("h");
