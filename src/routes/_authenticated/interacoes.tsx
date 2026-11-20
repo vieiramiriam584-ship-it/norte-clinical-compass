@@ -3,7 +3,7 @@ import { effectsAt } from "@/lib/engine/effect-atlas";
 import { buildPdModels } from "@/lib/engine/curves";
 import { CurvesPage } from "./curvas";
 import { PatientAnalysisGate } from "@/components/patients/PatientAnalysisGate";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Pencil, Play, Plus, Save, Search, Trash2 } from "lucide-react";
@@ -82,6 +82,23 @@ function Assess({ ws }: { ws: Workspace }) {
     const phase=log?exposureVisibility(log,sub,referenceMs).state:"history";
     return phase==="current"||phase==="uncertain"||phase==="residual";
   }).map(d=>d.id);
+  // Atualiza a avaliação do contexto real quando doses ou conhecimento clínico mudarem,
+  // sem sobrescrever uma seleção hipotética apenas por uma nova renderização.
+  const currentRevisionKey=ws.doses.filter(d=>!d.archived).map(d=>d.id+":"+d.updated_at).join("|")+"#"+
+    ws.rules.filter(r=>!r.archived).map(r=>r.id+":"+r.updated_at).join("|");
+  useEffect(()=>{
+    if(ref)return;
+    const now=Date.now();
+    const active=ws.doses.filter(d=>!d.archived&&d.substance_id).filter(d=>{
+      const log=data.logs.find(l=>l.id===d.id);
+      const sub=data.substances.find(s=>s.id===log?.substanceId);
+      const state=log?exposureVisibility(log,sub,now).state:"history";
+      return state==="current"||state==="uncertain"||state==="residual";
+    }).map(d=>d.id);
+    if(new Set(active.map(id=>ws.doses.find(d=>d.id===id)?.substance_id)).size<2)return;
+    try{setDoseIds(active);setRes(assessCombination(ws,data,{doseIds:active,referenceTime:now}));}
+    catch{/* avaliação manual permanece disponível */}
+  },[currentRevisionKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const recent = ws.doses.filter(d=>!d.archived&&d.substance_id&&Date.parse(d.at)<=referenceMs&&
     (historical ? referenceMs-Date.parse(d.at)<=days*86400_000 : currentIds.includes(d.id)))
     .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
@@ -141,7 +158,7 @@ function Assess({ ws }: { ws: Workspace }) {
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <div><p className="eyebrow mb-1">Momento de referência</p><Input type="datetime-local" className="w-56" value={ref} onChange={(e) => setRef(e.target.value)} /></div>
-        <Button onClick={evaluateCurrent}><Play />Analisar contexto atual</Button>
+        <Button onClick={evaluateCurrent}><Play />Atualizar análise do contexto atual</Button>
         <Button variant="secondary" onClick={run}>Avaliar seleção</Button>
         {res && <Button variant="outline" onClick={save}><Save />Salvar avaliação</Button>}
         <span className="text-xs text-muted-foreground">O modo padrão lista apenas recentes/residuais, sem descartar riscos farmacológicos por ausência de curva. O histórico é opcional.</span>

@@ -59,6 +59,7 @@ export function PairReview({findingKey, title, exposures, original, patientId, a
   return <div className="mt-3 rounded border p-3 text-sm">
     {last&&<div><strong>Última revisão clínica</strong><p>{last.note}</p><small>{fmtDateTime(last.reference_time??last.created_at)} · horário analisado</small></div>}
     <Button size="sm" variant="outline" aria-expanded={editing} onClick={()=>{if(!editing)setReviewTime(time);setEditing(!editing);}}>Verificar / editar interpretação</Button>
+    <p className="mt-1 text-xs text-muted-foreground">Para transformar um achado em regra farmacológica permanente, use o <a href="/inteligencia" className="underline">Assistente de edição clínica</a>. Esta revisão altera apenas a avaliação das administrações selecionadas.</p>
     {editing&&<div className="mt-2 grid gap-2">
       <label>O que você corrigiria e por quê?<textarea className="block w-full rounded border bg-background p-2" rows={3} disabled={busy} maxLength={4000} value={input}
         onChange={e=>{setInput(e.target.value);setDraft(null);}}/></label>
