@@ -42,8 +42,8 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const [overlay,setOverlay]=useState(false);
   const [expanded,setExpanded]=useState(false);
   useEffect(()=>{if(!expanded)return;const exit=(e:KeyboardEvent)=>{if(e.key==="Escape")setExpanded(false);};window.addEventListener("keydown",exit);return ()=>window.removeEventListener("keydown",exit);},[expanded]);
-  const [hours, setHours] = useState(12);
-  const [windowMode,setWindowMode]=useState<CurveWindowMode>("evolucao");
+  const [hours, setHours] = useState(24);
+  const [windowMode,setWindowMode]=useState<CurveWindowMode>(sessionId?"evolucao":"janela");
   const [cursorValue, setCursorValue] = useState<number | null>(null);
   const [cursorB, setCursorB] = useState<number | null>(null);
   const [endIso, setEndIso] = useState("");
@@ -199,6 +199,12 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
     const proxies = approximations.filter(a=>groupIds.has(a.id));
     const effects = visiblePd.filter(m=>groupIds.has(m.doseId));
     return { id:key, name:group[0]!.substance_name, color:colorBySubstance(key),
+      peaks:group.flatMap(d=>{
+        const profile=doseCurves.get(d.id)?.profile??proxies.find(a=>a.id===d.id)?.est.profile;
+        if(mode==="pd"||profile?.tmaxMin==null||profile.tmaxMax==null)return [];
+        const at=Date.parse(d.at);
+        return [{start:at+60000*profile.tmaxMin,end:at+60000*profile.tmaxMax,label:"Tmax da ficha: "+fmtTick(at+60000*profile.tmaxMin)+" a "+fmtTick(at+60000*profile.tmaxMax)}];
+      }),
       administrations:group.map(d=>Date.parse(d.at)),
       lines:[...(mode==="pd"?[]:[...pkLines.map(s=>({key:s.key})),...proxies.map(a=>({key:a.key,dashed:true}))]),
         ...(mode==="pk"?[]:effects.map(m=>({key:m.key+":relative",dashed:true})))],
@@ -264,6 +270,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
                 <Button key={value} size="sm" variant={windowMode===value?"default":"outline"}
                   aria-pressed={windowMode===value} onClick={()=>setWindowMode(value)}>{label}</Button>)}
             </div>
+            <div className="flex flex-wrap gap-1">{[6,12,24,48].map(h=><Button key={h} size="sm" variant={windowMode==="janela"&&hours===h?"secondary":"ghost"} onClick={()=>{setEndIso("");setHours(h);setWindowMode("janela");setCursorValue(null);}}>{h} h</Button>)}</div>
             <span className="text-xs text-muted-foreground">{fmtTick(startMs)} → {fmtTick(endMs)}</span>
           </div>
           {viewport.limited&&<p className="mb-2 text-xs text-sev-moderate">Horizonte extenso limitado para manter a legibilidade. Use a janela manual para explorar outra parte da cronologia.</p>}
@@ -303,10 +310,20 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
               </ComposedChart>
             </ResponsiveContainer>
           </div>}
+          <details className="my-3 rounded border p-2 text-xs"><summary>Como interpretar os picos destas administrações</summary>
+            {doses.map(d=>{
+              const at=Date.parse(d.at),profile=doseCurves.get(d.id)?.profile??approximations.find(a=>a.id===d.id)?.est.profile;
+              const name=d.substance_name+" "+(d.formulation??"");
+              return <div key={d.id} className="my-2"><strong>{d.substance_name} · {fmtTick(at)}</strong>
+                {profile?.tmaxMin!=null && profile.tmaxMax!=null?<p>Tmax da ficha: {fmtTick(at+profile.tmaxMin*60000)} a {fmtTick(at+profile.tmaxMax*60000)}. Fonte: {profile.source}.</p>:<p>Sem Tmax específico para esta administração.</p>}
+                {/venlafax/i.test(name)&&/XR|ER|prolongad/i.test(name)&&<p>Referência para cápsula XR oral de 150 mg: Tmax médio de 5,5 h para venlafaxina e 9 h para O-desmetilvenlafaxina. O metabólito tem cronologia própria. <a className="underline" href="https://labeling.pfizer.com/ShowLabeling.aspx?id=100">Bula Effexor XR</a></p>}
+              </div>;})}
+            <p>O intervalo de Tmax expressa variação no momento do máximo plasmático. A duração de um platô clínico depende da cronologia específica do efeito.</p></details>
           <Slider aria-label="Explorar fases das doses" min={startMs} max={endMs} step={60000} value={[cursorMs]} onValueChange={([value])=>setCursorValue(value??null)}/>
           <Button variant="ghost" size="sm" onClick={()=>{setWindowMode("evolucao");setCursorValue(null);setEndIso("");setIncludeHistory(false);}}>Voltar ao instante atual</Button>
           <div className="mt-2 flex flex-wrap gap-3 text-xs">{keysBySubstance.map(key=><span key={key} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{backgroundColor:colorBySubstance(key)}}/>{doses.find(d=>keyOf(d)===key)?.substance_name}</span>)}</div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+            <span>Faixa vertical colorida · intervalo de Tmax da ficha. Área sob cada traçado · índice relativo ao próprio pico.</span>
             <span>— PK individual (linha sólida)</span>
             <span>– – PD / cronologia subjetiva (tracejado curto)</span>
             {visibleAggregates.length>0&&<span>— – Superposição PK validada (tracejado longo)</span>}

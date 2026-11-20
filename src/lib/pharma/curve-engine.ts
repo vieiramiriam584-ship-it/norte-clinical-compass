@@ -221,7 +221,17 @@ export function relativeCurveAt(profile: CurveProfile, elapsedMinutes: number, a
     const x = Math.max(0, Math.min(1, (elapsedMinutes - lag) / span));
     return amplitude * (x * x * (3 - 2 * x));
   }
-  return amplitude * Math.pow(0.5, (elapsedMinutes - tmax) / halfLife);
+  // Join the illustrative rise to terminal elimination with a horizontal tangent at Tmax.
+  // Hermite interpolation ends exactly on the exponential, with its first derivative.
+  const afterPeak = elapsedMinutes - tmax;
+  const width = Math.min(Math.max(0,tmax-lag),halfLife)/2;
+  const ke = Math.LN2/halfLife;
+  if (width > 0 && afterPeak < width) {
+    const u=afterPeak/width, end=Math.exp(-ke*width);
+    const smooth=u*u*(3-2*u);
+    return amplitude*(1+(end-1)*smooth + ke*width*end*u*u*(1-u));
+  }
+  return amplitude * Math.exp(-ke*afterPeak);
 }
 
 /** Clinical PK eligibility is stricter than the retained legacy exploratory proxy. */
