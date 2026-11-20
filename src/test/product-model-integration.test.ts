@@ -29,6 +29,12 @@ describe("validação dimensional e numérica",()=>{
   const expected=(d:number,t:number)=>d*0.5/(10*0.8)*(Math.exp(-0.2*t)-Math.exp(-t));
   expect(first.points.at(-1)!.concentration+second.points.at(-1)!.concentration).toBeCloseTo(expected(10,6)+expected(20,2),7);
  });
+ it("usa concentração livre no sítio e Kd da mesma espécie para ocupação",()=>{
+  const cfg={target:"Alvo sintético",driver:"parent" as const,unboundFraction:e(0.4,"fração"),unboundSiteRatio:e(0.5,"adimensional"),kd:e(0.2,"mg/L"),assumptions:"Equilíbrio monossítio sintético."};
+  const run=simulatePk({...model,occupancy:cfg},10,4,0.02);
+  const point=run.points.at(-1)!;const site=point.concentration*0.2;
+  expect(point.occupancy).toBeCloseTo(site/(site+0.2),10);
+ });
  it("recusa fonte ausente e soma não linear",()=>{
   expect(simulatePk({...model,volume:{...model.volume,source:""}},10,2,0.1).points).toEqual([]);
   expect(simulatePk({...model,nonlinear:{vmax:e(1,"mg/h"),km:e(1,"mg/L")}},10,2,0.1).points).toEqual([]);

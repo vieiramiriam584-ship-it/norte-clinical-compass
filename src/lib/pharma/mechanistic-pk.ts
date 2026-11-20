@@ -12,10 +12,11 @@ export interface MechanisticModel {
  peripheral?:{volume:EvidenceValue;intercompartmentalClearance:EvidenceValue};
  nonlinear?:{vmax:EvidenceValue;km:EvidenceValue};
  metabolite?:{name:string;formationFraction:EvidenceValue;massRatio:EvidenceValue;volume:EvidenceValue;clearance:EvidenceValue};
- effect?:{ke0:EvidenceValue;emax:EvidenceValue;ec50:EvidenceValue;hill:EvidenceValue;endpoint:string};
+ effect?:{ke0:EvidenceValue;emax:EvidenceValue;ec50:EvidenceValue;hill:EvidenceValue;endpoint:string;driver?:"parent"|"metabolite"};
+ occupancy?:{target:string;driver:"parent"|"metabolite";unboundFraction:EvidenceValue;unboundSiteRatio:EvidenceValue;kd:EvidenceValue;assumptions:string};
  linearSuperposition:boolean;superpositionSource?:string;
 }
-export interface PkPoint {t:number;concentration:number;metabolite:number|null;effect:number|null;remainingMg:number}
+export interface PkPoint {t:number;concentration:number;metabolite:number|null;effect:number|null;occupancy:number|null;remainingMg:number}
 export function modelReasons(m:MechanisticModel):string[] {
  const errors:string[]=[];
  const check=(v:EvidenceValue|undefined,unit:string,label:string,zero=false)=>{
@@ -40,6 +41,13 @@ export function modelReasons(m:MechanisticModel):string[] {
  if(m.peripheral){check(m.peripheral.volume,"L","Volume periférico");check(m.peripheral.intercompartmentalClearance,"L/h","Q");}
  if(m.nonlinear){check(m.nonlinear.vmax,"mg/h","Vmax");check(m.nonlinear.km,"mg/L","Km");if(m.linearSuperposition)errors.push("Modelo não linear não permite superposição.");}
  if(m.metabolite){check(m.metabolite.formationFraction,"fração","Fração de formação");check(m.metabolite.massRatio,"mg/mg","Razão de massas da bioconversão");check(m.metabolite.volume,"L","Volume do metabólito");check(m.metabolite.clearance,"L/h","Clearance do metabólito");if(Number(m.metabolite.formationFraction.value)>1)errors.push("Fração de formação maior que 1.");}
+ if(m.occupancy){const o=m.occupancy;
+  if(!o.target?.trim()||!o.assumptions?.trim()||!["parent","metabolite"].includes(o.driver)||(o.driver==="metabolite"&&!m.metabolite))errors.push("Defina alvo, espécie e hipótese de equilíbrio de ligação.");
+  check(o.kd,"mg/L","Kd na espécie e compartimento livres");check(o.unboundFraction,"fração","Fração livre plasmática");check(o.unboundSiteRatio,"adimensional","Kp,uu do sítio");
+  if(Number(o.unboundFraction?.value)>1)errors.push("Fração livre maior que um.");
+ }
+ if(m.effect?.driver==="metabolite"&&!m.metabolite)errors.push("Efeito depende do metabólito ausente.");
+ if(m.effect&&!m.effect.endpoint?.trim())errors.push("Desfecho farmacodinâmico ausente.");
  if(m.effect){check(m.effect.ke0,"1/h","Ke0");check(m.effect.emax,"efeito","Emax");check(m.effect.ec50,"mg/L","EC50 da espécie");check(m.effect.hill,"adimensional","Hill");}
  return errors;
 }
@@ -73,14 +81,16 @@ export function simulatePk(m:MechanisticModel,doseMg:number,hours:number,stepHou
   const exchange=m.peripheral?val(m.peripheral.intercompartmentalClearance)*(c-s[2]/val(m.peripheral.volume)):0;
   d[1]=F*absorption-elimination-exchange;d[2]=exchange;
   if(m.metabolite)d[3]=elimination*val(m.metabolite.formationFraction)*val(m.metabolite.massRatio)-val(m.metabolite.clearance)*s[3]/val(m.metabolite.volume);
-  if(m.effect)d[4]=val(m.effect.ke0)*(c-s[4]);
+  if(m.effect){const driver=m.effect.driver==="metabolite"&&m.metabolite?s[3]/val(m.metabolite.volume):c;d[4]=val(m.effect.ke0)*(driver-s[4]);}
   return d;
  };
  const points:PkPoint[]=[];
  for(let i=0;i<times.length;i++){
   const t=times[i];for(const p of pulses)if(t===p.time)y[0]+=p.mass;
   const c=y[1]/V,ce=y[4],e=m.effect;
-  points.push({t,concentration:c,metabolite:m.metabolite?y[3]/val(m.metabolite.volume):null,effect:e?val(e.emax)*ce**val(e.hill)/(val(e.ec50)**val(e.hill)+ce**val(e.hill)):null,remainingMg:y[0]+y[1]+y[2]+y.slice(5).reduce((a,b)=>a+b,0)});
+  const o=m.occupancy,driver=o?.driver==="metabolite"&&m.metabolite?y[3]/val(m.metabolite.volume):c;
+  const free=o?driver*val(o.unboundFraction)*val(o.unboundSiteRatio):0;
+  points.push({t,occupancy:o?free/(free+val(o.kd)):null,concentration:c,metabolite:m.metabolite?y[3]/val(m.metabolite.volume):null,effect:e?val(e.emax)*ce**val(e.hill)/(val(e.ec50)**val(e.hill)+ce**val(e.hill)):null,remainingMg:y[0]+y[1]+y[2]+y.slice(5).reduce((a,b)=>a+b,0)});
   if(i===times.length-1)break;
   const h=times[i+1]-t;
   const plus=(a:number[],k:number[],s:number)=>a.map((v,j)=>v+k[j]*s);
