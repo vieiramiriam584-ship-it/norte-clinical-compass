@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { severityRank } from "@/lib/domain";
 import { Section } from "@/components/kit";
 import { useApp } from "@/lib/db/use-app";
 import { deleteRow, insertRow, insertRows, updateRow, useMutate } from "@/lib/db/workspace";
@@ -70,14 +71,22 @@ export function ClinicalWorkspaceEditor() {
       severity:reviewed?"atencao":"evidencia_insuficiente",
       review_status:reviewed?"revisado":"rascunho",
       reviewed_at:reviewed?new Date().toISOString().slice(0,10):null,
-      source_system:"norte_ai",
-      change_reason:"Síntese farmacológica confirmada e vinculada às fontes disponíveis",
+      change_reason:"Síntese farmacológica revisada e vinculada às fontes disponíveis",
     };
+    if(existing&&!reviewed)throw Error("Para atualizar uma regra existente, forneça uma referência regulatória específica, sem substituir fontes clínicas por hipótese sem validação.");
     await mutate(async()=>{
       if(existing){
-        await updateRow("interaction_rules",existing.id,common,existing.updated_at);
+        const prevRefs=Array.isArray(existing.references)?existing.references:[];
+        const merged=[...prevRefs,...references].filter((r,i,all)=>all.findIndex(x=>JSON.stringify(x)===JSON.stringify(r))===i);
+        await updateRow("interaction_rules",existing.id,{
+          ...fields,source:[existing.source,source].filter(Boolean).join("; "),
+          references:merged as never,
+          severity:severityRank(existing.severity)>=severityRank("atencao")?existing.severity:"atencao",
+          review_status:"revisado",reviewed_at:new Date().toISOString().slice(0,10),
+          change_reason:"Síntese científica revisada, preservando a proveniência e gravidade anteriores",
+        },existing.updated_at);
       }else{
-        const row=await insertRow("interaction_rules",common);
+        const row=await insertRow("interaction_rules",{...common,source_system:"norte_ai"});
         try{
           await insertRows("interaction_participants",[
             {rule_id:row.id,kind:"substance",substance_id:a.id,value:a.name,position:0},
