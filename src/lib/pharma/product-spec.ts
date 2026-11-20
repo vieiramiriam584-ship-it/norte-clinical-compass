@@ -34,6 +34,29 @@ export function documented(v: EvidenceValue | undefined): v is EvidenceValue & {
  return Boolean(v && v.status==="documentado" && v.source?.trim() && typeof v.value==="number" && Number.isFinite(v.value) && v.value>0);
 }
 const massFactor=(unit:string)=>({mg:1,g:1000,mcg:0.001,"µg":0.001,ug:0.001} as Record<string,number>)[unit];
+/**
+ * Altera apenas a unidade de exibição, mantendo a massa física por unidade
+ * (sólidos) ou por mL (líquidos). O denominador L/mL é exclusivamente visual;
+ * o armazenamento da concentração líquida permanece normalizado por mL.
+ * Uma conversão exata de unidades conserva a proveniência e a fonte.
+ */
+export function reunitProductStrength(
+ a:ProductActive,
+ nextMassUnit:string,
+ nextVolumeUnit?:"mL"|"L",
+):ProductActive {
+ const from=massFactor(a.strength.unit),to=massFactor(nextMassUnit);
+ if(!from||!to)throw Error("Unidade de massa desconhecida; conversão bloqueada.");
+ return {
+  ...a,
+  displayVolumeUnit:nextVolumeUnit??a.displayVolumeUnit,
+  strength:{
+   ...a.strength,
+   unit:nextMassUnit,
+   value:a.strength.value===null?null:a.strength.value*from/to,
+  },
+ };
+}
 export function convertProductDose(p:ProductSpec, amount:number, from:string, to:string): {value:number|null;reason:string} {
  if(!Number.isFinite(amount)||amount<0)return {value:null,reason:"Quantidade inválida."};
  const f=massFactor(from),t=massFactor(to);
