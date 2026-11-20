@@ -259,3 +259,26 @@
 
 /* Barras de rolagem discretas no tema escuro. */
 * { scrollbar-color: var(--border) transparent; }
+
+/* Clinical workspace: navy navigation, light reading surface, tabular measurements. */
+:root {
+ color-scheme:light;
+ --paper:#f2f5f7; --ink:#192f41; --grid:#d7e1e7;
+ --card:#ffffff; --popover:#ffffff; --primary:#006a72; --primary-foreground:#ffffff;
+ --secondary:#dfefef; --secondary-foreground:#17484d; --muted:#edf2f5; --muted-foreground:#506573;
+ --accent:#deeeee; --accent-foreground:#103e43; --destructive:#a93036; --destructive-foreground:#fff;
+ --border:#ccd8de; --input:#b6c8d0; --ring:#007f87; --sidebar:#112e40;
+ --sidebar-foreground:#d7e6ec; --sidebar-primary:#9ae4df; --sidebar-primary-foreground:#123639;
+ --sidebar-accent:#204558; --sidebar-accent-foreground:#fff; --sidebar-border:#335568;
+ --sev-attention:#856000; --sev-moderate:#945020; --sev-severe:#af313b; --sev-critical:#96162c;
+ --sev-info:#286488; --sev-insufficient:#5d6973; --success:#217448; --warning:#815b0d;
+ --pk:#006b70; --pd:#9c5016; --radius:.5rem;
+}
+.chart-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;background:#173c50;color:#fff;border-left:5px solid #57b5b4;border-radius:.5rem;padding:1.25rem 1.5rem}
+.chart-heading p,.chart-heading span{color:#d1e4ea}
+.chart-tabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--border);gap:.25rem;margin-bottom:1.25rem}
+.chart-tabs button{padding:.7rem .85rem;color:var(--muted-foreground);font-size:.875rem;border-bottom:3px solid transparent}
+.chart-tabs button[aria-current=page]{color:var(--primary);border-bottom-color:var(--primary);font-weight:650}
+.course th,.course td{padding:.5rem .4rem}
+.course summary{cursor:pointer}
+main h1,main h2,main h3,.chart-heading h1{font-family:var(--font-sans),sans-serif;letter-spacing:-.015em}
