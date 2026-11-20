@@ -20,7 +20,7 @@ import { AssessmentView } from "@/components/interactions/AssessmentView";
 import { assessCombination } from "@/lib/engine/interactions";
 import { modeledPeakMinutes } from "@/lib/pharma/pk-models";
 import { DoseDialog } from "@/components/doses/DoseDialog";
-import { estimateCurve, relativeCurveAt } from "@/lib/pharma/curve-engine";
+import { estimateCurve, relativeCurveAt, phaseAt } from "@/lib/pharma/curve-engine";
 import { exposureVisibility } from "@/lib/engine/exposure-visibility";
 import { SubjectiveTimelineAtCursor } from "@/components/curves/SubjectiveTimelineAtCursor";
 import { CoexposurePanel } from "@/components/interactions/CoexposurePanel";
@@ -219,7 +219,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
         const profile=pkProfile??proxies.find(a=>a.id===d.id)?.est.profile;
         if(profile && mode!=="pd"){
           const value=relativeCurveAt(profile,minutes);
-          const phase=value<=0?"pré-início":Math.abs(value-1)<0.0001?"pico":minutes<modeledPeakMinutes(profile)?"subida":"declínio";
+          const phase=phaseAt(profile,minutes);
           result.push(label+(pkProfile?"PK":"Aproximação temporal")+" · "+phase+" · "+Math.round(value*100)+"% do pico");
         }
         if(mode!=="pk")for(const m of effects.filter(m=>m.doseId===d.id)){
@@ -360,9 +360,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
             const profile = series?.profile ?? approx?.est.profile;
             const elapsed=(cursorMs-Date.parse(d.at))/60_000;
             const relative = profile ? relativeCurveAt(profile,elapsed) : null;
-            const phase = !profile ? "indeterminada" : relative === 0 && elapsed < modeledPeakMinutes(profile) ? "pré-absorção" :
-              Math.abs(1-relative!) < 1e-7 ? "pico" :
-              elapsed < modeledPeakMinutes(profile) ? "subida" : "declínio";
+            const phase = profile ? phaseAt(profile,elapsed) : "perfil PK indisponível";
             const effects = pd.models.filter(m=>m.doseId===d.id);
             return <div key={d.id} className="rounded-md border border-border p-3 text-sm">
               <div className="flex items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full" style={{backgroundColor:colorBySubstance(keyOf(d))}}/><strong>{d.substance_name}</strong></div>
