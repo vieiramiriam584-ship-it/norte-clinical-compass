@@ -12,7 +12,11 @@ export type Insert<T extends TableName> = PublicTables[T]["Insert"];
 export type Update<T extends TableName> = PublicTables[T]["Update"];
 
 export type SubstanceRow = Row<"substances">;
-export type DoseRow = Row<"dose_entries"> & { meal_context?: {state?:string; type?:string; minutes_before?:string; caffeine?:string; caffeine_mg?:string; caffeine_minutes?:string} };
+export type MealContext = {state?:string; type?:string; minutes_before?:string; caffeine?:string; caffeine_mg?:string; caffeine_minutes?:string};
+export type DoseRow = Omit<Row<"dose_entries">, "meal_context"> & { meal_context: MealContext };
+export function asDoseRow(row: Row<"dose_entries">): DoseRow {
+  return { ...row, meal_context: row.meal_context && typeof row.meal_context === "object" && !Array.isArray(row.meal_context) ? row.meal_context as MealContext : {} };
+}
 export type VitalRow = Row<"vital_signs">;
 export type RuleRow = Row<"interaction_rules">;
 export type ParticipantRow = Row<"interaction_participants">;
@@ -100,7 +104,7 @@ export async function fetchWorkspace(): Promise<Workspace> {
   ]);
   return {
     substances, aliases, formulations, pkParams, pdTargets, effects, curves, pdProfiles,
-    doses, vitals, orthostatics, symptoms, tolerance, journal, rules, participants, assessments, sources,
+    doses: doses.map(asDoseRow), vitals, orthostatics, symptoms, tolerance, journal, rules, participants, assessments, sources,
     profile: profiles[0] ?? null, batches, checkins, libraryReviews,
   };
 }
@@ -141,8 +145,11 @@ export async function insertRows<T extends TableName>(table: T, rows: Insert<T>[
   return out;
 }
 
-export async function updateRow<T extends TableName>(table: T, id: string, patch: Update<T>): Promise<Row<T>> {
-  const { data, error } = await supabase.from(table).update(patch as never).eq("id" as never, id as never).select("*").single();
+export async function updateRow<T extends TableName>(table: T, id: string, patch: Update<T>, expectedUpdatedAt?: string): Promise<Row<T>> {
+  let query = supabase.from(table).update(patch as never).eq("id" as never, id as never);
+  if (expectedUpdatedAt) query = query.eq("updated_at" as never, expectedUpdatedAt as never);
+  const { data, error } = await query.select("*").maybeSingle();
+  if (!error && !data && expectedUpdatedAt) throw new Error("O registro mudou em outra edição. Recarregue e compare antes de salvar; seu rascunho não foi sobrescrito.");
   if (error || !data) fail(table, error);
   assertTextPersisted(table, patch, data);
   return data as unknown as Row<T>;

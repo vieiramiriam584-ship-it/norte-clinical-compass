@@ -4,7 +4,10 @@ import {supabase} from "@/integrations/supabase/client";
 import type {Database} from "@/integrations/supabase/types";
 type Tab=Database["public"]["Tables"];
 import type { Regimen } from "@/lib/patients/regimen";
-export type PatientMedication=Tab["patient_medications"]["Row"] & {regimen?:Partial<Regimen>};
+export type PatientMedication=Omit<Tab["patient_medications"]["Row"],"regimen"> & {regimen?:Partial<Regimen>};
+function asMedication(row: Tab["patient_medications"]["Row"]): PatientMedication {
+  return {...row,regimen:row.regimen && typeof row.regimen === "object" && !Array.isArray(row.regimen) ? row.regimen as Partial<Regimen> : {}};
+}
 export type InventoryLot=Tab["medication_inventory_lots"]["Row"];
 export type InventoryMovement=Tab["medication_inventory_movements"]["Row"];
 export interface MedicationInventory {medications:PatientMedication[];lots:InventoryLot[];movements:InventoryMovement[]}
@@ -12,7 +15,7 @@ const key=(patientId:string)=>["medication-inventory",patientId] as const;
 export async function fetchMedicationInventory(patientId:string):Promise<MedicationInventory>{
   const m=await supabase.from("patient_medications").select("*").eq("patient_id",patientId).order("created_at",{ascending:false});
   if(m.error)throw new Error("Tratamento: "+m.error.message);
-  const medications=m.data??[];
+  const medications=(m.data??[]).map(asMedication);
   if(!medications.length)return {medications,lots:[],movements:[]};
   const l=await supabase.from("medication_inventory_lots").select("*")
     .in("patient_medication_id",medications.map(x=>x.id)).order("created_at",{ascending:false});
@@ -49,7 +52,7 @@ export async function createPatientMedication(
     ...fields,patient_id:patientId,user_id:await userId(),status:"ativo",
   }).select("*").single();
   if(error||!data)throw new Error(error?.message||"Falha ao salvar tratamento.");
-  return data;
+  return asMedication(data);
 }
 export async function setMedicationStatus(id:string,status:"ativo"|"pausado"|"encerrado"):Promise<void>{
   await userId();

@@ -324,6 +324,7 @@ export type Database = {
           context: string
           created_at: string
           demo: boolean
+          effective_dose: Json | null
           effects: string
           estimated_dose_sd: number | null
           external_source_id: string | null
@@ -342,6 +343,7 @@ export type Database = {
           legacy_updated_at: string | null
           meal_context: Json
           notes: string
+          product_snapshot: Json | null
           route: string
           session_id: string | null
           source_label: string
@@ -373,6 +375,7 @@ export type Database = {
           context?: string
           created_at?: string
           demo?: boolean
+          effective_dose?: Json | null
           effects?: string
           estimated_dose_sd?: number | null
           external_source_id?: string | null
@@ -391,6 +394,7 @@ export type Database = {
           legacy_updated_at?: string | null
           meal_context?: Json
           notes?: string
+          product_snapshot?: Json | null
           route?: string
           session_id?: string | null
           source_label?: string
@@ -422,6 +426,7 @@ export type Database = {
           context?: string
           created_at?: string
           demo?: boolean
+          effective_dose?: Json | null
           effects?: string
           estimated_dose_sd?: number | null
           external_source_id?: string | null
@@ -440,6 +445,7 @@ export type Database = {
           legacy_updated_at?: string | null
           meal_context?: Json
           notes?: string
+          product_snapshot?: Json | null
           route?: string
           session_id?: string | null
           source_label?: string
@@ -2110,6 +2116,7 @@ export type Database = {
           manipulation_cautions: string
           notes: string
           presentation: string
+          product_spec: Json
           release_mechanism: string
           release_type: string
           route: string
@@ -2132,6 +2139,7 @@ export type Database = {
           manipulation_cautions?: string
           notes?: string
           presentation?: string
+          product_spec?: Json
           release_mechanism?: string
           release_type?: string
           route?: string
@@ -2154,6 +2162,7 @@ export type Database = {
           manipulation_cautions?: string
           notes?: string
           presentation?: string
+          product_spec?: Json
           release_mechanism?: string
           release_type?: string
           route?: string
@@ -2725,6 +2734,7 @@ export type Database = {
           context: string
           created_at: string
           demo: boolean
+          effective_dose: Json | null
           effects: string
           estimated_dose_sd: number | null
           external_source_id: string | null
@@ -2743,6 +2753,7 @@ export type Database = {
           legacy_updated_at: string | null
           meal_context: Json
           notes: string
+          product_snapshot: Json | null
           route: string
           session_id: string | null
           source_label: string

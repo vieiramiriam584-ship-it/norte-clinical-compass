@@ -1,5 +1,12 @@
 # Norte Clinical Sync — reconstrução
 
+## Formulações, doses e PK/PD — 20/11/2026
+- [x] Auditoria de catálogo, esquema real, defaults e consumidores (registro em docs).
+- [ ] Editor de produtos e doses documentais com proveniência, concorrência e legado preservado.
+- [ ] Migração aditiva, snapshot de administração e conversões condicionais.
+- [ ] Motor independente parametrizado, integração progressiva e inspeção da curva.
+- [ ] Testes numéricos/integridade, verificação da interface e relatório; sem publicação.
+
 ## Paciente único por conta — solicitação atual
 - [ ] Perfil persistente em Configurações, escolha legada e exclusão não destrutiva confirmada.
 - [ ] Navegação e escopo único em diário/importação, gráficos, interações e interpretação.
