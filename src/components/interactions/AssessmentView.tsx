@@ -47,7 +47,8 @@ export function AssessmentView({ res, review }: { res: AssessmentResult; review?
           <div key={p.key} className="rounded-md border border-border p-3 text-sm">
             <p className="font-medium">{p.substance.name} {p.hypothetical && <Badge variant="outline" className="ml-1 text-[10px]">hipotética</Badge>}</p>
             <p className="font-data text-xs text-muted-foreground">{fmtDateTime(p.log.at)} · {p.doseText}</p>
-            <p className="mt-1 text-xs">Fase: <strong>{p.phase}</strong>{p.residual != null ? ` · exposição relativa ${p.residual.toFixed(2)}` : p.curveAvailable ? "" : " · sem curva"}</p>
+            <p className="mt-1 text-xs">Fase PK · <strong>{p.pkDisplay ?? p.phase}</strong>{p.residual != null ? ` · exposição relativa ${p.residual.toFixed(2)}` : ""}</p>
+            <p className="text-xs">Efeito clínico · {p.clinicalDisplay || "cronologia específica indisponível"}</p>
             {p.doseFlags.length > 0 && <p className="text-xs text-sev-moderate">{p.doseFlags.join(" · ")}</p>}
             {p.repeatedIn24h > 1 && <p className="text-xs">{p.repeatedIn24h} administrações em 24 h (acúmulo possível)</p>}
             {p.tolerance.length > 0 && <p className="text-xs">Tolerância: {p.tolerance.join("; ")}</p>}
@@ -68,7 +69,7 @@ export function AssessmentView({ res, review }: { res: AssessmentResult; review?
             <div className="mt-2 grid gap-2 sm:grid-cols-2">{[a,b].map((group,i)=><div key={i} className="rounded border border-border/50 p-2">
               {group.map(x=><div key={x.key} className="mb-1 text-xs">
                 <strong>{x.substance.name} · {x.doseText}</strong> às {new Date(x.log.at).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}
-                <span className="block">Fase: {x.phase} · {x.residual==null?"sem índice PK estimável":Math.round(x.residual*100)+"% do pico do perfil PK relativo"}</span>
+                <span className="block">Fase PK · {x.pkDisplay ?? x.phase} · {x.residual==null?"sem índice PK estimável":Math.round(x.residual*100)+"% do pico do perfil PK relativo"}</span>
                 {!!x.doseFlags.length&&<span className="block text-muted-foreground">{x.doseFlags.join(" · ")}</span>}
               </div>)}
             </div>)}</div>
