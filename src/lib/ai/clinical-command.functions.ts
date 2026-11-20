@@ -33,6 +33,12 @@ const METHADONE_CLONIDINE:LiteratureReference={
  excerpt:"A associação de metadona com clonidina é descrita na seção de bloqueadores alfa-adrenérgicos centrais como relacionada a maior risco de hipotensão, alterações cognitivas e alterações eletrocardiográficas. O documento também descreve efeitos depressivos centrais aditivos de outros sedativos; isso não quantifica a magnitude específica da sedação com clonidina.",
  grade:"documento_regulatorio",
 };
+const CLONIDINE_LABEL:LiteratureReference={
+ title:"Clonidine Hydrochloride Tablets USP — Prescribing Information, seções de precauções e reações adversas (DailyMed)",
+ url:"https://www.dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid=666e757e-9b43-2e40-e053-2991aa0a59a2&type=display",
+ excerpt:"A clonidina é agonista alfa-adrenérgico central e reduz descarga simpática, frequência cardíaca e pressão arterial. A bula descreve sonolência, sedação e potencialização dos efeitos depressores centrais de outros medicamentos sedativos. Isso sustenta a plausibilidade farmacodinâmica da soma de sedação, mas não quantifica a interação específica com metadona.",
+ grade:"documento_regulatorio",
+};
 async function evidenceFor(text:string,substances:z.infer<typeof entrySchema>[]):Promise<LiteratureReference[]> {
  const matches=substances.filter(s=>namedInText(text,s.name)||namedInText(text,s.generic));
  const unique=[...new Map(matches.map(s=>[s.id,s])).values()];
@@ -41,7 +47,7 @@ async function evidenceFor(text:string,substances:z.infer<typeof entrySchema>[])
  const standard=[a,b].sort().join(" ");
  const result:LiteratureReference[]=[];
  if((standard.includes("metadona")||standard.includes("methadone"))&&(standard.includes("clonidina")||standard.includes("clonidine")))
-   result.push(METHADONE_CLONIDINE);
+   result.push(METHADONE_CLONIDINE,CLONIDINE_LABEL);
  try{
   // Só termos farmacológicos são enviados à busca pública, nunca prontuário, dose, paciente ou texto integral.
   const query=encodeURIComponent('('+JSON.stringify(unique[0].generic||unique[0].name)+
