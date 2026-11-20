@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {emptyProduct,convertProductDose,molarityOf,saltToBaseMg,type EvidenceValue} from "@/lib/pharma/product-spec";
+import {emptyProduct,convertProductDose,molarityOf,saltToBaseMg,reunitProductStrength,type EvidenceValue} from "@/lib/pharma/product-spec";
 import {simulatePk,type MechanisticModel} from "@/lib/pharma/mechanistic-pk";
 const e=(value:number,unit:string):EvidenceValue=>({value,unit,status:"documentado",source:"caso matemático sintético",conditions:"teste",reviewedAt:"2026-11-20"});
 const model:MechanisticModel={version:1,product:"teste",species:"A",route:"Oral",source:"teste",conditions:"simulação",reviewedAt:"2026-11-20",input:{kind:"first_order",lag:e(0,"h"),ka:e(1,"1/h")},bioavailability:e(0.5,"fração"),volume:e(10,"L"),clearance:e(2,"L/h"),linearSuperposition:true};
@@ -48,6 +48,20 @@ describe("validação dimensional e numérica",()=>{
  it("recusa fonte ausente e soma não linear",()=>{
   expect(simulatePk({...model,volume:{...model.volume,source:""}},10,2,0.1).points).toEqual([]);
   expect(simulatePk({...model,nonlinear:{vmax:e(1,"mg/h"),km:e(1,"mg/L")}},10,2,0.1).points).toEqual([]);
+ });
+ it("preserva concentração física ao alternar mg/mL, mg/L e µg/L",()=>{
+  const a=emptyProduct("A").actives[0];a.strength=e(2,"mg");
+  const perLiter=reunitProductStrength(a,"mg","L");
+  expect(perLiter.strength.value).toBe(2);
+  expect(perLiter.strength.value!*1000).toBe(2000);
+  expect(perLiter.strength.status).toBe("documentado");
+  expect(perLiter.strength.source).toBe("caso matemático sintético");
+  const micro=reunitProductStrength(perLiter,"µg","L");
+  expect(micro.strength.value).toBe(2000);
+  expect(micro.strength.value!*1000).toBe(2000000);
+  expect(reunitProductStrength(micro,"mg","mL").strength.value).toBeCloseTo(2,12);
+  expect(reunitProductStrength(a,"g").strength.value).toBeCloseTo(0.002,12);
+  expect(()=>reunitProductStrength(a,"mL")).toThrow("Unidade de massa desconhecida");
  });
  it("distingue massa, concentração, molaridade e fracionamento",()=>{
   const p=emptyProduct("A");p.kind="liquido";const a=p.actives[0];a.basis="A";a.strength=e(2,"mg");a.molarMass=e(100,"g/mol");
