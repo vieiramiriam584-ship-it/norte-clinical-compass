@@ -1,3 +1,4 @@
+import { ProductExposure } from "@/components/curves/ProductExposure";
 import { EffectTimeline } from "@/components/curves/EffectTimeline";
 import { effectWindows, temporalProxy } from "@/lib/engine/effect-window";
 import { PotentialSummary } from "@/components/curves/EffectAtlas";
@@ -264,6 +265,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
         <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setWindowMode("evolucao"); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>}
       <div className={expanded?"fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8":""}>
+      <ProductExposure doses={doses} start={startMs} end={endMs} now={now}/>
       <EffectTimeline anchor={referenceMs} now={now} select={setCursorValue} doses={doses.map(d=>{
         const log=data.logs.find(l=>l.id===d.id), sub=data.substances.find(s=>s.id===log?.substanceId);
         return {id:d.id,name:d.substance_name,at:Date.parse(d.at),color:colorBySubstance(keyOf(d)),
@@ -367,7 +369,12 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
               <p className="mt-1 text-xs text-muted-foreground">{d.is_unknown_dose?"Dose desconhecida":(d.amount+" "+d.unit).trim()} · {fmtDateTime(d.at)} · {d.route||"via não informada"}</p>
               {(d.meal_context?.state || d.stomach_fullness) && <p className="text-xs">{[d.meal_context?.state,d.meal_context?.type,d.meal_context?.minutes_before && d.meal_context.minutes_before+" min antes",d.stomach_fullness && "Estômago: "+d.stomach_fullness].filter(Boolean).join(" · ")}</p>}
               <p className="mt-1 text-xs">Fase: <strong>{phase}</strong> · {relative==null?"sem % estimável":(relative>0 && relative<0.01 ? "<1" : String(Math.round(relative*100)))+"% do pico · "+(approx?"aproximação temporal":"modelo PK")}</p>
-              {effects.map(m=><p key={m.key} className="text-xs">{m.effect} · {elapsed<m.onset?"pré-início":elapsed<m.comeUpEnd?"subida":elapsed<=m.peakEnd?"pico / platô":elapsed<=m.offsetEnd?"declínio":"após o efeito"} · {Math.round(100*pdValueAt(m,cursorMs)/m.intensity)}% do pico do efeito modelado</p>)}
+              {effects.map(m=><p key={m.key} className="text-xs">{m.effect} · {elapsed<m.onset?"pré-início":elapsed<m.comeUpEnd?"subida":elapsed<=m.peakEnd?"pico / platô":elapsed<=m.offsetEnd?"declínio":"após o efeito"} · {Math.round(100*pdValueAt(m,cursorMs)/m.intensity)}% do índice temporal ilustrativo</p>)}
+              {profile&&<details className="my-2 text-xs"><summary>Inspecionar cálculo relativo</summary>
+              <p>{approx?"Aproximação temporal ilustrativa":"Primeira ordem normalizada"} · {profile.label} · {profile.route} · {profile.formulation}</p>
+              <p>Tmax {profile.tmaxMin}–{profile.tmaxMax} min · meia-vida {profile.halfLifeMin}–{profile.halfLifeMax} min · Ka {profile.absorptionRatePerMinute??"não parametrizado"} min⁻¹.</p>
+              <p>Lag {profile.absorptionLagMin??"0 (hipótese padrão)"} a {profile.absorptionLagMax??profile.absorptionLagMin??"0 (hipótese padrão)"} min. O traçado central usa o ponto médio dos intervalos. Amplitude individual normalizada em 1. Faixa de proporcionalidade {profile.doseRangeMin??"—"}–{profile.doseRangeMax??"—"} {profile.doseRangeUnit} · dose de referência {profile.referenceDose??"ausente"}.</p>
+              <p>Fonte · {profile.modelSource||profile.source} · {profile.population||"população não informada"}</p></details>}
               <DoseDialog ws={ws} dose={d} trigger={<Button variant="ghost" size="sm">Editar dose</Button>}/>
               {!d.formulation&&profile&&<p className="text-[11px] text-sev-moderate">Formulação não informada — perfil único da via usado somente como hipótese ilustrativa.</p>}
               {d.notes&&<p className="mt-1 text-xs text-muted-foreground">{d.notes.slice(0,160)}</p>}

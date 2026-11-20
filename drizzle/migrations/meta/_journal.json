@@ -29,6 +29,13 @@
       "when": 1795199391947,
       "tag": "0003_formulation_products_and_immutable_exposure",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795200172086,
+      "tag": "0010_preserve_product_snapshots",
+      "breakpoints": true
     }
   ]
 }

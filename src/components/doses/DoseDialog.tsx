@@ -1,3 +1,4 @@
+import { productSpecOf, convertProductDose } from "@/lib/pharma/product-spec";
 import { supabase } from "@/integrations/supabase/client";
 import { requireAccountPatient } from "@/lib/db/account-patient";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -40,6 +41,12 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const set = (p: Draft) => setV((x) => ({ ...x, ...p }));
   const sub = ws.substances.find((s) => s.id === v.substance_id);
   const forms = ws.formulations.filter((f) => f.substance_id === v.substance_id);
+  const selectedProduct=forms.find(f=>f.id===v.formulation_id);
+  const historical=dose?.product_snapshot as {product_spec?:unknown}|null;
+  const product=productSpecOf(dose?historical?.product_spec:selectedProduct?.product_spec);
+  const mass=Number(String(v.amount??"").replace(",","."));
+  const unit=product.kind==="liquido"?"mL":"unidades";
+  const conversion=v.unit&&mass>0?convertProductDose(product,mass,v.unit,["mg","g","µg","mcg"].includes(v.unit)?unit:"mg"):null;
   const curves = ws.curves.filter((c) => c.substance_id === v.substance_id);
   const alcohol = isAlcoholSubstance(sub?.name ?? v.substance_name);
   const ethanol = alcohol ? calculateAlcoholEthanol(v.alcohol_consumed_volume_ml ?? null, v.alcohol_abv_percent ?? null) : null;
@@ -115,7 +122,7 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
             <div className="flex gap-2">
               <Input inputMode="decimal" disabled={v.is_unknown_dose} value={v.amount ?? ""} onChange={(e) => set({ amount: e.target.value })} placeholder="sem sugestão" />
               <Input className="w-32" list="dose-units" value={v.unit ?? ""} onChange={(e) => set({ unit: e.target.value })} />
-              <datalist id="dose-units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
+              <datalist id="dose-units">{[...new Set([...UNITS,...(selectedProduct?[unit]:[])])].map((u) => <option key={u} value={u} />)}</datalist>
             </div>
           </Field>
           <div className="flex flex-col justify-end gap-2 text-sm">
@@ -131,14 +138,13 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
             <datalist id="dose-routes">{ROUTES.map(r=><option key={r} value={r}/>)}</datalist>
           </Field>
           <Field label="Apresentação e liberação" hint={isMethylphenidate(sub) ? "IR significa liberação imediata do comprimido, não via de uso." : undefined}>
-            <Input list="dose-forms" value={v.formulation ?? ""} onChange={e=>{
-              const form=forms.find(x=>exposureFormulationLabel(sub,x)===e.target.value||x.label===e.target.value);
-              set({formulation:e.target.value,formulation_id:form?.id??null,...(form?{route:form.route}:{})});
-            }}/>
-            <datalist id="dose-forms">
-              {forms.filter(f=>canonicalExposureRoute(f.route)===canonicalExposureRoute(v.route||""))
-                .map(f=><option key={f.id} value={exposureFormulationLabel(sub,f)}/>)}
-            </datalist>
+            <select aria-label="Apresentação cadastrada" className="h-10 w-full rounded border bg-background px-2" value={v.formulation_id??""} disabled={!!historical} onChange={e=>{
+              const f=forms.find(x=>x.id===e.target.value);
+              set({formulation_id:f?.id??null,formulation:f?exposureFormulationLabel(sub,f):"",...(f?{route:f.route}:{})});
+            }}><option value="">Sem vínculo · informar descrição</option>{forms.filter(f=>f.id===v.formulation_id||canonicalExposureRoute(f.route)===canonicalExposureRoute(v.route||""))
+            .map(f=><option key={f.id} value={f.id}>{f.label} · {f.strength||f.presentation}</option>)}</select>
+            {!v.formulation_id&&<Input aria-label="Descrição da apresentação" value={v.formulation??""} onChange={e=>set({formulation:e.target.value})}/>}
+            {selectedProduct&&conversion?.value!=null&&!v.is_unknown_dose&&<p className="mt-2 text-xs">Conversão da quantidade registrada · {Number(conversion.value.toPrecision(5))} {["mg","g","µg","mcg"].includes(v.unit??"")?unit:"mg"}. {conversion.reason}</p>}
           </Field>
           {isMethylphenidate(sub)&&canonicalExposureRoute(v.route||"")==="intranasal"&&
             <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-xs md:col-span-2">

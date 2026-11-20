@@ -31,10 +31,13 @@ export function DosesTab({ s, formulations }: { s: SubstanceRow; formulations: F
   const mutate = useMutate();
   const initial = useMemo(() => doseProfilesOf(s.advanced), [s.id, s.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
   const [profiles, setProfiles] = useState<DoseProfile[]>(initial);
+  const [filters,setFilters]=useState({indication:"",population:"",route:""});
+  const [version,setVersion]=useState(s.updated_at);
+  const [baseline,setBaseline]=useState(initial);
   const [saving, setSaving] = useState(false);
-  useEffect(() => setProfiles(initial), [initial]);
+  useEffect(() => {if(canonicalJson(profiles)===canonicalJson(baseline)){setProfiles(initial);setBaseline(initial);setVersion(s.updated_at);}}, [initial]);
 
-  const dirty = canonicalJson(profiles) !== canonicalJson(initial);
+  const dirty = canonicalJson(profiles) !== canonicalJson(baseline);
   const update = (id: string, patch: Partial<DoseProfile>) =>
     setProfiles((rows) => rows.map((p) => p.id === id ? { ...p, ...patch } : p));
   const updateTier = (id: string, key: DoseLevel, patch: Partial<DoseInterval>) =>
@@ -51,11 +54,12 @@ export function DosesTab({ s, formulations }: { s: SubstanceRow; formulations: F
       const saved = await mutate(() => updateRow("substances", s.id, {
         advanced: advanced as never,
         change_reason: "Edição dos perfis documentais de dose",
-      }));
+      },version));
       const returned = doseProfilesOf(saved.advanced);
       if (canonicalJson(returned) !== canonicalJson(profiles)) {
         throw new Error("Falha de integridade: as faixas de dose não voltaram idênticas do banco. Não foi confirmado o salvamento.");
       }
+      setBaseline(returned);setVersion(saved.updated_at);
       toast.success("Perfis de dose gravados e verificados.");
     } catch (e) { toast.error((e as Error).message); }
     finally { setSaving(false); }
@@ -65,16 +69,18 @@ export function DosesTab({ s, formulations }: { s: SubstanceRow; formulations: F
     <Section title="Doses por indicação, via e formulação"
       description="Cadastre referências clínicas e faixas descritivas separadamente. Campos vazios significam dados não documentados; nenhuma dose é inferida. As faixas não geram prescrições nem equivalência entre vias."
       actions={<div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" onClick={() => setProfiles((rows) => [...rows, createDoseProfile(crypto.randomUUID())])}><Plus />Novo perfil</Button>
+        <Button size="sm" variant="outline" onClick={() => setProfiles((rows) => [...rows, {...createDoseProfile(crypto.randomUUID()),schema_version:2,...filters}])}><Plus />Novo perfil</Button>
         <Button size="sm" disabled={!dirty || saving} onClick={() => void save()}><Save />{saving ? "Salvando…" : "Salvar doses"}</Button>
       </div>}>
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">{([["indication","Indicação clínica"],["population","População"],["route","Via de administração"]] as const).map(([k,label])=><label key={k}>{label}<select className="block w-full rounded border p-2" value={filters[k]} onChange={e=>setFilters({...filters,[k]:e.target.value})}><option value="">Todas</option>{[...new Set(profiles.map(p=>p[k]).filter(Boolean))].map(v=><option key={v}>{v}</option>)}</select></label>)}</div>
+      {!profiles.some(p=>Object.entries(filters).every(([k,v])=>!v||p[k as keyof typeof filters]===v))&&profiles.length>0&&<p>Nenhum perfil para esta seleção.</p>}
       {profiles.length === 0 && <p className="text-sm text-muted-foreground">Nenhum perfil de dose cadastrado. Utilize “Novo perfil” para registrar a primeira referência.</p>}
-      {profiles.map((p, index) => (
+      {profiles.filter(p=>Object.entries(filters).every(([k,v])=>!v||p[k as keyof typeof filters]===v)).map((p, index) => (
         <div key={p.id} className="mb-4 rounded-xl border border-border bg-card/70 p-4" data-testid={"dose-profile-" + index}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <p className="font-semibold">Perfil {index + 1} {p.label && <span className="font-normal text-muted-foreground">· {p.label}</span>}</p>
             <div className="flex items-center gap-2">
-              <Badge variant="outline">{p.mode === "clinico" ? "Referência clínica" : "Classificação descritiva"}</Badge>
+              <Badge variant="outline">{p.schema_version!==2?"Legado · requer revisão":p.source_text.trim()?"Perfil por indicação":"Fonte pendente"}</Badge>
               <Button variant="ghost" size="icon" aria-label={"Excluir perfil " + (index + 1)} onClick={() => setProfiles((rows) => rows.filter((r) => r.id !== p.id))}><Trash2 className="h-4 w-4" /></Button>
             </div>
           </div>
@@ -119,20 +125,14 @@ export function DosesTab({ s, formulations }: { s: SubstanceRow; formulations: F
             <label className="space-y-1 text-xs text-muted-foreground">População
               <Input value={p.population} placeholder="Adultos, pediatria, renal, etc." onChange={(e) => update(p.id, { population: e.target.value })} />
             </label>
-            <label className="space-y-1 text-xs text-muted-foreground">Tolerância / exposição prévia
-              <Input value={p.tolerance_context} placeholder="Virgem, tolerante, não especificado" onChange={(e) => update(p.id, { tolerance_context: e.target.value })} />
-            </label>
-            <Numeric label="Concentração (opcional)" value={p.concentration_value} onChange={(v) => update(p.id, { concentration_value: v })} />
-            <label className="space-y-1 text-xs text-muted-foreground">Unidade de concentração
-              <Input value={p.concentration_unit} placeholder="mg/mL, mg/comprimido" onChange={(e) => update(p.id, { concentration_unit: e.target.value })} />
-            </label>
+            {p.formulation_id&&<p>Apresentação vinculada · {formulations.find(f=>f.id===p.formulation_id)?.strength||"teor indisponível"}</p>}
           </div>
           {p.mode === "clinico" ? (
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <Numeric label={"Dose mínima (" + p.dose_unit + ")"} value={p.clinical_min} onChange={(v) => update(p.id, { clinical_min: v })} />
-              <Numeric label={"Dose usual/padrão (" + p.dose_unit + ")"} value={p.clinical_usual} onChange={(v) => update(p.id, { clinical_usual: v })} />
-              <Numeric label={"Dose máxima documentada (" + p.dose_unit + ")"} value={p.clinical_max} onChange={(v) => update(p.id, { clinical_max: v })} />
-            </div>
+            <div className="mt-4 space-y-2"><div className="grid gap-3 sm:grid-cols-2">
+            {([["starting","Dose inicial"],["maintenance","Manutenção ou alvo"],["frequency","Frequência"],["titration","Titulação"],["maximum","Dose máxima e contexto"],["adjustments","Ajustes especiais"]] as const).map(([k,label])=><div className="rounded border p-2" key={k}><label>{label}<Input value={p[k]??""} onChange={e=>update(p.id,{[k]:e.target.value,schema_version:2,origins:{...p.origins,[k]:"Personalizado"}})}/></label>
+            {!!p[k]&&<label>Origem<select value={p.origins?.[k]??"Não documentado"} onChange={e=>update(p.id,{origins:{...p.origins,[k]:e.target.value}})}>{["Documentado","Inferido","Personalizado","Não documentado"].map(v=><option key={v}>{v}</option>)}</select></label>}
+            {p.origins?.[k]==="Inferido"&&<Input aria-label="Regra de inferência" value={p.rules?.[k]??""} onChange={e=>update(p.id,{rules:{...p.rules,[k]:e.target.value}})}/>}</div>)}</div>
+            {[p.clinical_min,p.clinical_usual,p.clinical_max].some(v=>v!=null)&&<details><summary>Valores legados · origem não validada</summary><p>Mínima {p.clinical_min??"—"} · usual {p.clinical_usual??"—"} · máxima {p.clinical_max??"—"} {p.dose_unit}</p></details>}</div>
           ) : (
             <div className="mt-4 space-y-3">
               <p className="text-xs text-muted-foreground">Classificações descritivas dependem da fonte, da via e da população. Não são faixas terapêuticas nem orientação de administração.</p>
@@ -158,12 +158,13 @@ export function DosesTab({ s, formulations }: { s: SubstanceRow; formulations: F
             <label className="space-y-1 text-xs text-muted-foreground">Fonte / DOI / referência
               <Input value={p.source_text} placeholder="Referência e versão; obrigatório para interpretação científica" onChange={(e) => update(p.id, { source_text: e.target.value })} />
             </label>
+            <details className="md:col-span-2"><summary>Detalhes avançados e limitações</summary>
             <label className="space-y-1 text-xs text-muted-foreground">Limitações
               <Textarea rows={3} value={p.limitations} onChange={(e) => update(p.id, { limitations: e.target.value })} />
             </label>
             <label className="space-y-1 text-xs text-muted-foreground">Notas extensas
               <Textarea rows={3} value={p.notes} onChange={(e) => update(p.id, { notes: e.target.value })} />
-            </label>
+            </label></details>
           </div>
           {!p.source_text.trim() && <p className="mt-2 text-xs text-amber-500">Perfil sem referência: registrar como rascunho; não interpretar como dose documentada.</p>}
         </div>

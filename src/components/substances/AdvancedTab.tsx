@@ -7,6 +7,7 @@ import { Section } from "@/components/kit";
 import { updateRow, useMutate, type SubstanceRow } from "@/lib/db/workspace";
 
 const ARRAYS: Array<{ key: string; label: string; fields: string[] }> = [
+  {key:"molecularProperties",label:"Propriedades moleculares e físico-químicas",fields:["propriedade","espécie","valor","mínimo","máximo","unidade","condições","população","variabilidade","status","fonte","revisão"]},
   { key: "metabolicFactors", label: "Enzimas e transportadores", fields: ["kind", "name", "role", "effect", "contribution", "clinicalRelevance", "source"] },
   { key: "metabolites", label: "Metabólitos", fields: ["name", "active", "formationPathway", "pharmacologicalActivity", "elimination", "relevance", "halfLifeMin", "halfLifeMax", "source"] },
   { key: "pharmacogenomics", label: "Farmacogenômica", fields: ["gene", "variant", "phenotype", "functionalEffect", "evidence", "clinicalContext", "source"] },
@@ -29,7 +30,7 @@ export function AdvancedTab({ s }: { s: SubstanceRow }) {
   return (
     <div className="space-y-4">
       <div className="flex justify-end"><Button size="sm" disabled={!dirty} onClick={async () => {
-        try { await mutate(() => updateRow("substances", s.id, { advanced: adv as never, change_reason: "Edição de dados avançados" })); toast.success("Salvo."); } catch (e) { toast.error((e as Error).message); }
+        try { await mutate(() => updateRow("substances", s.id, { advanced: adv as never, change_reason: "Edição de dados avançados" },s.updated_at)); toast.success("Salvo."); } catch (e) { toast.error((e as Error).message); }
       }}><Save />Salvar dados avançados</Button></div>
       {ARRAYS.map(({ key, label, fields }) => {
         const items = adv[key] ?? [];

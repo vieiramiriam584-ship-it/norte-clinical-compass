@@ -3,7 +3,7 @@ export interface EvidenceValue {
  value: number | null; unit: string; status: Provenance; source: string; conditions: string; reviewedAt: string;
 }
 export interface ProductActive {
- name: string; basis: string; strength: EvidenceValue; molarMass: EvidenceValue;
+ name: string; basis: string; displayVolumeUnit?:"mL"|"L"; strength: EvidenceValue; molarMass: EvidenceValue;
  baseMolarMass: EvidenceValue; baseName: string; baseStoichiometry: EvidenceValue;
 }
 export interface ProductSpec {
@@ -22,7 +22,13 @@ export function emptyProduct(name: string): ProductSpec {
 export function productSpecOf(raw: unknown, name = ""): ProductSpec {
  if (!raw || typeof raw!=="object" || Array.isArray(raw) || !("version" in raw)) return emptyProduct(name);
  const r=raw as Partial<ProductSpec>;
- return {...emptyProduct(name),...r,actives:Array.isArray(r.actives)?r.actives:emptyProduct(name).actives};
+ const base=emptyProduct(name);
+ if(r.version!==1)return base;
+ const actives=Array.isArray(r.actives)?r.actives.filter(a=>a&&typeof a==="object").map(a=>{
+  const initial=base.actives[0];
+  return {...initial,...a,strength:{...initial.strength,...a.strength},molarMass:{...initial.molarMass,...a.molarMass},baseMolarMass:{...initial.baseMolarMass,...a.baseMolarMass},baseStoichiometry:{...initial.baseStoichiometry,...a.baseStoichiometry}};
+ }):base.actives;
+ return {...base,...r,actives,doseVolume:{...base.doseVolume,...r.doseVolume},patchRate:{...base.patchRate,...r.patchRate},patchDuration:{...base.patchDuration,...r.patchDuration}};
 }
 export function documented(v: EvidenceValue | undefined): v is EvidenceValue & {value:number} {
  return Boolean(v && v.status==="documentado" && v.source?.trim() && typeof v.value==="number" && Number.isFinite(v.value) && v.value>0);
@@ -36,10 +42,16 @@ export function convertProductDose(p:ProductSpec, amount:number, from:string, to
  const a=p.actives[0];
  if(!a||!documented(a.strength)||!massFactor(a.strength.unit))return {value:null,reason:"Força por unidade/volume sem fator documentado."};
  const strength=a.strength.value*massFactor(a.strength.unit);
+ if(from==="L"&&p.kind==="liquido"&&t)return {value:amount*1000*strength/t,reason:"Volume em L convertido para mL com teor documentado."};
+ if(to==="L"&&p.kind==="liquido"&&f)return {value:amount*f/(1000*strength),reason:"Massa dividida pelo teor e volume convertido para L."};
  const productUnit=p.kind==="liquido"?"mL":p.kind==="solido"?"unidades":null;
  const aliases=p.kind==="solido"?["unidades","comprimidos","cápsulas"]:["mL"];
  if(productUnit&&aliases.includes(from)&&t)return {value:amount*strength/t,reason:"Força documentada: "+a.strength.source};
- if(productUnit&&f&&aliases.includes(to))return {value:amount*f/strength,reason:"Conversão inversa pela mesma força documentada."};
+ if(productUnit&&f&&aliases.includes(to)){
+  const count=amount*f/strength;
+  if(p.kind==="solido" && Math.abs(count-Math.round(count))>1e-8 && !(p.divisible==="divisível em metades" && Math.abs(count*2-Math.round(count*2))<1e-8))return {value:null,reason:"Fracionamento desta apresentação não documentado."};
+  return {value:count,reason:"Conversão inversa pela mesma força documentada."};
+ }
  return {value:null,reason:"Conversão indisponível: forma, unidade ou fator incompatível. Adesivo exige taxa, duração e quantidade liberada específicas."};
 }
 export function molarityOf(p:ProductSpec): {value:number|null;unit:string;reason:string} {
@@ -55,6 +67,10 @@ export function validateProduct(p:ProductSpec):string[] {
  const errors:string[]=[];
  if(!p.form.trim())errors.push("Escolha a forma farmacêutica.");
  if(!p.actives.length)errors.push("Informe ao menos um ativo.");
+ for(const v of [p.doseVolume,p.patchRate,p.patchDuration]){
+  if(v.value!==null&&(!Number.isFinite(v.value)||v.value<=0))errors.push("Volume, taxa e duração devem ser positivos.");
+  if(v.status==="documentado"&&(!v.source.trim()||v.value==null))errors.push("Parâmetro documentado exige valor e fonte.");
+ }
  for(const a of p.actives){
   if(!a.name.trim())errors.push("Ativo sem nome.");
   for(const v of [a.strength,a.molarMass,a.baseMolarMass,a.baseStoichiometry]){
