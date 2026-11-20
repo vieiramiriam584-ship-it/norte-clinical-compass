@@ -11,9 +11,14 @@ import {toast} from "sonner";
 
 const fmt=(v:number|null)=>v===null?"—":v.toLocaleString("pt-BR",{maximumFractionDigits:1});
 export function PatientCourse({ws}:{ws:Workspace}){
- const [days,setDays]=useState(90),[choice,setChoice]=useState(""),[med,setMed]=useState(""),[end,setEnd]=useState(()=>localDay(new Date()));
- const now=Date.now(),start=dayOffset(end,1-days),before=dayOffset(start,-days),priorEnd=dayOffset(start,-1);
+ const [windowDays,setDays]=useState(90),[choice,setChoice]=useState(""),[med,setMed]=useState(""),[end,setEnd]=useState(()=>localDay(new Date()));
+ const now=Date.now();
  const series=useMemo(()=>courseSeries(ws,now),[ws,end,localDay(new Date(now))]);
+ const earliest=[...series.values()].flatMap(ps=>ps.map(p=>p.day)).concat(ws.doses.filter(d=>!d.archived).map(d=>localDay(new Date(d.at))),ws.journal.filter(j=>!j.archived).map(j=>localDay(new Date(j.at))),end).filter(d=>d<=end).sort()[0]??end;
+ const days=windowDays||Math.max(1,1+Math.round((Date.parse(end)-Date.parse(earliest))/86400000));
+ const start=dayOffset(end,1-days),before=dayOffset(start,-days),priorEnd=dayOffset(start,-1);
+ const notes=ws.journal.filter(j=>!j.archived && j.body.trim() && Date.parse(j.at)<=now && localDay(new Date(j.at))>=start && localDay(new Date(j.at))<=end).sort((a,b)=>b.at.localeCompare(a.at));
+ const lastCheck=ws.checkins.filter(c=>c.overall && Date.parse(c.at)<=now && localDay(new Date(c.at))<=end).sort((a,b)=>b.at.localeCompare(a.at))[0];
  const keys=[...new Set(["humor","bem-estar","ansiedade","funcionamento","prejuizo nas atividades","sono",...series.keys()])];
  const metric=choice||keys.find(k=>series.has(k))||"humor",unit=metric==="sono"?" h":"/100";
  const points=series.get(metric)??[],daily=dailyCourse(points,start,end),previous=dailyCourse(points,before,priorEnd);
@@ -34,7 +39,7 @@ export function PatientCourse({ws}:{ws:Workspace}){
    ...observations.slice(0,3).map(o=>fmtDateTime(o.at)+" · "+o.statement)].join("\n");
  return <div className="course space-y-4">
  <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-semibold">Evolução longitudinal</h2><p className="text-sm text-muted-foreground">{displayDay(start)} a {displayDay(end)}</p></div>
- <div className="flex flex-wrap items-center gap-1">{[7,30,90,180,365].map(n=><Button key={n} size="sm" variant={days===n?"secondary":"ghost"} aria-pressed={days===n} onClick={()=>setDays(n)}>{n} d</Button>)}
+ <div className="flex flex-wrap items-center gap-1">{[7,30,90,180,365,0].map(n=><Button key={n} size="sm" variant={windowDays===n?"secondary":"ghost"} aria-pressed={windowDays===n} onClick={()=>setDays(n)}>{n?n+" d":"Todo histórico"}</Button>)}
  <label className="text-xs">Até <input className="rounded border bg-background p-1" type="date" max={localDay(new Date())} value={end} onChange={e=>{if(e.target.value&&e.target.value<=localDay(new Date()))setEnd(e.target.value);}}/></label></div></div>
  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{[series.has("humor")?"humor":"bem-estar","ansiedade",series.has("funcionamento")?"funcionamento":"prejuizo nas atividades","sono"].map(k=>{
  const point=series.get(k)?.filter(p=>p.day<=end).at(-1);
@@ -45,7 +50,7 @@ export function PatientCourse({ws}:{ws:Workspace}){
  <Section title={metricLabel(metric)+" ao longo do tempo"} description="Cada ponto é a média de um dia documentado. Espaços vazios indicam dias sem avaliação.">
  {daily.length?<div className="relative"><svg viewBox="0 0 620 130" preserveAspectRatio="none" className="h-36 w-full" role="img" aria-label={"Evolução de "+metricLabel(metric)+" em "+daily.length+" dias"}>
  {[10,65,120].map(y=><line key={y} x1={8} x2={612} y1={y} y2={y} stroke="var(--border)"/>)}
- {daily.map(d=>{const i=(Date.parse(d.day)-Date.parse(start))/86400000;return <circle key={d.day} cx={8+604*i/(days-1)} cy={120-110*d.value/(metric==="sono"?24:100)} r={3.8} fill="var(--primary)"><title>{displayDay(d.day)} · {fmt(d.value)}{unit}</title></circle>;})}</svg>
+ {daily.map(d=>{const i=(Date.parse(d.day)-Date.parse(start))/86400000;return <circle key={d.day} cx={8+604*i/Math.max(1,days-1)} cy={120-110*d.value/(metric==="sono"?24:100)} r={3.8} fill="var(--primary)"><title>{displayDay(d.day)} · {fmt(d.value)}{unit}</title></circle>;})}</svg>
  <div className="flex justify-between text-xs text-muted-foreground"><span>{displayDay(start)}</span><span>Escala 0–{metric==="sono"?"24 h":"100"}</span><span>{displayDay(end)}</span></div></div>:<p className="text-sm">Sem avaliação deste indicador no período.</p>}
  <details className="mt-3 text-sm"><summary>Consultar registros de origem ({records.length})</summary><ul>{records.map(p=><li className="border-b py-1" key={p.source+p.id}>{fmtDateTime(new Date(p.time).toISOString())} · {p.source} · {fmt(p.value)}{unit}</li>)}</ul></details></Section>
  <Section title="Relação com medicamentos" description="Comparação descritiva do mesmo indicador. Uma tomada pode anteceder ou suceder a avaliação do dia. Dias sem tomada registrada podem incluir uso sem registro ou efeito residual.">
@@ -53,6 +58,11 @@ export function PatientCourse({ws}:{ws:Workspace}){
  <table className="my-3 w-full text-left text-sm"><thead><tr><th>Dias avaliados</th><th>Dias</th><th>Média</th></tr></thead><tbody>{[withDose,other].map((list,i)=>{return <tr key={i} className="border-t"><td>{i?"Sem tomada registrada":"Com tomada registrada"}</td><td>{list.length}</td><td>{fmt(averageDay(list))}</td></tr>;})}</tbody></table>
  <details className="text-sm"><summary>Horários e doses ({selectedDoses.length})</summary>{selectedDoses.slice().sort((a,b)=>b.at.localeCompare(a.at)).map(d=><p key={d.id}>{fmtDateTime(d.at)} · {d.substance_name} · {d.is_unknown_dose?"quantidade desconhecida":d.amount+" "+d.unit} · {d.route}</p>)}</details></>:<p>Sem administrações registradas no período.</p>}
  {observations.length>0&&<details className="mt-3 text-sm"><summary>Impressões clínicas registradas sobre medicamentos ({observations.length})</summary>{observations.map((o,i)=><p key={i} className="border-b py-1">{fmtDateTime(o.at)} · {o.statement} {o.clinicianNote}</p>)}</details>}</Section>
+ <Section title="Relato e estado geral">
+ {lastCheck&&<p className="mb-2 text-sm"><strong>Último estado geral informado</strong> · {String(lastCheck.overall).replaceAll("_"," ")} · {fmtDateTime(lastCheck.at)}</p>}
+ {notes[0]?<><h3 className="text-sm font-semibold">{notes[0].title||"Relato do diário"} · {fmtDateTime(notes[0].at)}</h3><p className="mt-1 whitespace-pre-wrap text-sm">{notes[0].body}</p>
+ {notes.length>1&&<details className="mt-2"><summary>Outros relatos no período ({notes.length-1})</summary>{notes.slice(1).map(j=><details key={j.id} className="border-t py-1 text-sm"><summary>{fmtDateTime(j.at)} · {j.title||"Relato"}</summary><p className="whitespace-pre-wrap">{j.body}</p></details>)}</details>}</>:<p className="text-sm">Sem relato livre no período.</p>}
+ </Section>
  <Section title="Resumo para consulta"><pre className="whitespace-pre-wrap font-sans text-sm">{summary}</pre><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={async()=>{try{await navigator.clipboard.writeText(summary);toast.success("Resumo copiado.");}catch{toast.error("Selecione o texto acima para copiar.");}}}>Copiar resumo</Button><Button asChild size="sm" variant="ghost"><Link to="/diario">Abrir diário do humor</Link></Button><Button asChild size="sm" variant="ghost"><Link to="/diario-sono">Abrir diário do sono</Link></Button></div></Section>
  </div>;
 }
