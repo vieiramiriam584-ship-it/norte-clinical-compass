@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Section } from "@/components/kit";
 import { deleteRow, insertRow, updateRow, useMutate, type FormulationRow, type SubstanceRow } from "@/lib/db/workspace";
-import { emptyEvidence, emptyProduct, productSpecOf, validateProduct, molarityOf, type ProductSpec, type ProductActive } from "@/lib/pharma/product-spec";
+import { emptyEvidence, emptyProduct, productSpecOf, validateProduct, molarityOf, reunitProductStrength, type ProductSpec, type ProductActive } from "@/lib/pharma/product-spec";
 import { productReference } from "@/lib/pharma/product-reference";
 import { modelOf } from "@/lib/pharma/mechanistic-pk";
 
@@ -59,7 +59,7 @@ function Editor({s,row,close}:{s:SubstanceRow;row?:FormulationRow;close:()=>void
  <Select label="Via de administração" options={routes} value={route} change={v=>{setRoute(v);setModel("");}}/>
  {spec.actives.map((a,i)=><div className="grid gap-2 rounded border p-3" key={i}><label>Princípio ativo<Input value={a.name} onChange={e=>active(i,{name:e.target.value})}/></label>
  <label>{spec.kind==="liquido"?"Concentração":"Quantidade por unidade"}<Input type="number" step="any" min="0" value={a.strength.value==null?"":a.strength.value*(spec.kind==="liquido"&&a.displayVolumeUnit==="L"?1000:1)} onChange={e=>active(i,{strength:{...a.strength,value:e.target.value===""?null:Number(e.target.value)/(spec.kind==="liquido"&&a.displayVolumeUnit==="L"?1000:1),status:"personalizado"}})}/></label>
- <Select label="Unidade" options={["mg","µg","g"].flatMap(u=>spec.kind==="liquido"?[u+"/mL",u+"/L"]:[u])} value={a.strength.unit+(spec.kind==="liquido"?"/"+(a.displayVolumeUnit??"mL"):"")} change={u=>{const [unit,den]=u.split("/");const n=a.strength.value;active(i,{displayVolumeUnit:den==="L"?"L":"mL",strength:{...a.strength,unit,value:n==null?null:n*(a.displayVolumeUnit==="L"?1000:1)/(den==="L"?1000:1),status:"personalizado"}});}}/>
+ <Select label="Unidade" options={["mg","µg","g"].flatMap(u=>spec.kind==="liquido"?[u+"/mL",u+"/L"]:[u])} value={a.strength.unit+(spec.kind==="liquido"?"/"+(a.displayVolumeUnit??"mL"):"")} change={u=>{const [unit,den]=u.split("/");const converted=reunitProductStrength(a,unit,spec.kind==="liquido"?(den==="L"?"L":"mL"):undefined);active(i,converted);}}/>
  <label>Espécie química declarada no rótulo (sal ou base)<Input value={a.basis} onChange={e=>active(i,{basis:e.target.value})}/></label>
  <label>Fonte do teor<Input value={a.strength.source} onChange={e=>active(i,{strength:{...a.strength,source:e.target.value,status:"personalizado"}})}/></label>
  <label><input type="checkbox" checked={a.strength.status==="documentado"} onChange={e=>active(i,{strength:{...a.strength,status:e.target.checked?"documentado":"personalizado",reviewedAt:new Date().toISOString().slice(0,10)}})}/> Teor conferido na fonte</label></div>)}
