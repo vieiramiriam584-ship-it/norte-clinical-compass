@@ -23,6 +23,9 @@ export interface DoseProfile {
   route: string;
   formulation_id: string;
   population: string;
+  schema_version?: number;
+  starting?: string; maintenance?: string; titration?: string; frequency?: string; maximum?: string; adjustments?: string;
+  origins?: Record<string,string>; rules?: Record<string,string>;
   tolerance_context: string;
   dose_unit: string;
   concentration_value: number | null;
@@ -99,6 +102,12 @@ export function validateDoseProfiles(profiles: DoseProfile[]): string[] {
     const name = p.label.trim() || "Perfil " + (index + 1);
     if (!p.id || ids.has(p.id)) errors.push(name + ": identificador ausente ou duplicado.");
     ids.add(p.id);
+    if (p.schema_version===2) {
+      for (const [field,origin] of Object.entries(p.origins??{})) {
+        if(origin==="Documentado" && (!p.source_text.trim()||!p.indication.trim()||!p.population.trim()))errors.push(name+" exige fonte, indicação e população para documentar "+field+".");
+        if(origin==="Inferido"&&!p.rules?.[field]?.trim())errors.push(name+" exige a regra de inferência para "+field+".");
+      }
+    }
     if (!p.route.trim()) errors.push(name + ": informe a via.");
     if (!p.dose_unit.trim()) errors.push(name + ": informe a unidade da dose.");
     const check = (value: number | null, label: string) => {

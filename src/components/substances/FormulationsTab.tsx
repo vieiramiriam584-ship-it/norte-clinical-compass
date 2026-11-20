@@ -1,0 +1,72 @@
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Section } from "@/components/kit";
+import { insertRow, updateRow, useMutate, type FormulationRow, type SubstanceRow } from "@/lib/db/workspace";
+import { emptyProduct, productSpecOf, validateProduct, molarityOf, type ProductSpec, type ProductActive } from "@/lib/pharma/product-spec";
+import { modelOf } from "@/lib/pharma/mechanistic-pk";
+
+const forms=["Comprimido","Cápsula","Comprimido orodispersível","Solução oral","Solução injetável","Suspensão","Pó","Adesivo","Depot","Outra"];
+const routes=["Oral","Sublingual","Intravenosa","Intramuscular","Subcutânea","Transdérmica","Intranasal","Fumada"];
+const technologies=["IR","XR","ER","XL","DR","OROS","Bifásica","Pulsátil","Depot","Transdérmica","Lipossomal","Não documentada"];
+function Select({label,value,options,change}:{label:string;value:string;options:string[];change:(v:string)=>void}) {
+ return <label className="grid gap-1 text-sm">{label}<select className="h-10 rounded border bg-background px-2" value={value} onChange={e=>change(e.target.value)}><option value="">Selecionar</option>{[...new Set([...options,value].filter(Boolean))].map(o=><option key={o}>{o}</option>)}</select></label>;
+}
+function Editor({s,row,close}:{s:SubstanceRow;row?:FormulationRow;close:()=>void}){
+ const mutate=useMutate();
+ const [spec,setSpec]=useState(()=>productSpecOf(row?.product_spec,s.generic||s.name));
+ const [name,setName]=useState(row?.label??"");
+ const [route,setRoute]=useState(row?.route??"");
+ const [tech,setTech]=useState(row?.release_type??"");
+ const [source,setSource]=useState(row?.source_text??"");
+ const [mechanism,setMechanism]=useState(row?.release_mechanism??"");
+ const [model,setModel]=useState(spec.pkModel?JSON.stringify(spec.pkModel,null,2):"");
+ const [busy,setBusy]=useState(false);
+ const patch=(v:Partial<ProductSpec>)=>setSpec(old=>({...old,...v}));
+ const active=(i:number,v:Partial<ProductActive>)=>setSpec(old=>({...old,actives:old.actives.map((a,j)=>j===i?{...a,...v}:a)}));
+ const save=async()=>{
+  if(busy)return;
+  try {
+   if(!name.trim()||!route||!tech)throw Error("Informe nome, via e liberação (ou não documentada).");
+   const pkModel=model.trim()?JSON.parse(model):null;
+   if(pkModel&&(!modelOf(pkModel)||pkModel.product!==name.trim()||pkModel.route!==route))throw Error("Confira produto, via, fontes, unidades e parâmetros do modelo.");
+   if(pkModel&&["OROS","DR","Bifásica","Pulsátil","XR","XL","ER"].includes(tech)&&pkModel.input.kind==="first_order"&&!(tech==="DR"&&pkModel.input.lag.value>0))throw Error("Esta tecnologia exige entrada específica de liberação ou trânsito documentado.");
+   const product={...spec,technology:tech,pkModel};const errors=validateProduct(product);if(errors.length)throw Error(errors[0]);
+   const strength=product.actives.filter(a=>a.strength.value!==null).map(a=>a.strength.value+" "+a.strength.unit+(spec.kind==="liquido"?"/mL":"/unidade")).join(" + ");
+   const data={label:name.trim(),substance_id:s.id,route,release_type:tech,presentation:spec.form,strength:strength||row?.strength||"",source_text:source,release_mechanism:mechanism,product_spec:product as never};
+   setBusy(true);
+   const saved=await mutate(()=>row?updateRow("substance_formulations",row.id,data,row.updated_at):insertRow("substance_formulations",data));
+   if(!saved.product_spec)throw Error("O produto não retornou na gravação.");
+   toast.success("Apresentação salva.");close();
+  }catch(error){toast.error((error as Error).message);}finally{setBusy(false);}
+ };
+ return <div className="space-y-4 rounded border p-4"><div className="grid gap-3 md:grid-cols-2">
+ <label>Nome da apresentação<Input value={name} onChange={e=>setName(e.target.value)} placeholder="Dimesilato de lisdexanfetamina"/></label><label>Substância vinculada<Input value={s.name} readOnly/></label>
+ <Select label="Forma farmacêutica" options={forms} value={spec.form} change={form=>{const kind=/Solução|Suspensão/.test(form)?"liquido":form==="Adesivo"?"adesivo":"solido";patch({form,kind,...(kind!==spec.kind?{actives:spec.actives.map(a=>({...a,strength:emptyProduct(a.name).actives[0].strength}))}:{})});}}/>
+ <Select label="Via de administração" options={routes} value={route} change={setRoute}/>
+ {spec.actives.map((a,i)=><div className="grid gap-2 rounded border p-3" key={i}><label>Princípio ativo<Input value={a.name} onChange={e=>active(i,{name:e.target.value})}/></label>
+ <label>{spec.kind==="liquido"?"Concentração":"Quantidade por unidade"}<Input type="number" step="any" min="0" value={a.strength.value??""} onChange={e=>active(i,{strength:{...a.strength,value:e.target.value===""?null:Number(e.target.value),status:"personalizado"}})}/></label>
+ <Select label="Unidade" options={["mg","µg","g"].map(u=>u+(spec.kind==="liquido"?"/mL":""))} value={a.strength.unit+(spec.kind==="liquido"?"/mL":"")} change={u=>active(i,{strength:{...a.strength,unit:u.split("/")[0],status:"personalizado"}})}/>
+ <label>Espécie química declarada no rótulo (sal ou base)<Input value={a.basis} onChange={e=>active(i,{basis:e.target.value})}/></label>
+ <label>Fonte do teor<Input value={a.strength.source} onChange={e=>active(i,{strength:{...a.strength,source:e.target.value,status:"personalizado"}})}/></label>
+ <label><input type="checkbox" checked={a.strength.status==="documentado"} onChange={e=>active(i,{strength:{...a.strength,status:e.target.checked?"documentado":"personalizado",reviewedAt:new Date().toISOString().slice(0,10)}})}/> Teor conferido na fonte</label></div>)}
+ <Select label="Sistema de liberação" value={tech} options={technologies} change={setTech}/>
+ <label>Fabricante ou produto de referência<Input value={spec.manufacturer} onChange={e=>patch({manufacturer:e.target.value})}/></label></div>
+ {spec.kind==="liquido"&&<label>Volume por administração de referência (mL)<Input type="number" step="any" value={spec.doseVolume.value??""} onChange={e=>patch({doseVolume:{...spec.doseVolume,value:e.target.value?Number(e.target.value):null,status:"personalizado"}})}/></label>}
+ {spec.kind==="adesivo"&&(["patchRate","patchDuration"] as const).map(k=><label key={k}>{k==="patchRate"?"Taxa nominal (mg/h)":"Período de aplicação (h)"}<Input type="number" step="any" value={spec[k].value??""} onChange={e=>patch({[k]:{...spec[k],value:e.target.value?Number(e.target.value):null,status:"personalizado"}})}/></label>)}
+ <details><summary>Parâmetros farmacotécnicos avançados</summary><div className="grid gap-3 py-3">
+ <Button variant="outline" onClick={()=>patch({actives:[...spec.actives,emptyProduct("").actives[0]]})}>Adicionar princípio ativo</Button>
+ <label>Mecanismo de liberação<Input value={mechanism} onChange={e=>setMechanism(e.target.value)}/></label>
+ <label>Referência da apresentação<Input value={source} onChange={e=>setSource(e.target.value)}/></label>
+ <Select label="Fracionamento" options={["não documentado","não divisível","divisível em metades"]} value={spec.divisible} change={divisible=>patch({divisible})}/>
+ <label>Modelo quantitativo documentado (JSON versionado)<textarea className="block w-full rounded border p-2 font-mono text-xs" rows={5} value={model} onChange={e=>setModel(e.target.value)} /></label>
+ {spec.kind==="liquido"&&<p>{molarityOf(spec).value??"Molaridade indisponível"} · {molarityOf(spec).reason}</p>}
+ </div></details><Button disabled={busy} onClick={()=>void save()}>Salvar apresentação</Button> <Button variant="outline" onClick={close}>Cancelar</Button></div>;
+}
+export function FormulationsTab({s,rows}:{s:SubstanceRow;rows:FormulationRow[]}){
+ const [edit,setEdit]=useState<FormulationRow|"new"|null>(null);
+ return <Section title="Formulações e apresentações" actions={<Button onClick={()=>setEdit("new")}>Adicionar apresentação</Button>}>
+ {edit&&<Editor key={edit==="new"?"new":edit.id} s={s} row={edit==="new"?undefined:edit} close={()=>setEdit(null)}/>}
+ {rows.map(f=><div key={f.id} className="flex items-center justify-between border-b py-3"><div><strong>{f.label}</strong><p className="text-sm">{[f.presentation,f.route,f.release_type,f.strength].filter(Boolean).join(" · ")}</p></div><Button variant="outline" onClick={()=>setEdit(f)}>Editar</Button></div>)}</Section>;
+}

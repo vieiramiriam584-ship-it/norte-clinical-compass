@@ -39,7 +39,11 @@ export function convertProductDose(p:ProductSpec, amount:number, from:string, to
  const productUnit=p.kind==="liquido"?"mL":p.kind==="solido"?"unidades":null;
  const aliases=p.kind==="solido"?["unidades","comprimidos","cápsulas"]:["mL"];
  if(productUnit&&aliases.includes(from)&&t)return {value:amount*strength/t,reason:"Força documentada: "+a.strength.source};
- if(productUnit&&f&&aliases.includes(to))return {value:amount*f/strength,reason:"Conversão inversa pela mesma força documentada."};
+ if(productUnit&&f&&aliases.includes(to)){
+  const count=amount*f/strength;
+  if(p.kind==="solido" && Math.abs(count-Math.round(count))>1e-8 && !(p.divisible==="divisível em metades" && Math.abs(count*2-Math.round(count*2))<1e-8))return {value:null,reason:"Fracionamento desta apresentação não documentado."};
+  return {value:count,reason:"Conversão inversa pela mesma força documentada."};
+ }
  return {value:null,reason:"Conversão indisponível: forma, unidade ou fator incompatível. Adesivo exige taxa, duração e quantidade liberada específicas."};
 }
 export function molarityOf(p:ProductSpec): {value:number|null;unit:string;reason:string} {

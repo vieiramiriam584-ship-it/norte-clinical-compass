@@ -1,3 +1,4 @@
+import { ProductExposure } from "@/components/curves/ProductExposure";
 import { EffectTimeline } from "@/components/curves/EffectTimeline";
 import { effectWindows, temporalProxy } from "@/lib/engine/effect-window";
 import { PotentialSummary } from "@/components/curves/EffectAtlas";
@@ -264,6 +265,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
         <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setWindowMode("evolucao"); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>}
       <div className={expanded?"fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8":""}>
+      <ProductExposure doses={doses} start={startMs} end={endMs} now={now}/>
       <EffectTimeline anchor={referenceMs} now={now} select={setCursorValue} doses={doses.map(d=>{
         const log=data.logs.find(l=>l.id===d.id), sub=data.substances.find(s=>s.id===log?.substanceId);
         return {id:d.id,name:d.substance_name,at:Date.parse(d.at),color:colorBySubstance(keyOf(d)),

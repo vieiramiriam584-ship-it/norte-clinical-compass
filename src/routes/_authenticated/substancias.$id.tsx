@@ -1,3 +1,4 @@
+import { FormulationsTab } from "@/components/substances/FormulationsTab";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Archive, ArchiveRestore, Copy, Download, Trash2 } from "lucide-react";
@@ -19,7 +20,7 @@ import { useApp } from "@/lib/db/use-app";
 import { useLibrary, setReviewStatus } from "@/lib/library/service";
 import { deleteRow, updateRow, useMutate } from "@/lib/db/workspace";
 import {
-  AFFINITY_METRICS, CONFIDENCE, normalize, PD_ACTIONS, PK_PARAMETERS, pkParamLabel, RELEASE_TYPES, REVIEW_STATUS, ROUTES,
+  AFFINITY_METRICS, CONFIDENCE, normalize, PD_ACTIONS, PK_PARAMETERS, pkParamLabel, REVIEW_STATUS, ROUTES,
   SOURCE_NATURES, sourceNatureLabel, TARGET_TYPES,
 } from "@/lib/domain";
 import { download } from "@/lib/format";
@@ -82,13 +83,7 @@ function SubstancePage() {
     { key: "experimental_context", label: "Contexto experimental", type: "textarea" }, { key: "functional_notes", label: "Notas funcionais", type: "textarea" },
     { key: "confidence", label: "Confiança", type: "select", options: [...CONFIDENCE] }, { key: "evidence_source_id", label: "Fonte cadastrada", type: "select", options: srcOpts }, { key: "source_text", label: "Referência (texto)" },
   ];
-  const fSpecs: FieldSpec[] = [
-    { key: "label", label: "Rótulo" }, { key: "release_type", label: "Liberação", type: "select", options: RELEASE_TYPES, allowCustom: true },
-    { key: "route", label: "Via", type: "select", options: ROUTES, allowCustom: true }, { key: "presentation", label: "Apresentação" }, { key: "strength", label: "Concentração/teor" },
-    { key: "release_mechanism", label: "Mecanismo de liberação", type: "textarea" }, { key: "absorption_notes", label: "Absorção", type: "textarea" },
-    { key: "food_effect", label: "Efeito de alimentos" }, { key: "manipulation_cautions", label: "Cautelas de manipulação" },
-    { key: "evidence_source_id", label: "Fonte", type: "select", options: srcOpts }, { key: "source_text", label: "Referência (texto)" }, { key: "notes", label: "Notas", type: "textarea" },
-  ];
+  
   const aliasSpecs: FieldSpec[] = [
     { key: "alias", label: "Alias" },
     { key: "kind", label: "Tipo", type: "select", options: ["sinonimo", "comercial", "generico", "abreviacao", "giria"] },
@@ -133,10 +128,7 @@ function SubstancePage() {
             columns={[{ key: "alias", label: "Alias" }, { key: "kind", label: "Tipo" }]} /></Section>
         </TabsContent>
         <TabsContent value="doses"><DosesTab s={s} formulations={formulations} /></TabsContent>
-        <TabsContent value="formulacoes"><Section title="Formulações e apresentações" description="Uma molécula pode ter várias formulações; o perfil de uma não vale automaticamente para as demais.">
-          <ChildTable table="substance_formulations" title="Formulações" rows={formulations as never} specs={fSpecs} defaults={{ substance_id: id }}
-            columns={[{ key: "label", label: "Rótulo" }, { key: "release_type", label: "Liberação" }, { key: "route", label: "Via" }, { key: "presentation", label: "Apresentação" }, { key: "strength", label: "Teor" }]} />
-        </Section></TabsContent>
+        <TabsContent value="formulacoes"><FormulationsTab s={s} rows={formulations}/></TabsContent>
         <TabsContent value="pk" className="space-y-4">
           <p className="text-xs text-muted-foreground">O formulário de tempos vem primeiro. Os parâmetros ADME avançados ficam recolhidos para tornar a edição mais rápida, sem perder os valores já documentados.</p>
           <Section title="Tempos PK, fases subjetivas e steady state" description="Editor organizado por conceitos, com caixas de seleção para fases opcionais; mínimo, máximo e unidade por parâmetro. Perfis específicos continuam vinculados à aba Formulações.">

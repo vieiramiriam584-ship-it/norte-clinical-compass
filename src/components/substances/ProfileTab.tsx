@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { EmergencyBanner, Field, Section } from "@/components/kit";
 import { FormGrid, type FieldSpec } from "@/components/forms";
 import { updateRow, useMutate, type SubstanceRow } from "@/lib/db/workspace";
-import { PD_PROFILE_FIELDS, QUALITY_STATUS, RELEASE_TYPES, ROUTES, SAFETY_FIELDS, SUBSTANCE_CATEGORIES } from "@/lib/domain";
+import { PD_PROFILE_FIELDS, QUALITY_STATUS, ROUTES, SAFETY_FIELDS, SUBSTANCE_CATEGORIES } from "@/lib/domain";
 
 const PROFILE_SPECS: FieldSpec[] = [
   { key: "name", label: "Nome" },
@@ -22,7 +22,6 @@ const PROFILE_SPECS: FieldSpec[] = [
   { key: "indications", label: "Indicações documentadas", type: "textarea" },
   { key: "forms", label: "Formas farmacêuticas", type: "list" },
   { key: "routes", label: "Vias", type: "multi", options: ROUTES },
-  { key: "release", label: "Tipos de liberação", type: "multi", options: RELEASE_TYPES },
   { key: "presentation", label: "Apresentações" },
   { key: "source_status", label: "Status das fontes", type: "select", options: [{ value: "verificado", label: "Verificado" }, { value: "parcial", label: "Parcial" }, { value: "nao_verificado", label: "Não verificado" }] },
   { key: "quality_status", label: "Qualidade da ficha", type: "select", options: QUALITY_STATUS.map((q) => ({ value: q.value, label: q.label })) },

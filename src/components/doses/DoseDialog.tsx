@@ -1,3 +1,4 @@
+import { productSpecOf, convertProductDose } from "@/lib/pharma/product-spec";
 import { supabase } from "@/integrations/supabase/client";
 import { requireAccountPatient } from "@/lib/db/account-patient";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -40,6 +41,12 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const set = (p: Draft) => setV((x) => ({ ...x, ...p }));
   const sub = ws.substances.find((s) => s.id === v.substance_id);
   const forms = ws.formulations.filter((f) => f.substance_id === v.substance_id);
+  const selectedProduct=forms.find(f=>f.id===v.formulation_id);
+  const historical=dose?.product_snapshot as {product_spec?:unknown}|null;
+  const product=productSpecOf(dose?historical?.product_spec:selectedProduct?.product_spec);
+  const mass=Number(String(v.amount??"").replace(",","."));
+  const unit=product.kind==="liquido"?"mL":"unidades";
+  const conversion=v.unit&&mass>0?convertProductDose(product,mass,v.unit,["mg","g","µg","mcg"].includes(v.unit)?unit:"mg"):null;
   const curves = ws.curves.filter((c) => c.substance_id === v.substance_id);
   const alcohol = isAlcoholSubstance(sub?.name ?? v.substance_name);
   const ethanol = alcohol ? calculateAlcoholEthanol(v.alcohol_consumed_volume_ml ?? null, v.alcohol_abv_percent ?? null) : null;
@@ -109,6 +116,7 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
           <Field label="Substância" hint={v.substance_id ? "Vinculada à ficha." : v.substance_name ? "Sem ficha correspondente — será salva como texto." : undefined}>
             <Input list="dose-subs" value={v.substance_name ?? ""} onChange={(e) => pickSubstance(e.target.value)} placeholder="Digite ou escolha" />
             <datalist id="dose-subs">{ws.substances.filter((s) => !s.archived).map((s) => <option key={s.id} value={s.name} />)}</datalist>
+            {selectedProduct&&conversion?.value!=null&&!v.is_unknown_dose&&<p className="mt-2 text-xs">Conversão da quantidade registrada · {Number(conversion.value.toPrecision(5))} {["mg","g","µg","mcg"].includes(v.unit??"")?unit:"mg"}. {conversion.reason}</p>}
           </Field>
           <Field label="Data e horário" hint={`Fuso: ${localTimeZone()}`}><Input type="datetime-local" value={toLocalInput(v.at)} onChange={(e) => e.target.value && set({ at: fromLocalInput(e.target.value) })} /></Field>
           <Field label="Quantidade digitada">
