@@ -10,7 +10,7 @@ import { Section } from "@/components/kit";
 import { useApp } from "@/lib/db/use-app";
 import { deleteRow, insertRow, insertRows, updateRow, useMutate } from "@/lib/db/workspace";
 import { draftClinicalCommand } from "@/lib/ai/clinical-command.functions";
-import { EDITABLE, hasReviewedSource, interactionTargets, targetCatalog, validatedEdits, type ClinicalPlan } from "@/lib/ai/workspace-commands";
+import { hasReviewedSource, interactionTargets, targetCatalog, validatedEdits, type ClinicalPlan } from "@/lib/ai/workspace-commands";
 
 const INTERACTION_FIELDS=new Set(["mechanism","possible_harms","possible_benefits","cardiovascular_effects","respiratory_effects","neurological_effects","time_relation","clinical_relevance","limitations"]);
 const EXAMPLE="Metadona com clonidina pode intensificar sedação e hipotensão. Adicione essa interação à base geral, explique os mecanismos e os limites das evidências.";
@@ -47,8 +47,9 @@ export function ClinicalWorkspaceEditor() {
   try{
    if(plan.kind==="edit"){
     const edit=validatedEdits(plan,ws);
-    await mutate(()=>updateRow(edit.table,edit.id,edit.patch as never,
-       (ws as unknown as Record<string,unknown>) && undefined)); 
+    const allRecords=[...ws.substances,...ws.formulations,...ws.pkParams,...ws.pdTargets,...ws.curves,...ws.pdProfiles,...ws.effects,...ws.rules,...ws.sources,...ws.journal,...(ws.profile?[ws.profile]:[])];
+    const revision=allRecords.find(row=>row.id===edit.id)?.updated_at;
+    await mutate(()=>updateRow(edit.table,edit.id,edit.patch as never,revision));
     // A releitura compartilhada invalida todos os módulos que utilizam este registro.
     setSaved("Registro atualizado: "+edit.label);
    }else{
