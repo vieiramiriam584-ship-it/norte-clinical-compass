@@ -32,7 +32,7 @@ export interface ClinicalPlan {
 const numeric=new Set(["value_numeric","range_min","range_max","year"]);
 const isTargetTable=(v:string):v is EditableTable=>Object.prototype.hasOwnProperty.call(EDITABLE,v);
 export function targetCatalog(ws:Workspace):TargetRef[] {
-  const collections:Partial<Record<EditableTable,Array<{id:string;[key:string]:unknown}>>> = {
+  const collections:Partial<Record<EditableTable,Array<{id:string}>>> = {
     substances:ws.substances, substance_formulations:ws.formulations,
     pharmacokinetic_parameters:ws.pkParams, pharmacodynamic_targets:ws.pdTargets,
     pk_curve_profiles:ws.curves, pd_effect_profiles:ws.pdProfiles, substance_effects:ws.effects,
@@ -44,7 +44,7 @@ export function targetCatalog(ws:Workspace):TargetRef[] {
   for(const table of Object.keys(EDITABLE) as EditableTable[]) {
     for(const row of collections[table]??[]) {
       if(!row.id)continue;
-      out.push({table,id:row.id,label:nameOf(row),fields:[...EDITABLE[table]].filter(f=>f in row)});
+      out.push({table,id:row.id,label:nameOf(row as Record<string,unknown>),fields:[...EDITABLE[table]].filter(f=>f in row)});
     }
   }
   return out;
