@@ -340,6 +340,7 @@ export type Database = {
           legacy_owner_id: string | null
           legacy_payload: Json | null
           legacy_updated_at: string | null
+          meal_context: Json
           notes: string
           route: string
           session_id: string | null
@@ -388,6 +389,7 @@ export type Database = {
           legacy_owner_id?: string | null
           legacy_payload?: Json | null
           legacy_updated_at?: string | null
+          meal_context?: Json
           notes?: string
           route?: string
           session_id?: string | null
@@ -436,6 +438,7 @@ export type Database = {
           legacy_owner_id?: string | null
           legacy_payload?: Json | null
           legacy_updated_at?: string | null
+          meal_context?: Json
           notes?: string
           route?: string
           session_id?: string | null
@@ -1368,6 +1371,7 @@ export type Database = {
           patient_id: string
           prescribed_dose: string
           prescriber: string
+          regimen: Json
           route: string
           start_date: string | null
           status: string
@@ -1387,6 +1391,7 @@ export type Database = {
           patient_id: string
           prescribed_dose?: string
           prescriber?: string
+          regimen?: Json
           route?: string
           start_date?: string | null
           status?: string
@@ -1406,6 +1411,7 @@ export type Database = {
           patient_id?: string
           prescribed_dose?: string
           prescriber?: string
+          regimen?: Json
           route?: string
           start_date?: string | null
           status?: string
@@ -2697,7 +2703,69 @@ export type Database = {
       }
     }
     Functions: {
-      [_ in never]: never
+      record_patient_dose: {
+        Args: {
+          p_dose: Json
+          p_new_session?: string
+          p_patient: string
+          p_request: string
+        }
+        Returns: {
+          alcohol_abv_percent: number | null
+          alcohol_beverage_name: string
+          alcohol_beverage_type: string
+          alcohol_consumed_volume_ml: number | null
+          alcohol_container_volume_ml: number | null
+          alcohol_ethanol_grams: number | null
+          alcohol_pure_ethanol_ml: number | null
+          amount: string
+          archived: boolean
+          at: string
+          change_reason: string | null
+          context: string
+          created_at: string
+          demo: boolean
+          effects: string
+          estimated_dose_sd: number | null
+          external_source_id: string | null
+          formulation: string
+          formulation_id: string | null
+          hidden_in_timeline: boolean
+          id: string
+          import_batch_id: string | null
+          information_origin: string
+          is_background_med: boolean
+          is_dose_estimate: boolean
+          is_unknown_dose: boolean
+          legacy_id: string | null
+          legacy_owner_id: string | null
+          legacy_payload: Json | null
+          legacy_updated_at: string | null
+          meal_context: Json
+          notes: string
+          route: string
+          session_id: string | null
+          source_label: string
+          source_system: string
+          stomach_fullness: string | null
+          substance_id: string | null
+          substance_name: string
+          symptoms: string
+          tags: string[]
+          timezone: string
+          tolerance_context: string
+          unit: string
+          updated_at: string
+          user_id: string
+          volume_ml: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "dose_entries"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
     }
     Enums: {
       [_ in never]: never
