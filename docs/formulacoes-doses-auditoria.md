@@ -31,3 +31,5 @@ A inspeção da ficha selecionada encontrou faixa mínima/usual/máxima persisti
 ## Limites
 
 O máximo relatado é o maior valor observado na janela numérica solicitada. Séries PK relativas, formas clínicas ilustrativas e ensaios sintéticos não demonstram validade preditiva individual. A associação nos pares segue as regras de interação específicas cadastradas. Sem parâmetros publicados de indução ou ocupação, não se infere magnitude ou tempo de recuperação. Acesso em modo autenticado no navegador do usuário não integra os testes automatizados.
+
+No teste independente de 24 h em passo de 0,01 h, o maior erro absoluto frente a Bateman foi 1,94 × 10⁻¹¹ mg/L ou menor em 2.401 pontos (dados sintéticos). O motor exige domínio experimental documentado para o registro real. A tabela 6 da [bula do Concerta](https://www.accessdata.fda.gov/drugsatfda_docs/label/2025/021121s053lbl.pdf) fornece um comparador populacional; essas médias não identificam todos os parâmetros do modelo. A ocupação opcional requer fração livre, partição livre no sítio, Kd compatível e hipótese explícita. A revisão de banco inclui teste de força em µg por mL e persistência após releitura.

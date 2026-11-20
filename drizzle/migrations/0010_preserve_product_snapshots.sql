@@ -26,8 +26,8 @@ BEGIN
    spec:=NEW.product_snapshot->'product_spec'; active:=spec->'actives'->0;
    IF jsonb_array_length(coalesce(spec->'actives','[]'::jsonb))=1 AND active->'strength'->>'status'='documentado' AND coalesce(active->'strength'->>'source','')<>'' AND active->'strength'->>'unit' IN ('mg','g','µg','mcg','ug') AND active->'strength'->>'value' ~ '^[0-9]+([.][0-9]+)?$' THEN
     factor:=(active->'strength'->>'value')::numeric * CASE active->'strength'->>'unit' WHEN 'mg' THEN 1 WHEN 'g' THEN 1000 ELSE 0.001 END;
-    IF factor>0 AND ((NEW.unit='mL' AND spec->>'kind'='liquido') OR (NEW.unit IN ('comprimidos','cápsulas','unidades') AND spec->>'kind'='solido')) THEN
-     NEW.effective_dose:=jsonb_build_object('value',n*factor,'unit','mg','basis',active->>'basis','provenance','regra_explicita','source',active->'strength'->>'source');
+    IF factor>0 AND ((NEW.unit IN ('L','mL') AND spec->>'kind'='liquido') OR (NEW.unit IN ('comprimidos','cápsulas','unidades') AND spec->>'kind'='solido')) THEN
+     NEW.effective_dose:=jsonb_build_object('value',n*factor*(CASE WHEN NEW.unit='L' THEN 1000 ELSE 1 END),'unit','mg','basis',active->>'basis','provenance','regra_explicita','source',active->'strength'->>'source');
     END IF;
    END IF;
   END IF;
