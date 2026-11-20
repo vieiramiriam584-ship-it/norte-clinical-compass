@@ -36,7 +36,7 @@ function Editor({s,row,close}:{s:SubstanceRow;row?:FormulationRow;close:()=>void
    const pkModel=model.trim()?JSON.parse(model):null;
    if(pkModel?.linearSuperposition && !pkModel.superpositionSource?.trim())throw Error("Informe superpositionSource com a evidência de linearidade e sobreposição.");
    if(pkModel&&(!modelOf(pkModel)||pkModel.product!==name.trim()||pkModel.route!==route))throw Error("Confira produto, via, fontes, unidades e parâmetros do modelo.");
-   if(pkModel&&["OROS","DR","Bifásica","Pulsátil","XR","XL","ER"].includes(tech)&&pkModel.input.kind==="first_order"&&!(tech==="DR"&&pkModel.input.lag.value>0))throw Error("Esta tecnologia exige entrada específica de liberação ou trânsito documentado.");
+   if(pkModel&&["OROS","DR","Bifásica","Pulsátil","XR","XL","ER"].includes(tech)&&pkModel.input.kind==="first_order"&&!pkModel.input.transit&&!(tech==="DR"&&pkModel.input.lag.value>0))throw Error("Esta tecnologia exige entrada específica de liberação ou trânsito documentado.");
    const product={...spec,form:spec.form||legacyForm,technology:tech,pkModel};const errors=validateProduct(product);if(errors.length)throw Error(errors[0]);
    const strength=product.actives.filter(a=>a.strength.value!==null).map(a=>a.strength.value+" "+a.strength.unit+(spec.kind==="liquido"?"/mL":"/unidade")).join(" + ");
    const data={label:name.trim(),substance_id:s.id,route,release_type:tech,presentation:product.form,strength:strength||row?.strength||"",source_text:source,release_mechanism:mechanism,product_spec:product as never};

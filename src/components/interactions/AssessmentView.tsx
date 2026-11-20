@@ -48,6 +48,7 @@ export function AssessmentView({ res, review }: { res: AssessmentResult; review?
             <p className="font-medium">{p.substance.name} {p.hypothetical && <Badge variant="outline" className="ml-1 text-[10px]">hipotética</Badge>}</p>
             <p className="font-data text-xs text-muted-foreground">{fmtDateTime(p.log.at)} · {p.doseText}</p>
             <p className="mt-1 text-xs">Fase PK · <strong>{p.pkDisplay ?? p.phase}</strong>{p.residual != null ? ` · exposição relativa ${p.residual.toFixed(2)}` : ""}</p>
+            {p.productExposure&&<p className="text-xs">{p.productExposure}</p>}
             <p className="text-xs">Efeito clínico · {p.clinicalDisplay || "cronologia específica indisponível"}</p>
             {p.doseFlags.length > 0 && <p className="text-xs text-sev-moderate">{p.doseFlags.join(" · ")}</p>}
             {p.repeatedIn24h > 1 && <p className="text-xs">{p.repeatedIn24h} administrações em 24 h (acúmulo possível)</p>}

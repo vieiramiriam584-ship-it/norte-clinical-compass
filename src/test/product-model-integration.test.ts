@@ -19,6 +19,16 @@ describe("validação dimensional e numérica",()=>{
   expect(slow.reasons).toEqual([]);expect(slow.points.find(p=>p.t===1)?.concentration).toBe(0);
   expect(slow.tmax!).toBeGreaterThan(ir.tmax!);expect(slow.cmax!).toBeLessThan(ir.cmax!);
  });
+ it("conserva a massa de uma dose com pulso e entrega sustentada",()=>{
+  const mixed={...model,clearance:e(0,"L/h"),bioavailability:e(1,"fração"),input:{kind:"mixed" as const,ka:e(0.8,"1/h"),lag:e(0.1,"h"),pulses:[{time:e(0.2,"h"),fraction:e(0.2,"fração")}],segments:[{start:e(0.2,"h"),duration:e(6,"h"),fraction:e(0.8,"fração")}]}};
+  const result=simulatePk(mixed,10,24,0.01);
+  expect(result.reasons).toEqual([]);expect(result.points.at(-1)?.remainingMg).toBeCloseTo(10,7);
+ });
+ it("reproduz a soma analítica para duas tomadas espaçadas no modelo linear",()=>{
+  const first=simulatePk(model,10,6,0.01),second=simulatePk(model,20,2,0.01);
+  const expected=(d:number,t:number)=>d*0.5/(10*0.8)*(Math.exp(-0.2*t)-Math.exp(-t));
+  expect(first.points.at(-1)!.concentration+second.points.at(-1)!.concentration).toBeCloseTo(expected(10,6)+expected(20,2),7);
+ });
  it("recusa fonte ausente e soma não linear",()=>{
   expect(simulatePk({...model,volume:{...model.volume,source:""}},10,2,0.1).points).toEqual([]);
   expect(simulatePk({...model,nonlinear:{vmax:e(1,"mg/h"),km:e(1,"mg/L")}},10,2,0.1).points).toEqual([]);

@@ -1,3 +1,4 @@
+import { calculateProductExposure } from "./product-exposure";
 import { effectPhase, effectWindows, temporalProxy } from "./effect-window";
 import { buildPdModels, curveUnavailableReason } from "./curves";
 // Motor contextual de interações: combina regras específicas cadastradas, tempo/exposição residual,
@@ -26,7 +27,7 @@ export interface AssessmentInput {
 
 export interface ParticipantView {
   key: string; log: DoseLog; substance: Substance; hypothetical: boolean;
-  pkDisplay?: string; clinicalDisplay?: string; phase: CurvePhase; residual: number | null; curveAvailable: boolean;
+  productExposure?:string; pkDisplay?: string; clinicalDisplay?: string; phase: CurvePhase; residual: number | null; curveAvailable: boolean;
   doseText: string; doseFlags: string[]; repeatedIn24h: number;
   effects: Array<{ name: string; intensity: number; category: string; panel: string }>;
   tolerance: string[];
@@ -130,6 +131,10 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
     const elapsed = (refTime - Date.parse(log.at)) / MIN;
     const residual = est && elapsed >= 0 ? relativeCurveAt(est.profile, elapsed, 1) : null;
     const proxy = candidate && temporalProxy(candidate.profile);
+    const savedDose=!hypothetical&&log.structuredProduct?ws.doses.find(d=>d.id===log.id):undefined;
+    const modeledDose=savedDose?calculateProductExposure(savedDose,refTime):null;
+    const atReference=modeledDose?.result?.points.at(-1);
+    const productExposure=atReference ? modeledDose!.m!.species+" · "+atReference.concentration.toPrecision(3)+" mg/L estimados nesta tomada" : undefined;
     const pkDisplay = est || proxy ? phaseAt(candidate!.profile, elapsed) + (est ? "" : " · aproximação temporal") : curveUnavailableReason(log, substance);
     const clinicalDisplay = effectWindows(log, substance, modeled.filter(m=>m.doseId===log.id))
       .map(w=>w.label+" · "+effectPhase(w,elapsed)).join(" / ");
@@ -143,7 +148,7 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
       .map((t) => `Tolerância ${t.status} (${t.type}${t.effect ? `; ${t.effect}` : ""}) — contexto descritivo; não reduz gravidade.`);
     if (log.toleranceContext) tolerance.push(`Informada no registro: ${log.toleranceContext}`);
     participants.push({
-      key: log.id, log, substance, hypothetical, pkDisplay, clinicalDisplay,
+      key: log.id, log, substance, hypothetical, productExposure, pkDisplay, clinicalDisplay,
       phase: est ? phaseAt(est.profile, elapsed) : "não estimável", residual, curveAvailable: Boolean(est),
       doseText: log.amount ? `${log.amount} ${log.unit}`.trim() : "quantidade não informada",
       doseFlags, repeatedIn24h: repeated,

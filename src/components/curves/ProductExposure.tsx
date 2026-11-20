@@ -1,26 +1,11 @@
 import { useMemo } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { DoseRow } from "@/lib/db/workspace";
-import { modelOf,simulatePk,type PkPoint } from "@/lib/pharma/mechanistic-pk";
-import { convertProductDose,productSpecOf } from "@/lib/pharma/product-spec";
+import { type PkPoint } from "@/lib/pharma/mechanistic-pk";
+import { calculateProductExposure } from "@/lib/engine/product-exposure";
 
 const H=3600000;
 const format=(t:number)=>new Date(t).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
-function calculate(d:DoseRow,end:number){
- const snap=d.product_snapshot as {product_spec?:unknown;id?:string;label?:string;route?:string;version_at?:string}|null;
- const product=productSpecOf(snap?.product_spec),m=modelOf(product.pkModel);
- if(!snap||!m)return {reason:snap?"Modelo quantitativo e parâmetros documentados ausentes na versão administrada.":"Registro histórico sem versão da apresentação."};
- if(m.product!==snap.label||m.route!==d.route||m.route!==snap.route||product.actives.length!==1||product.actives[0].basis!==m.species)return {reason:"Via, produto ou espécie química incompatíveis com o modelo."};
- if(d.is_unknown_dose||d.is_dose_estimate)return {reason:"Dose exata indisponível."};
- const mass=convertProductDose(product,Number(String(d.amount).replace(",",".")),d.unit,"mg");
- if(mass.value===null||mass.value<=0)return {reason:mass.reason};
- const at=Date.parse(d.at),hours=(end-at)/H;
- if(hours<=0||!Number.isFinite(hours))return {reason:"Dose fora do intervalo até o fim da janela."};
- const step=Math.max(1/120,hours/12000);
- const result=simulatePk(m,mass.value,hours,step);
- if(result.reasons.length)return {reason:result.reasons.join(" ")};
- return {reason:"",result,at,m,step,mass,group:JSON.stringify([snap.id,snap.version_at,m]),summable:m.linearSuperposition&&Boolean(m.superpositionSource?.trim())&&!m.nonlinear};
-}
 function interpolate(points:PkPoint[],h:number,key:"concentration"|"metabolite"|"effect"){
  if(h<0)return 0;
  let l=0,r=points.length-1;
@@ -30,7 +15,7 @@ function interpolate(points:PkPoint[],h:number,key:"concentration"|"metabolite"|
  return b.t===a.t?w:v+(w-v)*(h-a.t)/(b.t-a.t);
 }
 export function ProductExposure({doses,start,end,now}:{doses:DoseRow[];start:number;end:number;now:number}){
- const calcs=useMemo(()=>doses.map(d=>({d,...calculate(d,end)})),[doses,end]);
+ const calcs=useMemo(()=>doses.map(d=>({d,...calculateProductExposure(d,end)})),[doses,end]);
  const groups=new Map<string,typeof calcs>();
  for(const c of calcs)if(c.group&&c.summable)groups.set(c.group,[...(groups.get(c.group)??[]),c]);
  const cols=calcs.filter(c=>c.result).flatMap(c=>[{key:c.d.id,label:c.d.substance_name+" "+format(c.at!),unit:"mg/L"},...(c.m?.metabolite?[{key:c.d.id+"met",label:c.m.metabolite.name+" "+format(c.at!),unit:"mg/L"}]:[]),...(c.m?.effect?[{key:c.d.id+"pd",label:c.m.effect.endpoint,unit:"efeito"}]:[])]);
