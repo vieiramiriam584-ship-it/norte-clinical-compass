@@ -37,6 +37,7 @@ function Editor({s,row,close}:{s:SubstanceRow;row?:FormulationRow;close:()=>void
    if(row?.product_spec&&typeof row.product_spec==="object"&&"version" in row.product_spec&&row.product_spec.version!==1)throw Error("Versão do produto desconhecida. A gravação foi bloqueada para preservar os dados.");
    if(!name.trim()||!route||!tech)throw Error("Informe nome, via e liberação (ou não documentada).");
    const pkModel=model.trim()?JSON.parse(model):null;
+   if(pkModel&&tech==="IR"&&route==="Oral"&&pkModel.input.kind!=="first_order")throw Error("Confira a entrada da apresentação oral imediata.");
    if(pkModel?.linearSuperposition && !pkModel.superpositionSource?.trim())throw Error("Informe superpositionSource com a evidência de linearidade e sobreposição.");
    if(pkModel&&(!modelOf(pkModel)||pkModel.product!==name.trim()||pkModel.route!==route))throw Error("Confira produto, via, fontes, unidades e parâmetros do modelo.");
    if(pkModel&&["OROS","DR","Bifásica","Pulsátil","XR","XL","ER"].includes(tech)&&pkModel.input.kind==="first_order"&&!pkModel.input.transit&&!(tech==="DR"&&pkModel.input.lag.value>0))throw Error("Esta tecnologia exige entrada específica de liberação ou trânsito documentado.");
@@ -51,15 +52,15 @@ function Editor({s,row,close}:{s:SubstanceRow;row?:FormulationRow;close:()=>void
  };
  return <div className="space-y-4 rounded border p-4"><div className="grid gap-3 md:grid-cols-2">
  <label>Nome da apresentação<Input value={name} onChange={e=>setName(e.target.value)} placeholder="Dimesilato de lisdexanfetamina"/></label><label>Substância vinculada<Input value={s.name} readOnly/></label>
- <Select label="Forma farmacêutica" options={forms} value={spec.form||legacyForm} change={form=>{const kind=/Solução|Suspensão/.test(form)?"liquido":form==="Adesivo"?"adesivo":"solido";patch({form,kind,...(kind!==spec.kind?{actives:spec.actives.map(a=>({...a,strength:emptyProduct(a.name).actives[0].strength}))}:{})});}}/>
- <Select label="Via de administração" options={routes} value={route} change={setRoute}/>
+ <Select label="Forma farmacêutica" options={forms} value={spec.form||legacyForm} change={form=>{setModel("");const kind=/Solução|Suspensão/.test(form)?"liquido":form==="Adesivo"?"adesivo":"solido";patch({form,kind,...(kind!==spec.kind?{actives:spec.actives.map(a=>({...a,strength:emptyProduct(a.name).actives[0].strength}))}:{})});}}/>
+ <Select label="Via de administração" options={routes} value={route} change={v=>{setRoute(v);setModel("");}}/>
  {spec.actives.map((a,i)=><div className="grid gap-2 rounded border p-3" key={i}><label>Princípio ativo<Input value={a.name} onChange={e=>active(i,{name:e.target.value})}/></label>
  <label>{spec.kind==="liquido"?"Concentração":"Quantidade por unidade"}<Input type="number" step="any" min="0" value={a.strength.value??""} onChange={e=>active(i,{strength:{...a.strength,value:e.target.value===""?null:Number(e.target.value),status:"personalizado"}})}/></label>
  <Select label="Unidade" options={["mg","µg","g"].map(u=>u+(spec.kind==="liquido"?"/mL":""))} value={a.strength.unit+(spec.kind==="liquido"?"/mL":"")} change={u=>active(i,{strength:{...a.strength,unit:u.split("/")[0],status:"personalizado"}})}/>
  <label>Espécie química declarada no rótulo (sal ou base)<Input value={a.basis} onChange={e=>active(i,{basis:e.target.value})}/></label>
  <label>Fonte do teor<Input value={a.strength.source} onChange={e=>active(i,{strength:{...a.strength,source:e.target.value,status:"personalizado"}})}/></label>
  <label><input type="checkbox" checked={a.strength.status==="documentado"} onChange={e=>active(i,{strength:{...a.strength,status:e.target.checked?"documentado":"personalizado",reviewedAt:new Date().toISOString().slice(0,10)}})}/> Teor conferido na fonte</label></div>)}
- <Select label="Sistema de liberação" value={tech} options={technologies} change={setTech}/>
+ <Select label="Sistema de liberação" value={tech} options={technologies} change={v=>{setTech(v);setModel("");}}/>
  <label>Fabricante ou produto de referência<Input value={spec.manufacturer} onChange={e=>patch({manufacturer:e.target.value})}/></label></div>
  {spec.kind==="liquido"&&<label>Volume por administração de referência (mL)<Input type="number" step="any" value={spec.doseVolume.value??""} onChange={e=>patch({doseVolume:{...spec.doseVolume,value:e.target.value?Number(e.target.value):null,status:"personalizado"}})}/></label>}
  {spec.kind==="adesivo"&&(["patchRate","patchDuration"] as const).map(k=><label key={k}>{k==="patchRate"?"Taxa nominal (mg/h)":"Período de aplicação (h)"}<Input type="number" step="any" value={spec[k].value??""} onChange={e=>patch({[k]:{...spec[k],value:e.target.value?Number(e.target.value):null,status:"personalizado"}})}/></label>)}
@@ -73,7 +74,7 @@ function Editor({s,row,close}:{s:SubstanceRow;row?:FormulationRow;close:()=>void
  <label>Referência da apresentação<Input value={source} onChange={e=>setSource(e.target.value)}/></label>
  <Select label="Fracionamento" options={["não documentado","não divisível","divisível em metades"]} value={spec.divisible} change={divisible=>patch({divisible})}/>
  <Button variant="outline" onClick={()=>{if(model.trim())return;const rate=emptyEvidence("1/h"),fraction=emptyEvidence("fração"),time=emptyEvidence("h");
- const input=tech==="OROS"?{kind:"mixed",lag:time,ka:rate,pulses:[{time,fraction}],segments:[{start:time,duration:time,fraction}]}:
+ const input=route==="Intravenosa"?{kind:"iv_bolus",lag:time}:tech==="OROS"?{kind:"mixed",lag:time,ka:rate,pulses:[{time,fraction}],segments:[{start:time,duration:time,fraction}]}:
  ["XR","XL","ER","Depot","Transdérmica","Bifásica"].includes(tech)?{kind:"finite",lag:time,ka:rate,segments:[{start:time,duration:time,fraction}]}:
  tech==="Pulsátil"?{kind:"pulses",lag:time,ka:rate,pulses:[{time,fraction}]}:{kind:"first_order",lag:time,ka:rate};
  setModel(JSON.stringify({version:1,product:name.trim(),route,species:spec.actives[0]?.basis,source:"",conditions:"",reviewedAt:"",input,bioavailability:fraction,volume:emptyEvidence("L"),clearance:emptyEvidence("L/h"),linearSuperposition:false},null,2));}} disabled={!!model.trim()}>Preparar campos do modelo sem constantes predefinidas</Button>

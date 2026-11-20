@@ -35,6 +35,11 @@ describe("validação dimensional e numérica",()=>{
   const point=run.points.at(-1)!;const site=point.concentration*0.2;
   expect(point.occupancy).toBeCloseTo(site/(site+0.2),10);
  });
+ it("reproduz eliminação IV sem termo de absorção",()=>{
+  const iv={...model,route:"Intravenosa",bioavailability:e(1,"fração"),input:{kind:"iv_bolus" as const,lag:e(0,"h")}};
+  const run=simulatePk(iv,10,6,0.02);
+  expect(run.points[0].concentration).toBe(1);expect(run.points.at(-1)?.concentration).toBeCloseTo(Math.exp(-1.2),8);
+ });
  it("recusa fonte ausente e soma não linear",()=>{
   expect(simulatePk({...model,volume:{...model.volume,source:""}},10,2,0.1).points).toEqual([]);
   expect(simulatePk({...model,nonlinear:{vmax:e(1,"mg/h"),km:e(1,"mg/L")}},10,2,0.1).points).toEqual([]);

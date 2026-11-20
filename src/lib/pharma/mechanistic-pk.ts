@@ -1,7 +1,7 @@
 /** Numerical reference engine. Hours, mg, L; never supplies clinical parameters. */
 import type { EvidenceValue } from "./product-spec";
 export interface PkInput {
- kind:"first_order"|"finite"|"pulses"|"mixed"; lag:EvidenceValue; ka?:EvidenceValue;
+ kind:"first_order"|"finite"|"pulses"|"mixed"|"iv_bolus"|"iv_infusion"; lag:EvidenceValue; ka?:EvidenceValue;
  segments?:{start:EvidenceValue;duration:EvidenceValue;fraction:EvidenceValue}[];
  pulses?:{time:EvidenceValue;fraction:EvidenceValue}[];
  transit?:{count:number;rate:EvidenceValue};
@@ -28,15 +28,18 @@ export function modelReasons(m:MechanisticModel):string[] {
  if(Number(m.bioavailability?.value)>1)errors.push("F absoluto não pode exceder 1.");
  check(m.volume,"L","Volume central");check(m.clearance,"L/h","Clearance",true);
  const kind=m.input.kind;
- if(!["first_order","finite","pulses","mixed"].includes(kind))errors.push("Mecanismo de entrada desconhecido.");
- check(m.input.ka,"1/h","Ka");
+ const iv=kind==="iv_bolus"||kind==="iv_infusion";
+ if(iv!==/^(iv|intravenosa|intravenous)$/i.test(m.route))errors.push("A via IV requer bolus ou infusão IV e vice-versa.");
+ if(iv&&(Number(m.bioavailability?.value)!==1||m.input.transit||m.input.ka))errors.push("Entrada IV requer F=1, sem Ka ou trânsito.");
+ if(!["first_order","finite","pulses","mixed","iv_bolus","iv_infusion"].includes(kind))errors.push("Mecanismo de entrada desconhecido.");
+ if(!iv)check(m.input.ka,"1/h","Ka");
  const segments=m.input.segments??[],pulses=m.input.pulses??[];
- if((kind==="finite"||kind==="mixed")!==Boolean(segments.length))errors.push("Segmentos incompatíveis com o mecanismo.");
+ if((kind==="finite"||kind==="mixed"||kind==="iv_infusion")!==Boolean(segments.length))errors.push("Segmentos incompatíveis com o mecanismo.");
  if((kind==="pulses"||kind==="mixed")!==Boolean(pulses.length))errors.push("Pulsos incompatíveis com o mecanismo.");
  for(const s of segments){check(s.start,"h","Início",true);check(s.duration,"h","Duração");check(s.fraction,"fração","Fração liberada");}
  for(const p of pulses){check(p.time,"h","Tempo do pulso",true);check(p.fraction,"fração","Fração do pulso");}
  const total=[...segments,...pulses].reduce((sum,p)=>sum+Number(p.fraction?.value),0);
- if(kind!=="first_order"&&Math.abs(total-1)>1e-6)errors.push("Frações de entrada devem somar 1.");
+ if(kind!=="first_order"&&kind!=="iv_bolus"&&Math.abs(total-1)>1e-6)errors.push("Frações de entrada devem somar 1.");
  if(m.input.transit){if(!Number.isInteger(m.input.transit.count)||m.input.transit.count<1||m.input.transit.count>20)errors.push("Número de compartimentos de trânsito inválido.");check(m.input.transit.rate,"1/h","Taxa de trânsito");}
  if(m.peripheral){check(m.peripheral.volume,"L","Volume periférico");check(m.peripheral.intercompartmentalClearance,"L/h","Q");}
  if(m.nonlinear){check(m.nonlinear.vmax,"mg/h","Vmax");check(m.nonlinear.km,"mg/L","Km");if(m.linearSuperposition)errors.push("Modelo não linear não permite superposição.");}
@@ -63,30 +66,30 @@ export function simulatePk(m:MechanisticModel,doseMg:number,hours:number,stepHou
  if(!Number.isFinite(doseMg)||doseMg<=0)reasons.push("Dose em mg da espécie modelada ausente.");
  if(!Number.isFinite(hours)||hours<=0||!Number.isFinite(stepHours)||stepHours<=0||hours/stepHours>100000)reasons.push("Janela/resolução numérica inválida.");
  if(reasons.length)return {points:[],reasons,tmax:null,cmax:null};
- const lag=val(m.input.lag),ka=val(m.input.ka),F=val(m.bioavailability),V=val(m.volume),CL=val(m.clearance);
+ const lag=val(m.input.lag),ka=m.input.ka?val(m.input.ka):0,F=val(m.bioavailability),V=val(m.volume),CL=val(m.clearance);
  const transit=m.input.transit?.count??0;
  // [depot, central, peripheral, metabolite, effect compartment, transit...]
  let y=Array(5+transit).fill(0) as number[];
- const pulses=m.input.kind==="first_order"?[{time:lag,mass:doseMg}]:(m.input.kind==="pulses"||m.input.kind==="mixed")?(m.input.pulses??[]).map(p=>({time:lag+val(p.time),mass:doseMg*val(p.fraction)})):[];
+ const pulses=(m.input.kind==="first_order"||m.input.kind==="iv_bolus")?[{time:lag,mass:doseMg}]:(m.input.kind==="pulses"||m.input.kind==="mixed")?(m.input.pulses??[]).map(p=>({time:lag+val(p.time),mass:doseMg*val(p.fraction)})):[];
  const boundaries=[...pulses.map(p=>p.time),...(m.input.segments??[]).flatMap(s=>[lag+val(s.start),lag+val(s.start)+val(s.duration)])];
  const times=[...new Set([0,hours,...Array.from({length:Math.ceil(hours/stepHours)},(_,i)=>Math.min(hours,i*stepHours)),...boundaries.filter(t=>t>=0&&t<=hours)])].sort((a,b)=>a-b);
  const deriv=(t:number,s:number[])=>{
   const d=Array(s.length).fill(0) as number[];
   const rate=(m.input.segments??[]).reduce((n,seg)=>t>=lag+val(seg.start)&&t<lag+val(seg.start)+val(seg.duration)?n+doseMg*val(seg.fraction)/val(seg.duration):n,0);
-  d[0]=rate-ka*s[0];
+  d[0]=(m.input.kind==="iv_infusion"?0:rate)-ka*s[0];
   let absorption=ka*s[0];
   if(transit&&m.input.transit){const k=val(m.input.transit.rate);for(let j=0;j<transit;j++)d[5+j]=(j? k*s[4+j]:absorption)-k*s[5+j];absorption=k*s[4+transit];}
   const c=s[1]/V;
   const elimination=CL*c+(m.nonlinear?val(m.nonlinear.vmax)*c/(val(m.nonlinear.km)+c):0);
   const exchange=m.peripheral?val(m.peripheral.intercompartmentalClearance)*(c-s[2]/val(m.peripheral.volume)):0;
-  d[1]=F*absorption-elimination-exchange;d[2]=exchange;
+  d[1]=F*absorption-elimination-exchange+(m.input.kind==="iv_infusion"?rate:0);d[2]=exchange;
   if(m.metabolite)d[3]=elimination*val(m.metabolite.formationFraction)*val(m.metabolite.massRatio)-val(m.metabolite.clearance)*s[3]/val(m.metabolite.volume);
   if(m.effect){const driver=m.effect.driver==="metabolite"&&m.metabolite?s[3]/val(m.metabolite.volume):c;d[4]=val(m.effect.ke0)*(driver-s[4]);}
   return d;
  };
  const points:PkPoint[]=[];
  for(let i=0;i<times.length;i++){
-  const t=times[i];for(const p of pulses)if(t===p.time)y[0]+=p.mass;
+  const t=times[i];for(const p of pulses)if(t===p.time)y[m.input.kind==="iv_bolus"?1:0]+=p.mass;
   const c=y[1]/V,ce=y[4],e=m.effect;
   const o=m.occupancy,driver=o?.driver==="metabolite"&&m.metabolite?y[3]/val(m.metabolite.volume):c;
   const free=o?driver*val(o.unboundFraction)*val(o.unboundSiteRatio):0;
