@@ -1,4 +1,5 @@
 import { PatientAnalysisGate } from "@/components/patients/PatientAnalysisGate";
+import { ClinicalWorkspaceEditor } from "@/components/ai/ClinicalWorkspaceEditor";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -17,7 +18,7 @@ import { DATA_NATURES, EMERGENCY_SYMPTOMS, normalize, POSITIONS } from "@/lib/do
 import { fromLocalInput, localTimeZone, toLocalInput } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/inteligencia")({
-  head: () => ({ meta: [{ title: "Inteligência artificial — Norte Clinical Sync" }, { name: "description", content: "Interpretação de texto livre em registros estruturados, com revisão antes de salvar." }] }),
+  head: () => ({ meta: [{ title: "Inteligência artificial — Norte Clinical Sync" }, { name: "description", content: "Edição clínica assistida por IA e interpretação de registros, sempre com prévia e revisão." }] }),
   component: ()=><PatientAnalysisGate area="Inteligência artificial"><IntelligencePage/></PatientAnalysisGate>,
 });
 
@@ -106,9 +107,10 @@ function IntelligencePage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Inteligência artificial" title="Interpretar texto livre" description="Escreva como falaria. O sistema extrai substâncias, quantidades, horários, vias, sinais vitais, sintomas e negativas — e mostra tudo para revisão antes de salvar." />
+      <PageHeader eyebrow="Inteligência artificial" title="Comandos e interpretação clínica" description="Edite o conhecimento farmacológico e os cadastros em linguagem natural; interprete relatos clínicos; revise cada alteração antes de gravar." />
       <Disclaimer>Nada é inventado: valores não escritos ficam em branco. Cada item mostra o trecho de origem e a natureza do dado (relatado, medido, inferido, não confirmado).</Disclaimer>
-      <Section className="mt-4" title="Relato">
+      <ClinicalWorkspaceEditor />
+      <Section className="mt-4" title="Relato e extração de dados">
         <Textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder={EXAMPLE} />
         <div className="mt-2 flex flex-wrap gap-2">
           <Button onClick={runLocal} disabled={!text.trim()}><Wand2 />Interpretar</Button>
