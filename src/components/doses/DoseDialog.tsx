@@ -116,7 +116,6 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
           <Field label="Substância" hint={v.substance_id ? "Vinculada à ficha." : v.substance_name ? "Sem ficha correspondente — será salva como texto." : undefined}>
             <Input list="dose-subs" value={v.substance_name ?? ""} onChange={(e) => pickSubstance(e.target.value)} placeholder="Digite ou escolha" />
             <datalist id="dose-subs">{ws.substances.filter((s) => !s.archived).map((s) => <option key={s.id} value={s.name} />)}</datalist>
-            {selectedProduct&&conversion?.value!=null&&!v.is_unknown_dose&&<p className="mt-2 text-xs">Conversão da quantidade registrada · {Number(conversion.value.toPrecision(5))} {["mg","g","µg","mcg"].includes(v.unit??"")?unit:"mg"}. {conversion.reason}</p>}
           </Field>
           <Field label="Data e horário" hint={`Fuso: ${localTimeZone()}`}><Input type="datetime-local" value={toLocalInput(v.at)} onChange={(e) => e.target.value && set({ at: fromLocalInput(e.target.value) })} /></Field>
           <Field label="Quantidade digitada">
@@ -139,14 +138,13 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
             <datalist id="dose-routes">{ROUTES.map(r=><option key={r} value={r}/>)}</datalist>
           </Field>
           <Field label="Apresentação e liberação" hint={isMethylphenidate(sub) ? "IR significa liberação imediata do comprimido, não via de uso." : undefined}>
-            <Input list="dose-forms" value={v.formulation ?? ""} onChange={e=>{
-              const form=forms.find(x=>exposureFormulationLabel(sub,x)===e.target.value||x.label===e.target.value);
-              set({formulation:e.target.value,formulation_id:form?.id??null,...(form?{route:form.route}:{})});
-            }}/>
-            <datalist id="dose-forms">
-              {forms.filter(f=>canonicalExposureRoute(f.route)===canonicalExposureRoute(v.route||""))
-                .map(f=><option key={f.id} value={exposureFormulationLabel(sub,f)}/>)}
-            </datalist>
+            <select aria-label="Apresentação cadastrada" className="h-10 w-full rounded border bg-background px-2" value={v.formulation_id??""} disabled={!!historical} onChange={e=>{
+              const f=forms.find(x=>x.id===e.target.value);
+              set({formulation_id:f?.id??null,formulation:f?exposureFormulationLabel(sub,f):"",...(f?{route:f.route}:{})});
+            }}><option value="">Sem vínculo · informar descrição</option>{forms.filter(f=>f.id===v.formulation_id||canonicalExposureRoute(f.route)===canonicalExposureRoute(v.route||""))
+            .map(f=><option key={f.id} value={f.id}>{f.label} · {f.strength||f.presentation}</option>)}</select>
+            {!v.formulation_id&&<Input aria-label="Descrição da apresentação" value={v.formulation??""} onChange={e=>set({formulation:e.target.value})}/>}
+            {selectedProduct&&conversion?.value!=null&&!v.is_unknown_dose&&<p className="mt-2 text-xs">Conversão da quantidade registrada · {Number(conversion.value.toPrecision(5))} {["mg","g","µg","mcg"].includes(v.unit??"")?unit:"mg"}. {conversion.reason}</p>}
           </Field>
           {isMethylphenidate(sub)&&canonicalExposureRoute(v.route||"")==="intranasal"&&
             <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-xs md:col-span-2">

@@ -158,12 +158,13 @@ export function DosesTab({ s, formulations }: { s: SubstanceRow; formulations: F
             <label className="space-y-1 text-xs text-muted-foreground">Fonte / DOI / referência
               <Input value={p.source_text} placeholder="Referência e versão; obrigatório para interpretação científica" onChange={(e) => update(p.id, { source_text: e.target.value })} />
             </label>
+            <details className="md:col-span-2"><summary>Detalhes avançados e limitações</summary>
             <label className="space-y-1 text-xs text-muted-foreground">Limitações
               <Textarea rows={3} value={p.limitations} onChange={(e) => update(p.id, { limitations: e.target.value })} />
             </label>
             <label className="space-y-1 text-xs text-muted-foreground">Notas extensas
               <Textarea rows={3} value={p.notes} onChange={(e) => update(p.id, { notes: e.target.value })} />
-            </label>
+            </label></details>
           </div>
           {!p.source_text.trim() && <p className="mt-2 text-xs text-amber-500">Perfil sem referência: registrar como rascunho; não interpretar como dose documentada.</p>}
         </div>
