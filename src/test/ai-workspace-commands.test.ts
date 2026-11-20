@@ -1,13 +1,15 @@
 import {describe,expect,it} from "vitest";
-import { EMPTY_WORKSPACE, type Workspace } from "@/lib/db/workspace";
+import type { Workspace } from "@/lib/db/workspace";
+import { referenceWorkspace } from "./fixtures/workspace";
 import { toAppData } from "@/lib/db/adapter";
 import { hasReviewedSource, interactionTargets, targetCatalog, validatedEdits, type ClinicalPlan } from "@/lib/ai/workspace-commands";
 
 function workspace():Workspace{
- const ws:Workspace=structuredClone(EMPTY_WORKSPACE);
+ const ws:Workspace=referenceWorkspace();
+ ws.rules=[];ws.participants=[];ws.substances=[];
  ws.substances=[
-  {id:"meth",name:"Metadona",generic:"Metadona",archived:false,mechanism:"agonista MOR",notes:"",updated_at:"2026-11-20"} as never,
-  {id:"clon",name:"Clonidina",generic:"Clonidina",archived:false,mechanism:"agonista alfa-2",notes:"",updated_at:"2026-11-20"} as never,
+  {id:"meth",name:"Metadona",generic:"Metadona",archived:false,mechanism:"agonista MOR",notes:"",updated_at:"2026-11-20",synonyms:[],brands:[],subclasses:[],forms:[],routes:[],targets:[],release:[],tags:[],source_links:[],pk_events:[],pk_props:{},safety:{},advanced:{},custom:[]} as never,
+  {id:"clon",name:"Clonidina",generic:"Clonidina",archived:false,mechanism:"agonista alfa-2",notes:"",updated_at:"2026-11-20",synonyms:[],brands:[],subclasses:[],forms:[],routes:[],targets:[],release:[],tags:[],source_links:[],pk_events:[],pk_props:{},safety:{},advanced:{},custom:[]} as never,
  ];
  ws.pkParams=[{id:"pk-1",parameter:"meia-vida",value_numeric:null,source_text:"",updated_at:"2026-11-20"} as never];
  return ws;
