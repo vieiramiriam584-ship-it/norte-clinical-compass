@@ -41,11 +41,16 @@ const BOTTOM = [
 
 const isActive = (path: string, to: string) => path === to || path.startsWith(to + "/");
 
+const groups = [
+ {label:"Prontuário",paths:["/painel","/pacientes","/diario","/diario-sono","/sinais-vitais","/linha-do-tempo","/sessoes"]},
+ {label:"Farmacoterapia",paths:["/exposicoes","/curvas","/interacoes","/comparador","/substancias","/biblioteca"]},
+ {label:"Avaliação e dados",paths:["/interpretacao-clinica","/inteligencia","/fontes","/configuracoes"]},
+];
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   return (
     <nav aria-label="Menu principal" className="flex flex-col gap-0.5">
-      {NAV.map(({ to, label, icon: Icon }) => {
+      {groups.map(group=><div key={group.label} className="mb-2"><p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/75">{group.label}</p>{group.paths.map(to=>NAV.find(n=>n.to===to)!).map(({ to, label, icon: Icon }) => {
         const active = isActive(path, to);
         return (
           <Link
@@ -62,7 +67,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
             <span className="truncate">{label}</span>
           </Link>
         );
-      })}
+      })}</div>)}
     </nav>
   );
 }
@@ -136,7 +141,7 @@ export function AppShell() {
         </div>
       </aside>
 
-      <div className="min-w-0">
+      <div className="min-w-0"><div className="hidden items-center gap-3 border-b border-border bg-card px-8 py-3 text-sm lg:flex"><span className="text-muted-foreground">Norte Clinical Sync</span><span aria-hidden="true">/</span><strong>{current?.label??"Prontuário"}</strong></div>
         {/* Celular: cabeçalho compacto */}
         <header className="sticky top-0 z-30 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 border-b border-border bg-background/90 px-4 py-2.5 backdrop-blur lg:hidden">
           <Brand compact />
