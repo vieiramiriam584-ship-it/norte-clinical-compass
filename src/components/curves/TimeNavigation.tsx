@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Maximize, Minus, Plus } from "lucide-react";
-import { atFraction, bindTimeGestures, fractionAt, transformRange, translateRange, widthOf, type TimeRange } from "@/lib/engine/chart-navigation";
+import { atFraction, bindTimeGestures, fractionAt, transformRange, translateRange, widthOf, hour, type TimeRange } from "@/lib/engine/chart-navigation";
 
 export const clock = (t:number) => new Date(t).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
 export const stamp = (t:number) => new Date(t).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
@@ -35,7 +35,7 @@ export function PlotSurface(props:SurfaceProps) {
       e.preventDefault();
     }}>{props.children}</div>;
 }
-export function TimeControls({range,fit,onView,now}:Navigation & {now:number}) {
+export function TimeControls({range,fit,onView,now,dayAnchor}:Navigation & {now:number;dayAnchor?:number}) {
   const button="inline-flex min-h-8 items-center justify-center gap-1 rounded border px-2 text-xs font-medium hover:bg-muted";
   return <div className="flex flex-wrap items-center justify-between gap-2">
     <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Navegar no tempo">
@@ -44,6 +44,7 @@ export function TimeControls({range,fit,onView,now}:Navigation & {now:number}) {
       <button type="button" className={button} onClick={()=>onView(fit)}><Maximize size={13}/>Ver tudo</button>
       <button type="button" className={button} title="Aumentar zoom" aria-label="Aumentar zoom" onClick={()=>onView(transformRange(range,1/1.6,0.5,undefined,fit))}><Plus size={15}/></button>
       <button type="button" className={button} title="Período seguinte" aria-label="Período seguinte" onClick={()=>onView(translateRange(range,0.45))}><ChevronRight size={15}/></button>
+      {dayAnchor!=null&&<button type="button" className={button} onClick={()=>onView({start:dayAnchor-18*hour,end:dayAnchor+6*hour})}>24 h</button>}
       {(now<range.start||now>range.end)&&<button type="button" className={button} onClick={()=>onView(translateRange(range,(now-atFraction(range,0.5))/widthOf(range)))}>Localizar agora</button>}
     </div>
     <span className="text-[11px] tabular-nums text-muted-foreground">{stamp(range.start)} — {stamp(range.end)}</span>

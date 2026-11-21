@@ -40,8 +40,12 @@ describe("janelas clínicas por desfecho",()=>{
     expect(effectPhase(w,400)).toContain("entre avaliações");
     expect(effectHeight(w,480)).toBeNull();
   });
+  it("não cria duração clínica com uma citação que só sustenta a PK",()=>{
+    const m={kind:"modelo_de_fases",effect:"Humor",source:"Bula PK",onset:20,comeUpEnd:65,peakEnd:90,offsetEnd:300} as PdModel;
+    expect(effectWindows({route:"oral"} as DoseLog,{name:"Venlafaxina XR"} as Substance,[m])).toEqual([]);
+  });
   it("usa um platô cadastrado quando duração e fonte são explícitas",()=>{
-    const model={effect:"Desfecho",source:"Estudo",onset:20,comeUpEnd:65,peakEnd:190,offsetEnd:300} as PdModel;
+    const model={kind:"perfil_pd",effect:"Desfecho",source:"Estudo",onset:20,comeUpEnd:65,peakEnd:190,offsetEnd:300} as PdModel;
     const [w]=effectWindows({route:"oral"} as DoseLog,{name:"Metadona"} as Substance,[model]);
     expect(effectHeight(w,100)).toBe(1);
     expect(effectHeight(w,250)).toBeLessThan(1);

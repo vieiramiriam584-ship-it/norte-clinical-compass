@@ -43,9 +43,10 @@ function WindowTrace({w,minutes,base,top,color}:{w:EffectWindow;minutes:(m:numbe
   </g>;
 }
 
-export function EffectTimeline({doses,anchor,now,select}:{doses:EffectDose[];anchor:number;now:number;select:(t:number)=>void}) {
+export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{doses:EffectDose[];anchor:number;now:number;select:(t:number)=>void;selectedTime?:number|null;onReset?:()=>void}) {
   const [manual,setManual]=useState<TimeRange|null>(null);
-  const [hover,setHover]=useState<number|null>(null),[pinned,setPinned]=useState<number|null>(null);
+  const [hover,setHover]=useState<number|null>(null),[localPin,setPinned]=useState<number|null>(null);
+  const pinned=selectedTime===undefined?localPin:selectedTime;
   const [hidden,setHidden]=useState<string[]>([]),[isolated,setIsolated]=useState("");
   const [separate,setSeparate]=useState(false);
   const [endpoint,setEndpoint]=useState<Record<string,string>>({});
@@ -62,7 +63,7 @@ export function EffectTimeline({doses,anchor,now,select}:{doses:EffectDose[];anc
   const pick=(t:number)=>{setPinned(t);setHover(null);select(t);};
   return <section aria-label="Linha do tempo dos efeitos" className="mt-4 min-w-0 space-y-3 rounded-xl border bg-card p-3 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-2">
-      <div><h2 className="text-xl font-semibold">Linha do tempo dos efeitos</h2><p className="mt-1 text-xs text-muted-foreground">A largura mostra o tempo de cada tomada. As alturas separam os medicamentos. Bordas tracejadas indicam variação no início ou no término.</p></div>
+      <div><h2 className="text-xl font-semibold">Linha do tempo dos efeitos</h2><p className="mt-1 text-xs text-muted-foreground">Leia a duração pela largura. Nas faixas de referência, o trecho plano marca o intervalo entre o início e o término possíveis. As alturas separam os medicamentos.</p></div>
       <button type="button" aria-pressed={separate} className="flex items-center gap-1.5 rounded border px-2 py-1.5 text-xs" onClick={()=>setSeparate(!separate)}>
         {separate?<Layers size={14}/>:<Rows3 size={14}/>} {separate?"Sobrepor medicamentos":"Separar medicamentos"}</button>
     </div>
@@ -72,7 +73,7 @@ export function EffectTimeline({doses,anchor,now,select}:{doses:EffectDose[];anc
         onClick={()=>{setIsolated("");setManual(null);setHidden(active?[...hidden,k]:hidden.filter(i=>i!==k));}}>
         <i className="h-2.5 w-2.5 rounded-full" style={{background:g.color}}/>{g.name}</button>;
     })}</div>
-    {doses.length>0&&<><TimeControls range={range} fit={fit} now={now} onView={onView}/>
+    {doses.length>0&&<><TimeControls range={range} fit={fit} now={now} onView={onView} dayAnchor={anchor}/>
       <PlotSurface label="Horário da janela clínica" range={range} fit={fit} onView={onView} cursor={cursor} onHover={setHover} onPick={pick}
         className="overflow-hidden rounded-lg border bg-muted/25">
         <svg width="100%" height={height} viewBox={"0 0 1000 "+height} preserveAspectRatio="none" role="img" aria-label="Janelas de efeito por administração">
@@ -105,9 +106,10 @@ export function EffectTimeline({doses,anchor,now,select}:{doses:EffectDose[];anc
             <option value="">Todas as tomadas</option>{doses.filter(d=>!hidden.includes(keyOf(d))).map(d=><option value={d.id} key={d.id}>{d.name} · {d.amount} · {stamp(d.at)}</option>)}</select></label>
         <span className="text-muted-foreground">Arraste para percorrer. Use a roda ou a pinça para ampliar.</span>
       </div></>}
+    {shown.some(d=>labels(d)?.label==="Analgesia · dose única")&&<p className="text-xs text-muted-foreground"><strong>Metadona.</strong> A faixa resume a analgesia de dose única. A depressão respiratória pode atingir o pico mais tarde e persistir além dessa janela.</p>}
     {!shown.length?<p className="text-sm text-muted-foreground">{doses.length?"Selecione um medicamento para ver suas tomadas.":"Nenhuma tomada neste período."}</p>:<>
       <div className="flex flex-wrap items-center gap-2 border-t pt-3"><strong className="text-sm">Leitura em {stamp(cursor)}</strong>
-        {pinned!==null&&<button type="button" className="text-xs text-primary underline" onClick={()=>{setPinned(null);setHover(null);select(anchor);}}>Voltar à referência</button>}</div>
+        {pinned!==null&&<button type="button" className="text-xs text-primary underline" onClick={()=>{setPinned(null);setHover(null);if(onReset)onReset();else select(anchor);}}>Voltar à referência</button>}</div>
       <div className="grid gap-2 sm:grid-cols-2">{shownKeys.map(k=>{
         const group=shown.filter(d=>keyOf(d)===k).sort((a,b)=>b.at-a.at);
         const g=group[0],names=[...new Set(group.flatMap(d=>d.windows.map(w=>w.label)))];
@@ -120,7 +122,7 @@ export function EffectTimeline({doses,anchor,now,select}:{doses:EffectDose[];anc
           {names.length>1?<select aria-label={"Desfecho de "+g.name} value={endpoint[k]??names[0]} onChange={e=>setEndpoint({...endpoint,[k]:e.target.value})}
             className="my-1 max-w-full rounded border bg-background">{names.map(s=><option key={s}>{s}</option>)}</select>:<p className="mt-1 font-medium">{names[0]??"Registro de administração"}</p>}
           <p>{clock(primary.at)} · {read(primary)}</p>
-          {active.length>1&&<p className="mt-1 font-semibold">{active.length} janelas de tomadas se sobrepõem neste horário.</p>}
+          {active.length>1&&<p className="mt-1 font-semibold">{active.length} janelas de referência coincidem neste horário.</p>}
           <details className="mt-1.5"><summary className="cursor-pointer text-primary">Tomadas e referências</summary>
             {group.map(d=><p key={d.id} className="mt-1">{stamp(d.at)} · {d.amount} · {read(d)}</p>)}
             {windows.map(w=><div key={w.label} className="mt-2 text-muted-foreground">{w.detail} {/^(https?):\/\//.test(w.source)?<a className="underline" href={w.source} target="_blank" rel="noreferrer">Fonte</a>:w.source}

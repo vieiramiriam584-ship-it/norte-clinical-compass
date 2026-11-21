@@ -21,12 +21,15 @@ export interface EffectWindow {
 }
 
 export function effectWindows(log: DoseLog, sub: Substance, models: PdModel[]): EffectWindow[] {
-  const documented = models.filter(m => m.source?.trim()).map(m => ({
-    label: m.effect, source: m.source, detail: m.kind === "perfil_pd"
+  // A PK citation on its own does not document the duration of a clinical effect.
+  const clinicalSources = new Set((sub.curveProfiles??[]).map(p=>p.effectTimelineSource?.trim()).filter(Boolean));
+  const eligible = models.filter(m=>m.source?.trim() && (m.kind==="perfil_pd" || clinicalSources.has(m.source.trim())));
+  const documented = eligible.map(m => ({
+    label: m.kind==="perfil_pd"?m.effect:"Cronologia geral da apresentação", source: m.source, detail: m.kind === "perfil_pd"
       ? "Fases documentadas para este efeito na ficha." : "Cronologia qualitativa da apresentação registrada.",
     onset: m.onset, peak: m.comeUpEnd, plateauEnd: m.peakEnd, end: m.offsetEnd
   })).filter(w => [w.onset,w.peak,w.plateauEnd,w.end].every(Number.isFinite) && w.onset >= 0 && w.peak >= w.onset && w.plateauEnd >= w.peak && w.end >= w.plateauEnd);
-  if (documented.length) return documented;
+  if (documented.length) return [...new Map(documented.map(w=>[w.label,w])).values()];
   if (!/^(oral|vo|per os)$/i.test(log.route.trim())) return [];
   const name = [sub.name, sub.generic, log.formulation].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const modified = /\b(xr|xl|er|la|sr|cr|dr|oros)\b|prolongad|estendid|extended|sustained|retard|modificad|concerta/.test(name);

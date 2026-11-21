@@ -66,7 +66,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const [sessA, setSessA] = useState("");
   const [sessB, setSessB] = useState("");
 
-  const sourceDoses = ws.doses.filter(d => !d.archived && !d.hidden_in_timeline && (!sessionId || d.session_id === sessionId));
+  const sourceDoses = useMemo(()=>ws.doses.filter(d => !d.archived && !d.hidden_in_timeline && (!sessionId || d.session_id === sessionId)),[ws.doses,sessionId]);
   const sourceTimes = sourceDoses.map(d=>Date.parse(d.at)).filter(Number.isFinite);
   const latest = sourceTimes.length ? Math.max(...sourceTimes) : Date.now();
   const earliest = sourceTimes.length ? Math.min(...sourceTimes) : latest;
@@ -80,7 +80,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   // In the default view, keep "NOW" as the clinical analysis cursor, independently of the future chart horizon.
   const referenceMs = sessionId || includeHistory ? latest : now;
   const latestEligibleMs = Number.isFinite(requestedEnd) && windowMode==="janela" ? Math.min(referenceMs,requestedEnd) : referenceMs;
-  const focusDoses = sourceDoses.filter(d=>{
+  const focusDoses = useMemo(()=>sourceDoses.filter(d=>{
     const at=Date.parse(d.at);
     if(!Number.isFinite(at) || at>referenceMs) return false;
     if(sessionId) return true;
@@ -92,13 +92,13 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
     return ["current","uncertain"].includes(state)
       || (state==="residual"&&at>=now-24*H)
       || at>=now-12*H;
-  });
-  const focusEvents=focusDoses.map(d=>{
+  }),[sourceDoses,referenceMs,now,sessionId,includeHistory,data]);
+  const focusEvents=useMemo(()=>focusDoses.map(d=>{
     const at=Date.parse(d.at);
     const markers=phaseMarkers(data,d.id);
     return {administeredMs:at,clinicalEndMs:markers?.afterEffectsEndMs??markers?.offsetEndMs,
       pkTailEndMs:markers?.tailEndMs};
-  });
+  }),[focusDoses,data]);
   const viewport=planCurveViewport(focusEvents,referenceMs,windowMode,
     {hours:sessionId?Math.max(hours,Math.min(720,Math.ceil((latest-earliest)/H)+12)):hours,
      endMs:Number.isFinite(requestedEnd)?requestedEnd:null});
@@ -111,11 +111,11 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
     .filter(d => !subFilter.length || (d.substance_id && subFilter.includes(d.substance_id)))
     .sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)),
     [ws.doses, sessionId, includeHistory, recordStart, latestEligibleMs, subFilter]); // eslint-disable-line react-hooks/exhaustive-deps
-  const statusByDose = new Map(candidates.map(d=>{
+  const statusByDose = useMemo(()=>new Map(candidates.map(d=>{
     const log=data.logs.find(x=>x.id===d.id);
     const substance=data.substances.find(s=>s.id===log?.substanceId);
     return [d.id,log?exposureVisibility(log,substance,referenceMs):null] as const;
-  }));
+  })),[candidates,data,referenceMs]);
   const doseEffects = useMemo(() => buildPdModels(ws,data,candidates.map(d=>d.id)).models, [ws,data,candidates]);
   const activeEffects = new Set(doseEffects.filter(m=>referenceMs >= m.startMs && referenceMs <= m.startMs + (m.residualEnd ?? m.offsetEnd)*60_000).map(m=>m.doseId));
   const doses = candidates.filter(d=>sessionId || includeHistory || (Date.parse(d.at)>=recordStart && Date.parse(d.at)<=recordEnd && (windowMode==="janela" || Date.parse(d.at)>=referenceMs-24*H)) ||
@@ -187,7 +187,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
     const r: Record<string, number | number[]> = { t };
     for (const s of [...visiblePk,...visibleAggregates]) {
       r[s.key]=+pkValueAt(s,data,t).toFixed(4);
-      r[`${s.key}:band`]=[+pkValueAt(s,data,t,"low").toFixed(4),+pkValueAt(s,data,t,"high").toFixed(4)];
+      if(overlay || showAdvancedCharts) r[`${s.key}:band`]=[+pkValueAt(s,data,t,"low").toFixed(4),+pkValueAt(s,data,t,"high").toFixed(4)];
     }
     for (const a of approximations) r[a.key]=relativeCurveAt(a.est.profile,(t-a.est.startMs)/60_000);
     for (const m of visiblePd) {
@@ -198,9 +198,9 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
       r[layer.key]=+Math.max(...layer.group.map(m=>pdValueAt(m,t)/m.intensity)).toFixed(4);
     }
     return r;
-  }), [times, visiblePk, visibleAggregates, visiblePd, data, approximations]); // eslint-disable-line react-hooks/exhaustive-deps
-  const relativeYMax=Math.max(1,
-    ...(mode!=="pd" ? rows.flatMap(r=>visibleAggregates.map(layer=>Number(r[layer.key]??0))) : []));
+  }), [times, visiblePk, visibleAggregates, visiblePd, data, approximations,overlay,showAdvancedCharts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const relativeYMax=mode==="pd"?1:rows.reduce((largest,r)=>
+    visibleAggregates.reduce((peak,layer)=>Math.max(peak,Number(r[layer.key]??0)),largest),1);
   const chartYMax=Math.ceil(relativeYMax*4)/4;
 
   const vitals = ws.vitals.filter((v) => { const t = Date.parse(v.at); return t >= startMs && t <= endMs; }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -290,14 +290,16 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
         <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setWindowMode("evolucao"); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>}
       <div className={expanded?"fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8":""}>
-      <EffectTimeline key={(sessionId??"")+String(includeHistory)+endIso} anchor={latestEligibleMs} now={now} select={setCursorValue} doses={doses.map(d=>{
+      <EffectTimeline key={(sessionId??"")+String(includeHistory)+endIso} anchor={latestEligibleMs} now={now} select={setCursorValue} selectedTime={cursorValue} onReset={()=>setCursorValue(null)} doses={doses.map(d=>{
         const log=data.logs.find(l=>l.id===d.id), sub=data.substances.find(s=>s.id===log?.substanceId);
         return {id:d.id,substanceId:keyOf(d),name:d.substance_name,amount:d.is_unknown_dose?"Dose desconhecida":[d.amount,d.unit,d.route].filter(Boolean).join(" "),at:Date.parse(d.at),color:colorBySubstance(keyOf(d)),
           windows:log&&sub?effectWindows(log,sub,doseEffects.filter(m=>m.doseId===d.id)):[]};
       })}/>
       <Section actions={<Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Fechar ampliação":"Ampliar gráfico"}</Button>} className="mt-4" title="Exposição farmacocinética e cauda residual" description="Cada traço representa uma tomada. A área destaca a tomada mais recente visível. Passe o mouse para ler a fase ou toque para fixar o horário.">
         {!doses.length ? <p className="text-sm text-muted-foreground">Nenhuma exposição classificada como recente/atual neste instante. Registros antigos permanecem disponíveis ao ativar “Exibir histórico no gráfico”.</p> : <>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <details className="mb-2 text-xs text-muted-foreground">
+            <summary className="cursor-pointer font-medium text-foreground">Opções de período e de tomada</summary>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
             <div className="flex flex-wrap gap-1.5">
               {([["residual","Com cauda residual"],["evolucao","Janela clínica"],["janela","Janela manual"]] as const).map(([value,label])=>
                 <Button key={value} size="sm" variant={windowMode===value?"default":"outline"}
@@ -310,7 +312,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
               setHours(24);setEndIso(new Date(end.getTime()-end.getTimezoneOffset()*60000).toISOString().slice(0,16));setWindowMode("janela");setCursorValue(at);
             }}><option value="">Escolher administração</option>{[...sourceDoses].sort((a,b)=>b.at.localeCompare(a.at)).map(d=><option key={d.id} value={d.id}>{fmtTick(Date.parse(d.at))} · {d.substance_name}</option>)}</select></label>
 
-          </div>
+          </div></details>
           {!explored&&windowMode==="evolucao"&&viewport.limited&&<p className="mb-2 text-xs text-sev-moderate">Horizonte extenso limitado para manter a legibilidade. Use a janela manual para explorar outra parte da cronologia.</p>}
           <TimeControls range={range} fit={fullPkFit} onView={navigatePk} now={now}/>
           <div className="my-2 flex flex-wrap items-center gap-2">
@@ -413,7 +415,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
       </div>
       <div className="mt-4"><SubjectiveTimelineAtCursor data={data}
         logs={data.logs.filter(l=>doses.some(d=>d.id===l.id))} cursorMs={cursorMs}/></div>
-      {!sessionId && !includeHistory && residualDoses.length>0 && <Section className="mt-4" title="Exposições residuais — separadas do gráfico atual" description="Resíduo PK não equivale a efeito clínico; estes registros continuam na triagem de interações.">
+      {!sessionId && !includeHistory && residualDoses.length>0 && <Section className="mt-4" title="Tomadas com exposição residual estimada" description="A triagem de interações inclui estas tomadas. A duração clínica de cada efeito tem cronologia própria.">
         <div className="flex flex-wrap gap-2">{residualDoses.slice(-20).map(d=><span key={d.id} className="rounded-lg border border-border px-3 py-2 text-xs">{d.substance_name} · {d.is_unknown_dose?"quantidade desconhecida":d.amount+" "+d.unit} · {fmtDateTime(d.at)} · {Math.round((statusByDose.get(d.id)?.relative??0)*100)}% PK relativa</span>)}</div>
       </Section>}
       <Section className="mt-4" title="Controles">
