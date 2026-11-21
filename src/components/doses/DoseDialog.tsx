@@ -15,7 +15,7 @@ import { fromLocalInput, localTimeZone, toLocalInput } from "@/lib/format";
 import { calculateAlcoholEthanol, isAlcoholSubstance } from "@/lib/pharma/alcohol";
 import { validateExposure } from "@/lib/pharma/pharmacology-validation";
 import { doseRowToLog, substanceRowToLegacy } from "@/lib/db/adapter";
-import { matchCurveProfile } from "@/lib/pharma/curve-engine";
+import { matchVisualCurveProfile } from "@/lib/pharma/curve-engine";
 import { configuredEffectWindow } from "@/lib/engine/effect-window";
 import { visualPkProxyForDose } from "@/lib/engine/visual-pk-proxy";
 import { resolveSubstanceForExposure, preferredExposureUnit, routeFormulationChoice, canonicalExposureRoute, exposureFormulationLabel, isMethylphenidate } from "@/lib/pharma/dose-selection";
@@ -53,7 +53,7 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const curves = ws.curves.filter((c) => c.substance_id === v.substance_id);
   const pharmacology=sub?substanceRowToLegacy(sub,ws):null;
   const previewLog=doseRowToLog({...blank(),...v} as DoseRow);
-  const linkedCurve=pharmacology?matchCurveProfile(pharmacology,previewLog):null;
+  const linkedCurve=pharmacology?matchVisualCurveProfile(pharmacology,previewLog):null;
   const linkedPk=pharmacology?visualPkProxyForDose(pharmacology,previewLog):null;
   const linkedPhases=linkedCurve?configuredEffectWindow(linkedCurve):null;
   const linkedPd=ws.pdProfiles.filter(p=>p.substance_id===v.substance_id&&(!p.curve_profile_id||p.curve_profile_id===linkedCurve?.id));
