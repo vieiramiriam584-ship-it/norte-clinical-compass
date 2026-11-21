@@ -18,6 +18,8 @@ export interface EffectWindow {
   endRange?: [number, number];
   observedAt?: number[];
   otherSources?: { label: string; url: string }[];
+  /** Curva exclusivamente gráfica, opcional e NÃO clínica, ancorada nas imagens do usuário. */
+  schematic?: { points: ReadonlyArray<readonly [number,number]>; provenance: "exemplo_visual"; explanation: string };
 }
 
 export function effectWindows(log: DoseLog, sub: Substance, models: PdModel[]): EffectWindow[] {
@@ -39,6 +41,16 @@ export function effectWindows(log: DoseLog, sub: Substance, models: PdModel[]): 
     otherSources: [{label:"UConn · início e pico",url:"https://health.uconn.edu/pain-center/wp-content/uploads/sites/235/2021/08/Oral-and-Facial-Pain-Management-Toolkit_FINAL.pdf"}],
     detail: "Analgesia após dose oral única. Início em 30–60 min, pico em 1–2 h e duração típica de 4–8 h. A depressão respiratória pode atingir seu máximo depois e persistir por mais tempo.",
     onset: 45, onsetRange: [30,60], peak: null, plateauEnd: null, end: null, peakRange: [60,120], endRange:[240,480]
+  }, {
+    label: "Curva visual demonstrativa · metadona",
+    source: "Desenho didático baseado na imagem de referência do projeto; sem validação PK/PD.",
+    detail: "Ápice gráfico escolhido em 3 h 45 min após a dose, seguido por declínio gradual até a borda do desenho. A altura NÃO estima concentração, analgesia, supressão de abstinência, proteção contra overdose nem duração real de uma dose isolada de 10 mg. No tratamento de manutenção, o objetivo é prevenir abstinência ao longo de 24 h após estabilização e avaliação clínica.",
+    onset: 0, peak: null, plateauEnd: null, end: null,
+    otherSources: [{label:"SAMHSA TIP 63 · manutenção",url:"https://www.ncbi.nlm.nih.gov/books/NBK574918/"}],
+    schematic: { provenance:"exemplo_visual",
+      explanation:"Metadona VO: subida gradual, topo arredondado e longa cauda apenas visual. A última ordenada não significa eficácia residual comprovada.",
+      points:[[0,0],[40,0.14],[100,0.47],[160,0.75],[225,1],[390,0.99],[570,0.95],[900,0.88],[1260,0.79],[1620,0.71],[2160,0.63]]
+    }
   }];
   if (/clonidin/.test(name) && /\bir\b|imediat|immediat/.test(name)) return [{
     label: "Redução da pressão arterial", source: "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=66dc3cf0-d6bd-436c-9a7f-7477575b3260",
@@ -48,6 +60,16 @@ export function effectWindows(log: DoseLog, sub: Substance, models: PdModel[]): 
     label:"Efeitos centrais · referência oral", source:"https://rosap.ntl.bts.gov/view/dot/78924/dot_78924_DS1.pdf",
     detail:"A síntese da NHTSA descreve início em até 1 h e duração possível de 6–12 h, dependente da dose e da frequência. São referências gerais para efeitos centrais. O horário do pico individual é desconhecido.",
     onset:60, onsetRange:[0,60], peak:null, plateauEnd:null, end:null, endRange:[360,720]
+  }, {
+    label:"Curva visual demonstrativa · clonazepam",
+    source:"Desenho didático baseado na imagem de referência do projeto; sem validação PK/PD.",
+    detail:"Ápice gráfico escolhido em 2 h 45 min após a dose. A cauda não é duração medida de sedação ou ansiólise. Tmax plasmático de referência (1–4 h) e meia-vida de eliminação (30–40 h) NÃO definem esta linha de efeito clínico.",
+    onset:0, peak:null, plateauEnd:null, end:null,
+    otherSources:[{label:"Bula clonazepam · PK",url:"https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=2fe0d214-9c4d-4a0c-9024-c2076c092c1a"}],
+    schematic:{ provenance:"exemplo_visual",
+      explanation:"Clonazepam VO: subida arredondada e declínio suave apenas para comparação visual. A última ordenada não significa sedação residual comprovada.",
+      points:[[0,0],[20,0.08],[50,0.4],[100,0.78],[165,1],[270,0.95],[540,0.87],[900,0.73],[1260,0.61],[1620,0.52],[2160,0.45]]
+    }
   }];
   if (/metilfenidat|methylphenidat/.test(name) && /\bir\b|imediat|immediat/.test(name)) return [{
     label:"Sintomas de TDAH · liberação imediata",source:"https://adhdlearn.caddra.ca/wp-content/uploads/2022/08/Canadian-ADHD-Practice-Guidelines-4.1-January-6-2021.pdf",
@@ -64,11 +86,18 @@ export function effectWindows(log: DoseLog, sub: Substance, models: PdModel[]): 
 }
 
 export function lastEffectMinute(w:EffectWindow) {
-  return Math.max(w.onset,w.onsetRange?.[1]??0,w.peakRange?.[1]??0,w.peak??0,w.plateauEnd??0,w.end??0,w.endRange?.[1]??0,...(w.observedAt??[]));
+  return Math.max(w.onset,w.onsetRange?.[1]??0,w.peakRange?.[1]??0,w.peak??0,w.plateauEnd??0,w.end??0,w.endRange?.[1]??0,w.schematic?.points.at(-1)?.[0]??0,...(w.observedAt??[]));
 }
 
 export function effectPhase(w: EffectWindow, minutes: number) {
   if (minutes < 0) return "antes da tomada";
+  if (w.schematic) {
+    const max=w.schematic.points.at(-1)?.[0]??0;
+    const peak=w.schematic.points.reduce((best,p)=>p[1]>best[1]?p:best,w.schematic.points[0]!)[0];
+    if (minutes>max) return "fora do desenho visual · efeito clínico indeterminado";
+    if (minutes<peak) return "subida ilustrativa · sem estimativa individual";
+    return minutes===peak?"ápice ilustrativo · não Tmax":"declínio ilustrativo · sem previsão de abstinência";
+  }
   if (w.observedAt?.length) {
     if (w.observedAt.some(m => Math.abs(m-minutes)<1)) return "horário avaliado no estudo";
     return minutes<w.observedAt[0] ? "antes da primeira avaliação" : minutes>lastEffectMinute(w)
