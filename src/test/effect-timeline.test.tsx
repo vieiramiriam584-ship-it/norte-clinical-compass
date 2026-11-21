@@ -27,3 +27,20 @@ it("mantém quatro medicamentos visíveis e permite isolar a redose com sua jane
   expect(Number(plot.getAttribute("aria-valuemin"))).toBeLessThan(doses[4].at);
   expect(Number(plot.getAttribute("aria-valuemax"))).toBeGreaterThan(doses[4].at+4*h);
 });
+
+it("alterna desenho didático e faixa clínica, sem confundir 36 h com eficácia",()=>{
+  const h=3600000,base=Date.UTC(2026,10,21,13),select=vi.fn();
+  const doses:EffectDose[]=["Metadona","Clonazepam"].map((name,i)=>({
+    id:"oral-"+i,name,at:base,color:i?"#8b5cf6":"#2563eb",amount:i?"2 mg":"10 mg",
+    windows:effectWindows({route:"oral",formulation:""} as DoseLog,{name} as Substance,[])
+  }));
+  const {container}=render(<EffectTimeline doses={doses} anchor={base+4*h} now={base+4*h} select={select}/>);
+  expect(container.querySelectorAll('[data-schematic-curve="illustrative"]')).toHaveLength(2);
+  expect(screen.getByTestId("schematic-disclaimer").textContent).toMatch(/não parâmetros clínicos/);
+  expect(Number(screen.getByRole("slider").getAttribute("aria-valuemax"))).toBeGreaterThan(base+34*h);
+  fireEvent.click(screen.getByRole("button",{name:"Exibir faixas clínicas"}));
+  expect(container.querySelectorAll('[data-schematic-curve="illustrative"]')).toHaveLength(0);
+  expect(screen.getByText(/analgesia de dose única/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:"Exibir curvas visuais"}));
+  expect(container.querySelectorAll('[data-schematic-curve="illustrative"]')).toHaveLength(2);
+});
