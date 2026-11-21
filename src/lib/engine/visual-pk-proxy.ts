@@ -12,12 +12,15 @@ export interface VisualPkProxy {
   notice: string;
 }
 export function visualPkProxyForDose(substance: Substance, log: DoseLog): VisualPkProxy | null {
-  const profile=matchVisualCurveProfile(substance,log);
-  if (!profile || !Number.isFinite(Date.parse(log.at))) return null;
+  const savedProfile=matchVisualCurveProfile(substance,log);
+  if (!savedProfile || !Number.isFinite(Date.parse(log.at))) return null;
+  // Downgrade to a visual-only first-order agnostic shape in memory; never persist
+  // this replacement or pretend Ka was estimated from Tmax + terminal half-life.
+  const profile:CurveProfile={...savedProfile,model:"temporal_proxy",superpositionValidated:false};
   if (profile.tmaxMin == null || profile.tmaxMax == null ||
       profile.halfLifeMin == null || profile.halfLifeMax == null ||
       profile.tmaxMin <= 0 || profile.halfLifeMin <= 0 ||
-      profile.model !== "temporal_proxy" || validateCurveProfile(profile).length) return null;
+      validateCurveProfile(profile).length) return null;
   const text=(profile.label+" "+profile.formulation+" "+substance.name+" "+substance.generic).toLowerCase();
   if (/metilfenidat|methylphenidat/.test(text)
     && /intranasal|nasal/i.test(log.route)
