@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { effectWindows, effectPhase, effectHeight, lastEffectMinute } from "./effect-window";
+import { schematicHeight, schematicPeakMinute } from "./effect-schematic";
 import type { DoseLog, Substance } from "@/lib/pharma/types";
 import type { PdModel } from "./curves";
 
@@ -51,5 +52,39 @@ describe("janelas clínicas por desfecho",()=>{
     expect(effectHeight(w,250)).toBeLessThan(1);
     expect(effectPhase(w,120)).toContain("platô");
     expect(effectHeight(w,301)).toBeNull();
+  });
+});
+
+describe("curvas visuais normalizadas, separadas da evidência clínica",()=>{
+  it("usa os horários de ápice apenas como desenho e preserva os desfechos clínicos",()=>{
+    const meth=windowFor("Metadona"),clon=windowFor("Clonazepam");
+    expect(meth[0]!.label).toContain("Analgesia");
+    expect(clon[0]!.endRange).toEqual([360,720]);
+    const m=meth.find(w=>w.schematic)!,c=clon.find(w=>w.schematic)!;
+    expect(m.schematic?.provenance).toBe("exemplo_visual");
+    expect(schematicPeakMinute(m.schematic!.points)).toBe(225);
+    expect(schematicPeakMinute(c.schematic!.points)).toBe(165);
+    expect(lastEffectMinute(m)).toBe(2160);
+    expect(lastEffectMinute(meth[0]!)).toBe(480);
+    expect(effectHeight(m,225)).toBeNull();
+    expect(effectPhase(m,225)).toContain("não Tmax");
+    expect(m.detail).toMatch(/NÃO estima concentração/);
+    expect(windowFor("Metadona","intravenosa")).toEqual([]);
+    expect(windowFor("Clonazepam","sublingual")).toEqual([]);
+  });
+  it("faz subida e descida contínuas, sem saltos nem extrapolação da cauda",()=>{
+    for(const drug of ["Metadona","Clonazepam"]){
+      const w=windowFor(drug).find(x=>x.schematic)!;
+      const p=w.schematic!.points,peak=schematicPeakMinute(p);
+      const before=Array.from({length:peak+1},(_,i)=>schematicHeight(p,i)!);
+      const after=Array.from({length:2160-peak+1},(_,i)=>schematicHeight(p,peak+i)!);
+      expect(before[0]).toBe(0);
+      expect(before.at(-1)).toBe(1);
+      expect(before.every((v,i)=>i===0||v>=before[i-1]!-1e-9)).toBe(true);
+      expect(after.every((v,i)=>i===0||v<=after[i-1]!+1e-9)).toBe(true);
+      expect(after.at(-1)).toBeGreaterThan(0);
+      expect(schematicHeight(p,2161)).toBeNull();
+      expect(schematicHeight(p,-1)).toBeNull();
+    }
   });
 });
