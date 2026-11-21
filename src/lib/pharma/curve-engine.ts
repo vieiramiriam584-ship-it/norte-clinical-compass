@@ -150,10 +150,8 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
     const candidates = (substance.curveProfiles ?? []).filter(p => canonicalRoute(p.route) === route);
     if (candidates.length !== 1) return null; // Even a placeholder XR profile makes formulation ambiguous.
     const candidate = candidates[0]!;
-    // A unique route-specific draft must remain usable for the *visual* timeline
-    // even before quantitative PK evidence is reviewed. estimateCurve and
-    // quantitativeProfileReason retain their independent scientific gates.
-    return validateCurveProfile(candidate).length === 0 ? candidate : null;
+    return candidate.source && candidate.tmaxMin != null && candidate.halfLifeMin != null &&
+      validateCurveProfile(candidate).length === 0 ? candidate : null;
   }
 
   const logRelease = releaseFamily(log.formulation);
