@@ -196,10 +196,10 @@ export function matchVisualCurveProfile(substance: Substance, log: DoseLog): Cur
     (!log.formulationId||!p.formulationId||p.formulationId===log.formulationId));
   if(sameRoute.length!==1)return null;
   const sole=sameRoute[0]!;
-  if(!log.formulation)return validateCurveProfile(sole).length===0?sole:null;
+  if(!log.formulation)return validateCurveProfile({...sole,model:"temporal_proxy",superpositionValidated:false}).length===0?sole:null;
   if(releaseFamily(log.formulation)!=="unknown"||!formulationsCompatible(sole,log))return null;
   if(/\b(xr|er|sr|dr|oros|cr|xl|ir)\b/i.test(log.formulation))return null;
-  return validateCurveProfile(sole).length===0?sole:null;
+  return validateCurveProfile({...sole,model:"temporal_proxy",superpositionValidated:false}).length===0?sole:null;
 }
 
 function doseAmplitude(profile: CurveProfile, log: DoseLog): { amplitude: number; applied: boolean; message: string } {
