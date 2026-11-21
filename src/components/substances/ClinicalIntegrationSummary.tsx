@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type {Workspace} from "@/lib/db/workspace";
 import {doseRowToLog,substanceRowToLegacy} from "@/lib/db/adapter";
 import {doseProfilesOf} from "@/lib/pharma/dose-profiles";
-import {matchCurveProfile,quantitativeProfileReason} from "@/lib/pharma/curve-engine";
+import {matchCurveProfile,matchVisualCurveProfile,quantitativeProfileReason} from "@/lib/pharma/curve-engine";
 import {configuredEffectWindow} from "@/lib/engine/effect-window";
 import {visualPkProxyForDose} from "@/lib/engine/visual-pk-proxy";
 
@@ -20,9 +20,10 @@ export function ClinicalIntegrationSummary({ws,substanceId}:{ws:Workspace;substa
  const doses=ws.doses.filter(d=>!d.archived&&d.substance_id===substanceId)
    .sort((a,b)=>b.at.localeCompare(a.at));
  const linked=doses.map(d=>{
-  const log=doseRowToLog(d),profile=matchCurveProfile(legacy,log);
+  const log=doseRowToLog(d),profile=matchVisualCurveProfile(legacy,log);
   const proxy=visualPkProxyForDose(legacy,log);
-  const clinical=profile?quantitativeProfileReason(profile):"Sem perfil único por via/formulação/liberação";
+  const strict=matchCurveProfile(legacy,log);
+  const clinical=strict?quantitativeProfileReason(strict):"Sem vínculo clínico estrito: confirmar a formulação no registro";
   const phases=profile?configuredEffectWindow(profile):null;
   return {dose:d,profile,proxy,clinical,phases};
  });
@@ -38,14 +39,14 @@ export function ClinicalIntegrationSummary({ws,substanceId}:{ws:Workspace;substa
      <p className="rounded border p-2"><strong>{profiles.length}</strong> perfis PK/fases</p>
      <p className="rounded border p-2"><strong>{effects.length}</strong> efeitos PD por perfil</p>
    </div>
-   <p className="mt-2 text-xs text-muted-foreground">Doses registradas: {doses.length}; com perfil associado: {linked.filter(x=>x.profile).length}; com proxy PK visual: {linked.filter(x=>x.proxy).length}; com curva diária de efeitos: {linked.filter(x=>x.phases).length}. O perfil quantitativo exige validação científica separada.</p>
+   <p className="mt-2 text-xs text-muted-foreground">Doses registradas: {doses.length}; com perfil associado: {linked.filter(x=>x.profile).length}; com proxy PK visual: {linked.filter(x=>x.proxy).length}; com curva diária de efeitos: {linked.filter(x=>x.phases).length}. O perfil quantitativo exige vínculo inequívoco e validação científica separada.</p>
    <details className="mt-2 text-xs">
      <summary className="cursor-pointer font-medium">Diagnóstico por administração e formulação</summary>
      {doses.length===0&&<p className="mt-2 text-muted-foreground">Nenhuma dose desta substância foi registrada. O gráfico da sessão não mostra substâncias apenas por estarem cadastradas; é necessário um evento de administração.</p>}
      {linked.slice(0,8).map(x=><div key={x.dose.id} className="mt-2 border-t pt-2">
        <strong>{new Date(x.dose.at).toLocaleString("pt-BR")} · {x.dose.amount} {x.dose.unit} · {x.dose.route}</strong>
        <p>Formulação: {x.dose.formulation||"não informada"}{x.dose.formulation_id?" · ID vinculado":""}</p>
-       <p>Perfil: {x.profile?.label||"não associado (verifique via, apresentação, liberação ou duplicidade)"}</p>
+       <p>Perfil visual: {x.profile?.label||"não associado (verifique via, apresentação, liberação ou duplicidade)"}</p>
        <p>Forma relativa PK: {x.proxy?"proxy visual disponível":"indisponível ou requer revisão"} · Curva diária de efeitos: {x.phases?"disponível":"faltam onset, come-up, pico ou offset"}</p>
        <p>PK quantitativa: {x.profile?(x.clinical||"elegível pelos parâmetros da ficha"):"sem perfil"}</p>
      </div>)}
