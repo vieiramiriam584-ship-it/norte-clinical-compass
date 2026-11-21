@@ -148,7 +148,8 @@ export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], e
     const beforeModelCount=models.length;
     for (const effect of names) {
       if (effectFilter?.length && !effectFilter.includes(effect)) continue;
-      const pd = pdProfiles.find((p) => p.effect_name === effect && (!p.curve_profile_id || p.curve_profile_id === profile?.id));
+      const pd = (profile && pdProfiles.find(p=>p.effect_name===effect&&p.curve_profile_id===profile.id))
+        ?? pdProfiles.find(p=>p.effect_name===effect&&!p.curve_profile_id);
       const ref = refEffects.find((e) => e.effect_name === effect);
       const intensity = pd?.peak_intensity ?? ref?.intensity ?? 0;
       if (!intensity) { unavailable.push({ doseId: id, effect, substanceName: substance.name, reason: "Intensidade de referência não documentada (0)." }); continue; }
