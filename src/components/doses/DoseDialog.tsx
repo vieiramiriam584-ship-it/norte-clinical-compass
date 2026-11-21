@@ -14,7 +14,10 @@ import { DATA_NATURES, normalize, ROUTES, UNITS } from "@/lib/domain";
 import { fromLocalInput, localTimeZone, toLocalInput } from "@/lib/format";
 import { calculateAlcoholEthanol, isAlcoholSubstance } from "@/lib/pharma/alcohol";
 import { validateExposure } from "@/lib/pharma/pharmacology-validation";
-import { doseRowToLog } from "@/lib/db/adapter";
+import { doseRowToLog, substanceRowToLegacy } from "@/lib/db/adapter";
+import { matchCurveProfile } from "@/lib/pharma/curve-engine";
+import { configuredEffectWindow } from "@/lib/engine/effect-window";
+import { visualPkProxyForDose } from "@/lib/engine/visual-pk-proxy";
 import { resolveSubstanceForExposure, preferredExposureUnit, routeFormulationChoice, canonicalExposureRoute, exposureFormulationLabel, isMethylphenidate } from "@/lib/pharma/dose-selection";
 import { assignDose, usePatientWorkspace, usePatientMutate } from "@/lib/db/patients";
 
@@ -48,6 +51,12 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const unit=product.kind==="liquido"?"mL":"unidades";
   const conversion=v.unit&&mass>0?convertProductDose(product,mass,v.unit,["mg","g","µg","mcg"].includes(v.unit)?unit:"mg"):null;
   const curves = ws.curves.filter((c) => c.substance_id === v.substance_id);
+  const pharmacology=sub?substanceRowToLegacy(sub,ws):null;
+  const previewLog=doseRowToLog({...blank(),...v} as DoseRow);
+  const linkedCurve=pharmacology?matchCurveProfile(pharmacology,previewLog):null;
+  const linkedPk=pharmacology?visualPkProxyForDose(pharmacology,previewLog):null;
+  const linkedPhases=linkedCurve?configuredEffectWindow(linkedCurve):null;
+  const linkedPd=ws.pdProfiles.filter(p=>p.substance_id===v.substance_id&&(!p.curve_profile_id||p.curve_profile_id===linkedCurve?.id));
   const alcohol = isAlcoholSubstance(sub?.name ?? v.substance_name);
   const ethanol = alcohol ? calculateAlcoholEthanol(v.alcohol_consumed_volume_ml ?? null, v.alcohol_abv_percent ?? null) : null;
 
@@ -146,6 +155,15 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
             {!v.formulation_id&&<Input aria-label="Descrição da apresentação" value={v.formulation??""} onChange={e=>set({formulation:e.target.value})}/>}
             {selectedProduct&&conversion?.value!=null&&!v.is_unknown_dose&&<p className="mt-2 text-xs">Conversão da quantidade registrada · {Number(conversion.value.toPrecision(5))} {["mg","g","µg","mcg"].includes(v.unit??"")?unit:"mg"}. {conversion.reason}</p>}
           </Field>
+          {v.substance_id&&<div data-testid="dose-linked-profile" className="rounded-lg border bg-muted/25 p-2 text-xs md:col-span-2">
+            <strong>Integração farmacológica desta administração</strong>
+            <p className="mt-1">{linkedCurve
+             ? "Perfil compatível: "+(linkedCurve.label||linkedCurve.formulation||linkedCurve.route)+"."
+             : "Sem perfil PK/PD unívoco para esta via, formulação e liberação. Os registros permanecem válidos, mas o gráfico exigirá conferir o vínculo."}</p>
+            {linkedCurve&&<p>PK relativa visual: {linkedPk?"Tmax/t½ suficientes para proxy ilustrativo":"parâmetros incompletos ou modelo não aplicável"}.
+              {" "}Fases de efeitos: {linkedPhases?"onset, subida, pico e offset disponíveis":"cronologia incompleta"}.
+              {" "}Perfis PD específicos compatíveis: {linkedPd.length}. A presença destes campos não implica concentração ou resposta individual validada.</p>}
+          </div>}
           {isMethylphenidate(sub)&&canonicalExposureRoute(v.route||"")==="intranasal"&&
             <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-xs md:col-span-2">
               <strong>Metilfenidato de comprimido IR por via intranasal (não aprovada).</strong> A via é apenas documental.
