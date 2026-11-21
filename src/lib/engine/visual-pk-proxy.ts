@@ -21,7 +21,7 @@ export function visualPkProxyForDose(substance: Substance, log: DoseLog): Visual
   const text=(profile.label+" "+profile.formulation+" "+substance.name+" "+substance.generic).toLowerCase();
   if (/metilfenidat|methylphenidat/.test(text)
     && /intranasal|nasal/i.test(log.route)
-    && /dailymed|medicines\\.org\\.uk/i.test(profile.source)) return null;
+    && /dailymed|medicines\.org\.uk/i.test(profile.source)) return null;
   // Retain the existing prohibition against treating community subjective tables
   // as human plasma PK evidence.
   if (/psychonautwiki|erowid|tripsit|reddit/i.test(profile.source)) return null;
