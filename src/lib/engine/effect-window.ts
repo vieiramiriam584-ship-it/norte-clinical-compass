@@ -31,7 +31,13 @@ export function effectWindows(log: DoseLog, sub: Substance, models: PdModel[]): 
       ? "Fases documentadas para este efeito na ficha." : "Cronologia qualitativa da apresentação registrada.",
     onset: m.onset, peak: m.comeUpEnd, plateauEnd: m.peakEnd, end: m.offsetEnd
   })).filter(w => [w.onset,w.peak,w.plateauEnd,w.end].every(Number.isFinite) && w.onset >= 0 && w.peak >= w.onset && w.plateauEnd >= w.peak && w.end >= w.plateauEnd);
-  if (documented.length) return [...new Map(documented.map(w=>[w.label,w])).values()];
+  if (documented.length) {
+    // Keep the evidence-backed effect models primary, and offer the purely visual drawing
+    // separately for the supported oral fallback profiles. Never replace real timelines.
+    const documentedUnique=[...new Map(documented.map(w=>[w.label,w])).values()];
+    const illustrations=effectWindows(log,sub,[]).filter(w=>Boolean(w.schematic));
+    return [...documentedUnique,...illustrations];
+  }
   if (!/^(oral|vo|per os)$/i.test(log.route.trim())) return [];
   const name = [sub.name, sub.generic, log.formulation].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const modified = /\b(xr|xl|er|la|sr|cr|dr|oros)\b|prolongad|estendid|extended|sustained|retard|modificad|concerta/.test(name);
