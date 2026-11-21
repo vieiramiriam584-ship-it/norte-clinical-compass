@@ -98,7 +98,7 @@ function baseEffectWindows(log: DoseLog, sub: Substance, models: PdModel[]): Eff
  * are available. Only the visual shape is modeled; clinical evidence is separate.
  */
 export function configuredEffectWindow(profile:CurveProfile):EffectWindow|null {
-  const middle=(a:number|null,b:number|null):number|null=>
+  const middle=(a:number|null|undefined,b:number|null|undefined):number|null=>
     a==null||b==null?null:(a+b)/2;
   const onset=middle(profile.effectOnsetMin,profile.effectOnsetMax);
   const comeup=middle(profile.comeUpDurationMin,profile.comeUpDurationMax);
