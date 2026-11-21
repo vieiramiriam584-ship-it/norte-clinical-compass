@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Layers, Rows3 } from "lucide-react";
 import { effectPhase, lastEffectMinute, type EffectWindow } from "@/lib/engine/effect-window";
+import { schematicHeight, schematicPeakMinute } from "@/lib/engine/effect-schematic";
 import { fitTimes, fractionAt, type TimeRange } from "@/lib/engine/chart-navigation";
 import { PlotSurface, TimeAxis, TimeControls, TimeMarker, clock, stamp } from "./TimeNavigation";
 
@@ -8,11 +9,28 @@ export type EffectDose = { id:string; substanceId?:string; name:string; at:numbe
 const MIN = 60000;
 const keyOf = (d:EffectDose) => d.substanceId??d.name;
 const marker = (x:number,y:number,color:string,label:string) => <line x1={x} x2={x} y1={y-0.1} y2={y+0.1} strokeWidth="6" strokeLinecap="round" vectorEffect="non-scaling-stroke" stroke={color}><title>{label}</title></line>;
-const timelineFit = (doses:EffectDose[],anchor:number) => fitTimes(doses.flatMap(d=>[d.at,...d.windows.map(w=>d.at+lastEffectMinute(w)*MIN)]),anchor);
+const timelineFit = (doses:EffectDose[],anchor:number,pick:(d:EffectDose)=>EffectWindow|undefined=(d)=>d.windows[0]) => fitTimes(doses.flatMap(d=>[d.at,...(pick(d)?[d.at+lastEffectMinute(pick(d)!)*MIN]:[])]),anchor);
 const noWindow = (d:EffectDose) => /venlafax/i.test(d.name) ? "Resposta antidepressiva acompanhada ao longo de semanas" : "Horário registrado · sem janela de efeito para esta apresentação";
 
 function WindowTrace({w,minutes,base,top,color}:{w:EffectWindow;minutes:(m:number)=>number;base:number;top:number;color:string}) {
   const stroke={stroke:color,fill:"none",strokeWidth:2.6,vectorEffect:"non-scaling-stroke"} as const;
+  if (w.schematic) {
+    const anchors=w.schematic.points,last=anchors.at(-1)?.[0]??0;
+    const samples=Array.from({length:241},(_,i)=>last*i/240);
+    const values=samples.map(m=>({m,y:base-(base-top)*(schematicHeight(anchors,m)??0)}));
+    const line=values.map((p,i)=>(i===0?"M ":"L ")+minutes(p.m)+" "+p.y).join(" ");
+    const area=line+" L "+minutes(last)+" "+base+" L "+minutes(0)+" "+base+" Z";
+    const peak=schematicPeakMinute(anchors);
+    const peakX=minutes(peak);
+    return <g data-schematic-curve="illustrative" aria-label={"Curva visual ilustrativa de "+w.label}>
+      <title>{w.schematic.explanation}</title>
+      <path d={area} fill={color} opacity=".09"/>
+      <path d={line} {...stroke} strokeWidth="2.8" strokeDasharray="6 3"/>
+      <circle cx={peakX} cy={top} r="4" fill={color} stroke="var(--background)" strokeWidth="2" vectorEffect="non-scaling-stroke">
+        <title>{"Ápice do desenho "+Math.floor(peak/60)+" h "+String(peak%60).padStart(2,"0")+" min após dose; NÃO é Tmax nem pico clínico medido"}</title>
+      </circle>
+    </g>;
+  }
   if(w.observedAt?.length) {
     const y=(top+base)/2;
     return <g><line x1={minutes(w.observedAt[0])} x2={minutes(w.observedAt[w.observedAt.length-1])} y1={y} y2={y} {...stroke} strokeWidth="1" strokeDasharray="3 5"/>
@@ -50,10 +68,15 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
   const [hidden,setHidden]=useState<string[]>([]),[isolated,setIsolated]=useState("");
   const [separate,setSeparate]=useState(false);
   const [endpoint,setEndpoint]=useState<Record<string,string>>({});
+  const [viewMode,setViewMode]=useState<"curvas"|"faixas">("curvas");
   const groups=[...new Map(doses.map(d=>[keyOf(d),d])).values()];
-  const labels=(d:EffectDose)=>d.windows.find(w=>w.label===endpoint[keyOf(d)])??d.windows[0];
+  const labels=(d:EffectDose)=>{
+    const chosen=d.windows.find(w=>w.label===endpoint[keyOf(d)]);
+    if(chosen && (viewMode==="curvas"||!chosen.schematic))return chosen;
+    return (viewMode==="curvas"?d.windows.find(w=>w.schematic):d.windows.find(w=>!w.schematic))??d.windows[0];
+  };
   const shown=doses.filter(d=>!hidden.includes(keyOf(d))&&(!isolated||isolated===d.id));
-  const fit=timelineFit(shown,isolated&&shown.length?shown[0].at:anchor), range=manual??fit;
+  const fit=timelineFit(shown,isolated&&shown.length?shown[0].at:anchor,labels), range=manual??fit;
   const shownKeys=groups.filter(g=>shown.some(d=>keyOf(d)===keyOf(g))).map(keyOf);
   const cursor=hover??pinned??anchor;
   const n=shownKeys.length;
@@ -63,9 +86,12 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
   const pick=(t:number)=>{setPinned(t);setHover(null);select(t);};
   return <section aria-label="Linha do tempo dos efeitos" className="mt-4 min-w-0 space-y-3 rounded-xl border bg-card p-3 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-2">
-      <div><h2 className="text-xl font-semibold">Linha do tempo dos efeitos</h2><p className="mt-1 text-xs text-muted-foreground">Leia a duração pela largura. Nas faixas de referência, o trecho plano marca o intervalo entre o início e o término possíveis. As alturas separam os medicamentos.</p></div>
+      <div><h2 className="text-xl font-semibold">Linha do tempo dos efeitos</h2><p className="mt-1 text-xs text-muted-foreground">{viewMode==="curvas"?"Traços pontilhados: formatos visuais ilustrativos, NÃO evolução PK/PD prevista nem percentuais medidos. Outros medicamentos mantêm faixas clínicas quando não há desenho.":"Faixas clínicas: leia a duração pela largura; trechos planos marcam intervalos possíveis, NÃO platôs de intensidade."} As alturas organizam a visualização.</p></div>
+      <div className="flex flex-wrap gap-2">
+      <button type="button" aria-pressed={viewMode==="curvas"} className="rounded border px-2 py-1.5 text-xs" onClick={()=>{setViewMode(viewMode==="curvas"?"faixas":"curvas");setEndpoint({});setManual(null);setHover(null);}}>
+        {viewMode==="curvas"?"Exibir faixas clínicas":"Exibir curvas visuais"}</button>
       <button type="button" aria-pressed={separate} className="flex items-center gap-1.5 rounded border px-2 py-1.5 text-xs" onClick={()=>setSeparate(!separate)}>
-        {separate?<Layers size={14}/>:<Rows3 size={14}/>} {separate?"Sobrepor medicamentos":"Separar medicamentos"}</button>
+        {separate?<Layers size={14}/>:<Rows3 size={14}/>} {separate?"Sobrepor medicamentos":"Separar medicamentos"}</button></div>
     </div>
     <div className="flex flex-wrap gap-1.5">{groups.map(g=>{
       const k=keyOf(g),active=!hidden.includes(k);
@@ -102,11 +128,12 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <label className="flex min-w-0 items-center gap-2">Tomada
           <select className="max-w-[55vw] rounded border bg-background px-1 py-1 sm:max-w-80" value={isolated}
-            onChange={e=>{const id=e.target.value,d=doses.find(x=>x.id===id);setIsolated(id);setManual(d?timelineFit([d],d.at):null);setHover(null);}}>
+            onChange={e=>{const id=e.target.value,d=doses.find(x=>x.id===id);setIsolated(id);setManual(d?timelineFit([d],d.at,labels):null);setHover(null);}}>
             <option value="">Todas as tomadas</option>{doses.filter(d=>!hidden.includes(keyOf(d))).map(d=><option value={d.id} key={d.id}>{d.name} · {d.amount} · {stamp(d.at)}</option>)}</select></label>
         <span className="text-muted-foreground">Arraste para percorrer. Use a roda ou a pinça para ampliar.</span>
       </div></>}
-    {shown.some(d=>labels(d)?.label==="Analgesia · dose única")&&<p className="text-xs text-muted-foreground"><strong>Metadona.</strong> A faixa resume a analgesia de dose única. A depressão respiratória pode atingir o pico mais tarde e persistir além dessa janela.</p>}
+    {shown.some(d=>d.windows.some(w=>w.label==="Analgesia · dose única"))&&<p className="text-xs text-muted-foreground"><strong>Metadona:</strong> a analgesia de dose única (4–8 h) difere da manutenção da abstinência com dose diária individualizada e estabilizada (objetivo de 24 h). O traço visual de 36 h não prediz eficácia de 10 mg, nem exclui depressão respiratória tardia.</p>}
+    {shown.some(d=>Boolean(labels(d)?.schematic))&&<p className="text-xs font-medium text-muted-foreground" data-testid="schematic-disclaimer">⚠ Curvas pontilhadas usam pontos exemplificativos das imagens, não parâmetros clínicos. O ápice assinalado é gráfico: não confundir com Cmax plasmática, duração real de efeito ou segurança. Para a janela de evidência, use “Exibir faixas clínicas”.</p>}
     {!shown.length?<p className="text-sm text-muted-foreground">{doses.length?"Selecione um medicamento para ver suas tomadas.":"Nenhuma tomada neste período."}</p>:<>
       <div className="flex flex-wrap items-center gap-2 border-t pt-3"><strong className="text-sm">Leitura em {stamp(cursor)}</strong>
         {pinned!==null&&<button type="button" className="text-xs text-primary underline" onClick={()=>{setPinned(null);setHover(null);if(onReset)onReset();else select(anchor);}}>Voltar à referência</button>}</div>
