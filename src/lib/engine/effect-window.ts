@@ -36,7 +36,7 @@ function baseEffectWindows(log: DoseLog, sub: Substance, models: PdModel[]): Eff
     // Keep the evidence-backed effect models primary, and offer the purely visual drawing
     // separately for the supported oral fallback profiles. Never replace real timelines.
     const documentedUnique=[...new Map(documented.map(w=>[w.label,w])).values()];
-    const illustrations=effectWindows(log,sub,[]).filter(w=>Boolean(w.schematic));
+    const illustrations=baseEffectWindows(log,sub,[]).filter(w=>Boolean(w.schematic));
     return [...documentedUnique,...illustrations];
   }
   if (!/^(oral|vo|per os)$/i.test(log.route.trim())) return [];
