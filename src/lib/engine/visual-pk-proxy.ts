@@ -1,0 +1,35 @@
+import type { CurveProfile, DoseLog, Substance } from "@/lib/pharma/types";
+import { matchCurveProfile, relativeCurveAt } from "@/lib/pharma/curve-engine";
+import { validateCurveProfile } from "@/lib/pharma/pharmacology-validation";
+
+/** Read-only visual fallback. NEVER feed these values to clinical risk/interaction
+ * estimators or label them as measured pharmacokinetic concentrations.
+ */
+export interface VisualPkProxy {
+  substance: Substance;
+  profile: CurveProfile;
+  startMs: number;
+  notice: string;
+}
+export function visualPkProxyForDose(substance: Substance, log: DoseLog): VisualPkProxy | null {
+  const profile=matchCurveProfile(substance,log);
+  if (!profile || !Number.isFinite(Date.parse(log.at))) return null;
+  if (profile.tmaxMin == null || profile.tmaxMax == null ||
+      profile.halfLifeMin == null || profile.halfLifeMax == null ||
+      profile.tmaxMin <= 0 || profile.halfLifeMin <= 0 ||
+      profile.model !== "temporal_proxy" || validateCurveProfile(profile).length) return null;
+  const text=(profile.label+" "+profile.formulation+" "+substance.name+" "+substance.generic).toLowerCase();
+  if (/metilfenidat|methylphenidat/.test(text)
+    && /intranasal|nasal/i.test(log.route)
+    && /dailymed|medicines\\.org\\.uk/i.test(profile.source)) return null;
+  // Retain the existing prohibition against treating community subjective tables
+  // as human plasma PK evidence.
+  if (/psychonautwiki|erowid|tripsit|reddit/i.test(profile.source)) return null;
+  return {
+    substance,profile,startMs:Date.parse(log.at),
+    notice:"Proxy gráfico parametrizado pelos intervalos cadastrados de Tmax e t½. Não é concentração medida nem PK quantitativa validada. Sem Ka, a subida é uma hipótese de interpolação."
+  };
+}
+export function visualPkProxyValue(p: VisualPkProxy, atMs: number): number {
+  return relativeCurveAt(p.profile,(atMs-p.startMs)/60_000);
+}
