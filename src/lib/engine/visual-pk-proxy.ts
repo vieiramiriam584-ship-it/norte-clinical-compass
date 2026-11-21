@@ -1,5 +1,5 @@
 import type { CurveProfile, DoseLog, Substance } from "@/lib/pharma/types";
-import { matchCurveProfile, relativeCurveAt } from "@/lib/pharma/curve-engine";
+import { matchVisualCurveProfile, relativeCurveAt } from "@/lib/pharma/curve-engine";
 import { validateCurveProfile } from "@/lib/pharma/pharmacology-validation";
 
 /** Read-only visual fallback. NEVER feed these values to clinical risk/interaction
@@ -12,7 +12,7 @@ export interface VisualPkProxy {
   notice: string;
 }
 export function visualPkProxyForDose(substance: Substance, log: DoseLog): VisualPkProxy | null {
-  const profile=matchCurveProfile(substance,log);
+  const profile=matchVisualCurveProfile(substance,log);
   if (!profile || !Number.isFinite(Date.parse(log.at))) return null;
   if (profile.tmaxMin == null || profile.tmaxMax == null ||
       profile.halfLifeMin == null || profile.halfLifeMax == null ||
