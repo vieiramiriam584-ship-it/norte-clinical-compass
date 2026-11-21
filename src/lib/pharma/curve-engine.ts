@@ -179,6 +179,27 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
   return candidates[0] ?? null;
 }
 
+
+/** A separate, READ-ONLY match for visual graphs. This is never used to select
+ * a profile for clinical interaction inference, PK concentration, or dosing.
+ */
+export function matchVisualCurveProfile(substance: Substance, log: DoseLog): CurveProfile | null {
+  const strict=matchCurveProfile(substance,log);
+  if(strict)return strict;
+  if(log.structuredProduct)return null;
+  const route=canonicalRoute(log.route);
+  if(!route)return null;
+  const sameRoute=(substance.curveProfiles??[]).filter(p=>
+    canonicalRoute(p.route)===route &&
+    (!log.formulationId||!p.formulationId||p.formulationId===log.formulationId));
+  if(sameRoute.length!==1)return null;
+  const sole=sameRoute[0]!;
+  if(!log.formulation)return validateCurveProfile({...sole,model:"temporal_proxy",superpositionValidated:false}).length===0?sole:null;
+  if(releaseFamily(log.formulation)!=="unknown"||!formulationsCompatible(sole,log))return null;
+  if(/\b(xr|er|sr|dr|oros|cr|xl|ir)\b/i.test(log.formulation))return null;
+  return validateCurveProfile({...sole,model:"temporal_proxy",superpositionValidated:false}).length===0?sole:null;
+}
+
 function doseAmplitude(profile: CurveProfile, log: DoseLog): { amplitude: number; applied: boolean; message: string } {
   if (profile.doseScaling !== "proportional_in_range") {
     return { amplitude: 1, applied: false, message: profile.doseScaling === "not_estimable" ? "Dose/exposição não estimável; quantidade apenas descritiva." : "Curva somente temporal; quantidade apenas descritiva, sem escala de amplitude." };

@@ -2,7 +2,8 @@ import { ProductExposure } from "@/components/curves/ProductExposure";
 import { PlotSurface, TimeControls } from "@/components/curves/TimeNavigation";
 import { fitTimes, type TimeRange } from "@/lib/engine/chart-navigation";
 import { EffectTimeline } from "@/components/curves/EffectTimeline";
-import { effectWindows, temporalProxy } from "@/lib/engine/effect-window";
+import { effectWindows } from "@/lib/engine/effect-window";
+import { visualPkProxyForDose } from "@/lib/engine/visual-pk-proxy";
 import { PotentialSummary } from "@/components/curves/EffectAtlas";
 import { effectsAt } from "@/lib/engine/effect-atlas";
 import { MedicationLanes, type MedicationLane } from "@/components/curves/MedicationLanes";
@@ -23,7 +24,7 @@ import { AssessmentView } from "@/components/interactions/AssessmentView";
 import { assessCombination } from "@/lib/engine/interactions";
 import { modeledPeakMinutes } from "@/lib/pharma/pk-models";
 import { DoseDialog } from "@/components/doses/DoseDialog";
-import { estimateCurve, relativeCurveAt, phaseAt } from "@/lib/pharma/curve-engine";
+import { relativeCurveAt, phaseAt } from "@/lib/pharma/curve-engine";
 import { exposureVisibility } from "@/lib/engine/exposure-visibility";
 import { SubjectiveTimelineAtCursor } from "@/components/curves/SubjectiveTimelineAtCursor";
 import { CoexposurePanel } from "@/components/interactions/CoexposurePanel";
@@ -129,6 +130,12 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
       const at=Date.parse(d.at), phases=phaseMarkers(data,d.id);
       bounds.push(at);
       if(phases?.tailEndMs!=null) bounds.push(phases.tailEndMs);
+      // Display framing only: include the visual Tmax/t½ proxy tail even when
+      // the strict clinical model is unavailable. Never use this as a risk estimate.
+      const log=data.logs.find(l=>l.id===d.id);
+      const substance=data.substances.find(x=>x.id===log?.substanceId);
+      const proxy=log&&substance?visualPkProxyForDose(substance,log):null;
+      if(proxy)bounds.push(at+(proxy.profile.tmaxMax!+4*proxy.profile.halfLifeMax!)*60_000);
       if(phases?.afterEffectsEndMs!=null) bounds.push(phases.afterEffectsEndMs);
       if(phases?.offsetEndMs!=null) bounds.push(phases.offsetEndMs);
     }
@@ -153,8 +160,8 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
     if (doseCurves.has(d.id)) return [];
     const log = data.logs.find(l=>l.id===d.id);
     const sub = data.substances.find(s=>s.id===log?.substanceId);
-    const est = log && sub ? estimateCurve(sub,log,latestEligibleMs) : null;
-    if (!est || !temporalProxy(est.profile)) return [];
+    const est=log && sub ? visualPkProxyForDose(sub,log) : null;
+    if (!est || est.startMs>latestEligibleMs) return [];
     return [{id:d.id, key:"proxy:"+d.id, est}];
   });
   const peakTimes = [
@@ -342,7 +349,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
                 {(mode==="pk" || mode==="ambos") && visibleAggregates.map(s=><Line key={s.key} yAxisId="pk" dataKey={s.key}
                   name={s.label} stroke={colorBySubstance(s.substanceId)} strokeWidth={3.4} strokeDasharray="11 3"
                   dot={false} isAnimationActive={false}/>)}
-                {mode!=="pd" && approximations.map(a=><Line key={a.key} yAxisId="pk" dataKey={a.key} name={a.est.substance.name+" · aproximação temporal"} stroke={colorBySubstance(a.est.substance.id)} strokeDasharray="8 4" dot={false} isAnimationActive={false}/>)}
+                {mode!=="pd" && approximations.map(a=><Line key={a.key} yAxisId="pk" dataKey={a.key} name={a.est.substance.name+" · proxy PK ilustrativo"} stroke={colorBySubstance(a.est.substance.id)} strokeDasharray="8 4" dot={false} isAnimationActive={false}/>)}
                 {(mode==="pd" || mode==="ambos") && visiblePd.map(m=><Line key={m.key} yAxisId="pk" dataKey={m.key+":relative"} name={m.effect+" · "+m.substanceName} stroke={colorBySubstance(m.substanceId)} strokeWidth={1.5} strokeOpacity={0.68} strokeDasharray="4 4" dot={false} isAnimationActive={false}/>)}
                 {(mode==="pd" || mode==="ambos") && continuity.map(layer=><Line key={layer.key} yAxisId="pk"
                   dataKey={layer.key} name={layer.label} stroke={colorBySubstance(layer.substanceId)}
@@ -357,7 +364,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
               const at=Date.parse(d.at),profile=doseCurves.get(d.id)?.profile??approximations.find(a=>a.id===d.id)?.est.profile;
               const name=d.substance_name+" "+(d.formulation??"");
               return <div key={d.id} className="my-2"><strong>{d.substance_name} · {fmtTick(at)}</strong>
-                {profile?.tmaxMin!=null && profile.tmaxMax!=null?<p>Tmax da ficha: {fmtTick(at+profile.tmaxMin*60000)} a {fmtTick(at+profile.tmaxMax*60000)}. Fonte: {profile.source}.</p>:<p>Sem Tmax específico para esta administração.</p>}
+                {profile?.tmaxMin!=null && profile.tmaxMax!=null?<p>Tmax da ficha: {fmtTick(at+profile.tmaxMin*60000)} a {fmtTick(at+profile.tmaxMax*60000)}. Fonte PK: {profile.source||"não informada (somente proxy ilustrativo)"}.</p>:<p>Sem Tmax específico para esta administração.</p>}
                 {/venlafax/i.test(name)&&/XR|ER|prolongad/i.test(name)&&<p>Referência para cápsula XR oral de 150 mg: Tmax médio de 5,5 h para venlafaxina e 9 h para O-desmetilvenlafaxina. O metabólito tem cronologia própria. <a className="underline" href="https://labeling.pfizer.com/ShowLabeling.aspx?id=100">Bula Effexor XR</a></p>}
               </div>;})}
             <p>O intervalo de Tmax expressa variação no momento do máximo plasmático. A duração de um platô clínico depende da cronologia específica do efeito.</p></details>
@@ -367,11 +374,12 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
             <span>A marca na base indica a administração. Ao isolar uma tomada, a faixa vertical mostra o intervalo de Tmax cadastrado.</span>
             <span>— PK individual (linha sólida)</span>
-            <span>– – Aproximação temporal ou fases de efeito</span>
+            <span>– – Proxy PK de Tmax/t½ cadastrado ou fases PD ilustrativas</span>
             {visibleAggregates.length>0&&<span>— – Superposição PK validada (tracejado longo)</span>}
             {continuity.length>0&&<span>— – Continuidade temporal PD (linha espessa)</span>}
           </div>
-          {visiblePk.length===0 && !visibleAggregates.length && !approximations.length && !visiblePd.length && <p className="mt-2 text-xs text-sev-moderate">Nenhuma curva PK válida para as exposições selecionadas. Pontos coloridos mostram as administrações; confira vínculos, via e perfis. Não inventamos curvas para substâncias sem parâmetros documentados.</p>}
+          {approximations.length>0&&<p className="mt-2 text-xs text-muted-foreground">Proxy temporal ilustrativo (Tmax/t½): utiliza os valores já cadastrados, mesmo sem Ka ou fonte PK quantitativa. Não demonstra concentração plasmática nem valida tempos subjetivos. Fonte e parâmetros do modelo devem ser avaliados separadamente.</p>}
+          {visiblePk.length===0 && !visibleAggregates.length && !approximations.length && !visiblePd.length && <p className="mt-2 text-xs text-sev-moderate">Nenhuma curva desenhável para as exposições selecionadas. Confirme se há uma tomada no intervalo, vínculo da substância, via e formulação compatíveis, e ao menos Tmax/t½ para um proxy visual ou onset/come-up/pico/offset para o traçado de efeitos.</p>}
           <p className="mt-1 text-xs text-muted-foreground">Linha vertical A = {fmtDateTime(new Date(cursorMs).toISOString())}. Cada curva individual usa seu próprio pico como referência (100%). Superposição PK validada pode exceder 100% da dose de referência; o traço PD de continuidade é apenas o envelope temporal, não uma previsão da soma de efeitos.</p>
           {continuity.length>0&&<p className="mt-2 text-xs text-muted-foreground">Doses repetidas detectadas para {continuity.map(x=>x.group[0]!.substanceName+" ("+x.group[0]!.effect+")").join(", ")}: o envelope mostra se a cronologia documentada permanece contínua. Isso não demonstra saturação de receptores nem ausência de aumento de exposição.</p>}
         </>}
@@ -382,7 +390,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
         <Section className="mt-4" title="Interações no instante selecionado" description="As regras farmacológicas documentadas são confrontadas com as administrações, vias, formulações e fases estimadas. Sobreposição temporal não equivale à gravidade clínica.">
           {cursorDoseIds.length===0?<p className="text-sm text-muted-foreground">Nenhuma administração até este instante na janela selecionada.</p>:<AssessmentView res={assessment} review={patient ? {patientId:patient.id, assessments:ws.assessments} : undefined}/>}
           <div className="mt-4 border-t border-border pt-4"><CoexposurePanel referenceTime={cursorMs} doseIds={cursorDoseIds} /></div>
-          {pk.unavailable.length>0 && <p className="mt-3 text-xs text-muted-foreground">Exposições sem perfil farmacocinético adequado continuam incluídas como eventos registrados, mas sua sobreposição quantitativa é inconclusiva.</p>}
+          {pk.unavailable.length>0 && <details className="mt-3 text-xs text-muted-foreground"><summary>Diagnóstico de ligação e PK quantitativa ({pk.unavailable.length} exposições)</summary><p className="mt-1">Um proxy visual pode aparecer acima mesmo quando o modelo quantitativo não é elegível. Isso não libera as mesmas suposições para interações.</p>{pk.unavailable.map(x=><p key={x.doseId}>{x.substanceName} · {fmtTick(Date.parse(x.at))}: {x.reason}</p>)}</details>}
         </Section>
       <Section className="mt-4" title="Exposições e fases no cursor" description="Dose e horário originais; a percentagem é exposição relativa modelada, jamais percentagem de fase clínica.">
         {!doses.length ? <p className="text-sm text-muted-foreground">Sem exposições.</p> : <div className="grid gap-2 sm:grid-cols-2">
