@@ -198,7 +198,7 @@ export function matchVisualCurveProfile(substance: Substance, log: DoseLog): Cur
   const sole=sameRoute[0]!;
   if(!log.formulation)return validateCurveProfile(sole).length===0?sole:null;
   if(releaseFamily(log.formulation)!=="unknown"||!formulationsCompatible(sole,log))return null;
-  if(/\\b(xr|er|sr|dr|oros|cr|xl|ir)\\b/i.test(log.formulation))return null;
+  if(/\b(xr|er|sr|dr|oros|cr|xl|ir)\b/i.test(log.formulation))return null;
   return validateCurveProfile(sole).length===0?sole:null;
 }
 
