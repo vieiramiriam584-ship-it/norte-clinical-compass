@@ -1,4 +1,5 @@
 import type { DoseLog, Substance, CurveProfile } from "@/lib/pharma/types";
+import { matchCurveProfile } from "@/lib/pharma/curve-engine";
 import type { PdModel } from "./curves";
 
 export function temporalProxy(p: CurveProfile) {
@@ -19,10 +20,10 @@ export interface EffectWindow {
   observedAt?: number[];
   otherSources?: { label: string; url: string }[];
   /** Curva exclusivamente gráfica, opcional e NÃO clínica, ancorada nas imagens do usuário. */
-  schematic?: { points: ReadonlyArray<readonly [number,number]>; provenance: "exemplo_visual"; explanation: string };
+  schematic?: { points: ReadonlyArray<readonly [number,number]>; provenance: "exemplo_visual" | "perfil_cadastrado"; explanation: string };
 }
 
-export function effectWindows(log: DoseLog, sub: Substance, models: PdModel[]): EffectWindow[] {
+function baseEffectWindows(log: DoseLog, sub: Substance, models: PdModel[]): EffectWindow[] {
   // A PK citation on its own does not document the duration of a clinical effect.
   const clinicalSources = new Set((sub.curveProfiles??[]).map(p=>p.effectTimelineSource?.trim()).filter(Boolean));
   const eligible = models.filter(m=>m.source?.trim() && (m.kind==="perfil_pd" || clinicalSources.has(m.source.trim())));
@@ -89,6 +90,47 @@ export function effectWindows(log: DoseLog, sub: Substance, models: PdModel[]): 
     onset:120, peak:null, plateauEnd:null,end:null, observedAt:[120,240,480,600,720,840]
   }];
   return [];
+}
+
+/**
+ * Read the SAME saved per-formulation temporal ranges used by the PK editor.
+ * No hardcoded drug-specific curve is needed when onset/come-up/peak/offset
+ * are available. Only the visual shape is modeled; clinical evidence is separate.
+ */
+export function configuredEffectWindow(profile:CurveProfile):EffectWindow|null {
+  const middle=(a:number|null,b:number|null):number|null=>
+    a==null||b==null?null:(a+b)/2;
+  const onset=middle(profile.effectOnsetMin,profile.effectOnsetMax);
+  const comeup=middle(profile.comeUpDurationMin,profile.comeUpDurationMax);
+  const peak=middle(profile.peakDurationMin,profile.peakDurationMax);
+  const offset=middle(profile.offsetDurationMin,profile.offsetDurationMax);
+  const plateau=middle(profile.plateauDurationMin,profile.plateauDurationMax)??0;
+  if ([onset,comeup,peak,offset].some(v=>v===null)||onset!<0||comeup!<=0||peak!<=0||offset!<=0) return null;
+  const peakStart=onset!+comeup!,peakEnd=peakStart+peak!+plateau,end=peakEnd+offset!;
+  const anchors:Array<readonly [number,number]>=[[0,0]];
+  if(onset!>0)anchors.push([onset!,0]);
+  anchors.push([peakStart,1],[peakEnd,1],[end,0]);
+  if(anchors.some((p,i)=>i>0&&p[0]<=anchors[i-1]![0]))return null;
+  const source=profile.effectTimelineSource?.trim()||"Fases cadastradas na ficha; fonte PD não informada";
+  return {
+    label:"Curva de fases cadastradas · "+(profile.label||profile.formulation||profile.route),
+    source,detail:"Onset, come-up, duração do pico, platô opcional e offset calculados diretamente dos valores min/máx da ficha (ponto médio). A altura é APENAS um índice visual normalizado, não PK, ocupação, intensidade individual ou garantia de efeito. Os efeitos residuais e a duração terapêutica são indicadores distintos.",
+    onset:onset!,peak:peakStart,plateauEnd:peakEnd,end,
+    schematic:{provenance:"perfil_cadastrado",
+      explanation:"Traçado configurado na própria ficha, não derivado de Cmax nem t½. A forma só representa os tempos das fases declaradas.",
+      points:anchors
+    }
+  };
+}
+
+export function effectWindows(log:DoseLog,sub:Substance,models:PdModel[]):EffectWindow[] {
+  const documented=baseEffectWindows(log,sub,models);
+  const profile=matchCurveProfile(sub,log);
+  const saved=profile?configuredEffectWindow(profile):null;
+  // Preserve all original clinical endpoints. When a profile is filled,
+  // its schematic takes priority over any hardcoded reference drawing.
+  const first=profile?[...documented.filter(w=>!w.schematic),...(saved?[saved]:[]),...documented.filter(w=>w.schematic)]:documented;
+  return first;
 }
 
 export function lastEffectMinute(w:EffectWindow) {
