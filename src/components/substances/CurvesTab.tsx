@@ -43,7 +43,10 @@ export function CurvesTab({ substanceId, curves, pdProfiles, formulations }: { s
   const preview = curves.find((c) => c.id === previewId) ?? curves[0];
   const points = useMemo(() => {
     if (!preview) return [];
-    const p = curveRowToProfile(preview);
+    const original=curveRowToProfile(preview);
+    // A missing advanced Ka is not a reason to hide an exploratory Tmax/t½ plot.
+    // This copy is for preview only; the selected quantitative model stays saved.
+    const p={...original,model:"temporal_proxy" as const,superpositionValidated:false};
     if (validateCurveProfile(p).length || p.tmaxMin == null || p.tmaxMax == null || p.halfLifeMin == null || p.halfLifeMax == null) return [];
     const end = p.tmaxMax + 4 * p.halfLifeMax;
     return Array.from({ length: 121 }, (_, i) => { const t = (end * i) / 120; return { h: +(t / 60).toFixed(2), central: relativeCurveAt(p, t, 1, "central"), low: relativeCurveAt(p, t, 1, "low"), high: relativeCurveAt(p, t, 1, "high") }; });
