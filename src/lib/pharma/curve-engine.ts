@@ -187,7 +187,7 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
       canonicalRoute(p.route)===route &&
       (!log.formulationId||!p.formulationId||p.formulationId===log.formulationId));
     if (sameRoute.length===1 && formulationsCompatible(sameRoute[0]!,log)
-      && !/\\b(xr|er|sr|dr|oros|cr|xl|ir)\\b/i.test(log.formulation)
+      && !/\b(xr|er|sr|dr|oros|cr|xl|ir)\b/i.test(log.formulation)
       && validateCurveProfile(sameRoute[0]!).length===0) return sameRoute[0]!;
   }
   return null;
