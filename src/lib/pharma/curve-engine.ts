@@ -150,8 +150,10 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
     const candidates = (substance.curveProfiles ?? []).filter(p => canonicalRoute(p.route) === route);
     if (candidates.length !== 1) return null; // Even a placeholder XR profile makes formulation ambiguous.
     const candidate = candidates[0]!;
-    return candidate.source && candidate.tmaxMin != null && candidate.halfLifeMin != null &&
-      validateCurveProfile(candidate).length === 0 ? candidate : null;
+    // A unique route-specific draft must remain usable for the *visual* timeline
+    // even before quantitative PK evidence is reviewed. estimateCurve and
+    // quantitativeProfileReason retain their independent scientific gates.
+    return validateCurveProfile(candidate).length === 0 ? candidate : null;
   }
 
   const logRelease = releaseFamily(log.formulation);
@@ -175,8 +177,20 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
       (logRelease === "unknown" && exactFormulation && explicitlyImmediatePowder);
   });
 
-  if (candidates.length !== 1) return null;
-  return candidates[0] ?? null;
+  if (candidates.length === 1) return candidates[0] ?? null;
+  // Historical dose records sometimes contain only a generic presentation
+  // ("Comprimido") while the one registered profile is "Comprimido IR".
+  // This fallback is permitted ONLY for a unique route-specific candidate,
+  // with no explicit release contradiction. A second IR/XR candidate disables it.
+  if (candidates.length === 0 && logRelease === "unknown" && !log.structuredProduct) {
+    const sameRoute=(substance.curveProfiles??[]).filter(p=>
+      canonicalRoute(p.route)===route &&
+      (!log.formulationId||!p.formulationId||p.formulationId===log.formulationId));
+    if (sameRoute.length===1 && formulationsCompatible(sameRoute[0]!,log)
+      && !/\\b(xr|er|sr|dr|oros|cr|xl|ir)\\b/i.test(log.formulation)
+      && validateCurveProfile(sameRoute[0]!).length===0) return sameRoute[0]!;
+  }
+  return null;
 }
 
 function doseAmplitude(profile: CurveProfile, log: DoseLog): { amplitude: number; applied: boolean; message: string } {
