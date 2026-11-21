@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {buildReferenceSubstances} from "@/lib/pharma/catalog-seeds";
-import {matchCurveProfile,quantitativeProfileReason} from "@/lib/pharma/curve-engine";
+import {matchCurveProfile,matchVisualCurveProfile,quantitativeProfileReason} from "@/lib/pharma/curve-engine";
 import {visualPkProxyForDose,visualPkProxyValue} from "@/lib/engine/visual-pk-proxy";
 import {configuredEffectWindow,effectWindows} from "@/lib/engine/effect-window";
 import {temporalDisplayPair,timeUnitsOf,validateTemporalRanges} from "@/lib/pharma/temporal-ranges";
@@ -27,7 +27,8 @@ const log: DoseLog={id:"dose1",substanceId:sub.id,substanceName:"Clonidina IR",a
 
 describe("Clonidina: dados preenchidos não podem desaparecer do gráfico",()=>{
  it("aceita uma única formulação via oral sem inventar PK validada",()=>{
-  expect(matchCurveProfile(sub,log)?.id).toBe(profile.id);
+  expect(matchCurveProfile(sub,log)).toBeNull();
+  expect(matchVisualCurveProfile(sub,log)?.id).toBe(profile.id);
   const proxy=visualPkProxyForDose(sub,log);
   expect(proxy?.profile.tmaxMin).toBe(90);
   expect(proxy?.profile.halfLifeMax).toBe(900);
