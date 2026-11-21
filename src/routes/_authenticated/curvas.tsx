@@ -130,6 +130,12 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
       const at=Date.parse(d.at), phases=phaseMarkers(data,d.id);
       bounds.push(at);
       if(phases?.tailEndMs!=null) bounds.push(phases.tailEndMs);
+      // Display framing only: include the visual Tmax/t½ proxy tail even when
+      // the strict clinical model is unavailable. Never use this as a risk estimate.
+      const log=data.logs.find(l=>l.id===d.id);
+      const substance=data.substances.find(x=>x.id===log?.substanceId);
+      const proxy=log&&substance?visualPkProxyForDose(substance,log):null;
+      if(proxy)bounds.push(at+(proxy.profile.tmaxMax!+4*proxy.profile.halfLifeMax!)*60_000);
       if(phases?.afterEffectsEndMs!=null) bounds.push(phases.afterEffectsEndMs);
       if(phases?.offsetEndMs!=null) bounds.push(phases.offsetEndMs);
     }
