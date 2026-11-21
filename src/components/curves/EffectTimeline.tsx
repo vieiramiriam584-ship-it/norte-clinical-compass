@@ -52,7 +52,7 @@ export function EffectTimeline({doses,anchor,now,select}:{doses:EffectDose[];anc
   const groups=[...new Map(doses.map(d=>[keyOf(d),d])).values()];
   const labels=(d:EffectDose)=>d.windows.find(w=>w.label===endpoint[keyOf(d)])??d.windows[0];
   const shown=doses.filter(d=>!hidden.includes(keyOf(d))&&(!isolated||isolated===d.id));
-  const fit=timelineFit(shown,anchor), range=manual??fit;
+  const fit=timelineFit(shown,isolated&&shown.length?shown[0].at:anchor), range=manual??fit;
   const shownKeys=groups.filter(g=>shown.some(d=>keyOf(d)===keyOf(g))).map(keyOf);
   const cursor=hover??pinned??anchor;
   const n=shownKeys.length;

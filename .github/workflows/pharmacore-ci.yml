@@ -18,6 +18,19 @@ jobs:
         run: bunx tsc --noEmit
       - name: Unit tests
         run: bun run test
+      - name: Check chart wheel, pinch, drag and tap in Chromium
+        env:
+          CURVE_TEST_BUNDLE: ${{ runner.temp }}/clinical-curves.js
+          CURVE_TEST_ARTIFACTS: ${{ runner.temp }}/clinical-curves
+        run: |
+          bun build scripts/chart-browser/fixture.tsx --target browser --minify --define 'process.env.NODE_ENV="production"' --outfile "$CURVE_TEST_BUNDLE"
+          python -m pip install --quiet playwright==1.56.0
+          python scripts/chart-browser/check.py
+      - name: Keep chart screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: clinical-chart-views
+          path: ${{ runner.temp }}/clinical-curves/*.png
   product-storage:
     runs-on: ubuntu-latest
     services:
@@ -34,3 +47,4 @@ jobs:
         env:
           PGPASSWORD: test
         run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f scripts/sql/test-product-storage.sql
+

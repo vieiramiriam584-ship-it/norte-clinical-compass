@@ -86,7 +86,7 @@ export function effectPhase(w: EffectWindow, minutes: number) {
   return minutes < w.end ? "declínio estimado" : "após o fim central estimado";
 }
 // Cubic interpolation has zero slope at each junction. Only complete windows
-// have a normalized amplitude. Partial windows appear as time markers.
+// have a normalized phase height. Range and observation displays have no amplitude.
 export function effectHeight(w: EffectWindow, m: number) {
   if (w.peak === null || w.plateauEnd === null || w.end === null || m < w.onset || m > w.end) return null;
   const smooth = (v: number) => v*v*(3-2*v);

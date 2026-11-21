@@ -18,7 +18,7 @@ export function PlotSurface(props:SurfaceProps) {
   const ref=useRef<HTMLDivElement>(null);
   const settings=useRef(props);
   settings.current=props;
-  useEffect(()=>{ if (ref.current) return bindTimeGestures(ref.current,()=>settings.current); },[]);
+  useEffect(()=>ref.current ? bindTimeGestures(ref.current,()=>settings.current) : undefined,[]);
   const {range,fit,onView,onHover,onPick,cursor}=props;
   return <div ref={ref} role="slider" aria-label={props.label} aria-valuemin={range.start} aria-valuemax={range.end}
     aria-valuenow={Math.min(range.end,Math.max(range.start,cursor))} aria-valuetext={stamp(cursor)} tabIndex={0}
