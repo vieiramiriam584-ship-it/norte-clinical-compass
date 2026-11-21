@@ -71,6 +71,10 @@ describe("curvas visuais normalizadas, separadas da evidência clínica",()=>{
     expect(m.detail).toMatch(/NÃO estima concentração/);
     expect(windowFor("Metadona","intravenosa")).toEqual([]);
     expect(windowFor("Clonazepam","sublingual")).toEqual([]);
+    const pd={kind:"perfil_pd",effect:"Sedação",source:"Estudo humano",onset:25,comeUpEnd:85,peakEnd:220,offsetEnd:420} as PdModel;
+    const combined=effectWindows({route:"oral"} as DoseLog,{name:"Clonazepam"} as Substance,[pd]);
+    expect(combined[0]?.label).toBe("Sedação");
+    expect(combined.some(w=>Boolean(w.schematic))).toBe(true);
   });
   it("faz subida e descida contínuas, sem saltos nem extrapolação da cauda",()=>{
     for(const drug of ["Metadona","Clonazepam"]){
