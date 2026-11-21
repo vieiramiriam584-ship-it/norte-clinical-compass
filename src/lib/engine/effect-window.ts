@@ -1,5 +1,5 @@
 import type { DoseLog, Substance, CurveProfile } from "@/lib/pharma/types";
-import { matchCurveProfile } from "@/lib/pharma/curve-engine";
+import { matchVisualCurveProfile } from "@/lib/pharma/curve-engine";
 import type { PdModel } from "./curves";
 
 export function temporalProxy(p: CurveProfile) {
@@ -125,7 +125,7 @@ export function configuredEffectWindow(profile:CurveProfile):EffectWindow|null {
 
 export function effectWindows(log:DoseLog,sub:Substance,models:PdModel[]):EffectWindow[] {
   const documented=baseEffectWindows(log,sub,models);
-  const profile=matchCurveProfile(sub,log);
+  const profile=matchVisualCurveProfile(sub,log);
   const saved=profile?configuredEffectWindow(profile):null;
   // Preserve all original clinical endpoints. When a profile is filled,
   // its schematic takes priority over any hardcoded reference drawing.
