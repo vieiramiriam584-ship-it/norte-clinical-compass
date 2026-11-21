@@ -44,7 +44,7 @@ export function CurvesTab({ substanceId, curves, pdProfiles, formulations }: { s
   const points = useMemo(() => {
     if (!preview) return [];
     const p = curveRowToProfile(preview);
-    if (!p.source?.trim() || validateCurveProfile(p).length || p.tmaxMax == null || p.halfLifeMax == null) return [];
+    if (validateCurveProfile(p).length || p.tmaxMin == null || p.tmaxMax == null || p.halfLifeMin == null || p.halfLifeMax == null) return [];
     const end = p.tmaxMax + 4 * p.halfLifeMax;
     return Array.from({ length: 121 }, (_, i) => { const t = (end * i) / 120; return { h: +(t / 60).toFixed(2), central: relativeCurveAt(p, t, 1, "central"), low: relativeCurveAt(p, t, 1, "low"), high: relativeCurveAt(p, t, 1, "high") }; });
   }, [preview]);
@@ -81,8 +81,8 @@ export function CurvesTab({ substanceId, curves, pdProfiles, formulations }: { s
                   <Line dataKey="low" stroke="var(--pk)" strokeOpacity={0.35} dot={false} strokeDasharray="4 3" name="limite inferior" />
                 </LineChart>
               </ResponsiveContainer></div>
-            ) : <p className="text-sm text-muted-foreground">Perfil ainda não elegível para curva plasmática: registre Tmax, meia-vida, via/formulação e fonte PK verificável. Dados parciais permanecem salvos.</p>}
-            <p className="mt-1 text-xs text-muted-foreground">Exposição relativa modelada — não é concentração plasmática.</p>
+            ) : <p className="text-sm text-muted-foreground">Prévia indisponível: confira Tmax/t½ completos, via, formulação e validade do modelo. Para um proxy temporal basta selecionar “Proxy temporal”; para PK quantitativa são necessários Ka, modelo e fonte. Dados parciais permanecem salvos.</p>}
+            <p className="mt-1 text-xs text-muted-foreground">Prévia com Tmax e meia-vida registrados. É apenas um proxy de forma temporal quando o modelo escolhido não é quantitativamente validado; não é concentração plasmática individual nem curva de efeitos subjetivos.</p>
           </div>
         )}
       </Section>
