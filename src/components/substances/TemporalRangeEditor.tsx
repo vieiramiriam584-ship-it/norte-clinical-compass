@@ -12,12 +12,10 @@ import {
  validateTemporalRanges,describeTemporalCompleteness
 } from "@/lib/pharma/temporal-ranges";
 
-const CORE_PK = ["tmax","half_life"];
-const CORE_EFFECT = ["effect_onset","peak_duration","effect_duration"];
-const PHASES = ["come_up","plateau","offset_duration","after_effects","subjective_total"];
-const extraGroup = (field:TemporalField) => field.key==="absorption_lag" || PHASES.includes(field.key);
+const CORE_PK=["tmax","absorption_lag","half_life"];
+const CORE_EFFECT=["effect_onset","come_up","peak_duration","plateau","offset_duration","after_effects","effect_duration","subjective_total"];
 const initialVisibility = (row:CurveRow):Record<string,boolean> =>
- Object.fromEntries(TEMPORAL_FIELDS.map(f=>[f.key,isOptionalTemporalFieldActive(row,f)]));
+ Object.fromEntries(TEMPORAL_FIELDS.map(f=>[f.key,CORE_EFFECT.includes(f.key)||f.key==="steady_state"||isOptionalTemporalFieldActive(row,f)]));
 
 function IntervalField({field,row,enabled,onToggle,onRange,onUnitChange}:{
  field:TemporalField;row:CurveRow;enabled:boolean;onToggle:(enabled:boolean)=>void;
@@ -119,36 +117,31 @@ export function TemporalRangeEditor({row}:{row:CurveRow}){
    <Badge variant="outline">{row.route||"via indefinida"}</Badge>
    <span className="ml-2 text-xs font-normal text-muted-foreground">{filledCount} intervalo(s) documentado(s) · editar</span>
   </summary>
-  <p className="mt-3 text-sm text-muted-foreground">Registre valores somente quando documentados. Opcional não significa inexistente; não é obrigatório preencher todas as fases. Alterar a unidade não altera o tempo físico.</p>
+  <p className="mt-3 text-sm text-muted-foreground">Campos mínimos/máximos e respectivas unidades são mantidos exatamente como você os cadastrou. A interface não converte, preenche nem apaga valores ao ser reorganizada; alterações de unidade modificam somente a exibição, preservando os minutos armazenados.</p>
   <div className="mt-3 flex flex-wrap gap-2">
    <Badge variant={completeness.pkReady&&!problems.length?"secondary":"outline"}>{completeness.pkReady&&!problems.length?"PK com parâmetros":"PK incompleta"}</Badge>
    <Badge variant={completeness.pdReady&&!problems.length?"secondary":"outline"}>{completeness.pdReady&&!problems.length?"Fases documentadas para o modelo":"Cronologia parcial"}</Badge>
   </div>
   <div className="mt-5 space-y-5">
    <section>
-     <h3 className="mb-1 text-sm font-semibold">Parâmetros farmacocinéticos (PK)</h3>
-     <p className="mb-3 text-xs text-muted-foreground">Tmax plasmático e meia-vida terminal não descrevem, isoladamente, intensidade ou duração dos efeitos.</p>
+     <h3 className="mb-1 text-sm font-semibold">Farmacocinética plasmática</h3>
+     <p className="mb-3 text-xs text-muted-foreground">Tmax e t½ são os dois parâmetros mínimos para desenhar um proxy PK relativo; o traçado quantitativo exige modelo e validação adicionais. Lag é opcional. A meia-vida não determina a duração subjetiva.</p>
      <div className="grid gap-3 lg:grid-cols-2">{CORE_PK.map(renderField)}</div>
    </section>
    <section>
-     <h3 className="mb-1 text-sm font-semibold">Cronologia dos efeitos (PD / experiência)</h3>
-     <p className="mb-3 text-xs text-muted-foreground">Onset, duração do pico e duração clínica são grandezas diferentes. Marque as medidas disponíveis.</p>
+     <h3 className="mb-1 text-sm font-semibold">Cronologia diária de efeitos</h3>
+     <p className="mb-3 text-xs text-muted-foreground">Para desenhar uma curva de efeitos com forma definida, informe onset, come-up, duração do pico e offset. São opcionais para salvar a ficha, mas indispensáveis para esse tipo de curva: não serão inferidos de Tmax ou t½. O platô adicional e a cauda residual ficam vazios quando não documentados.</p>
      <div className="grid gap-3 lg:grid-cols-2">{CORE_EFFECT.map(renderField)}</div>
    </section>
-   <details className="rounded-lg border border-border/70 p-3">
-     <summary className="cursor-pointer text-sm font-semibold">Fases complementares e lag de absorção <span className="font-normal text-muted-foreground">(opcionais)</span></summary>
-     <p className="my-3 text-xs text-muted-foreground">Come-up, platô, declínio, cauda residual e lag de absorção só precisam ser registrados quando relevantes e definidos pela fonte.</p>
-     <div className="grid gap-3 lg:grid-cols-2">{TEMPORAL_FIELDS.filter(extraGroup).map(f=>renderField(f.key))}</div>
-   </details>
-   <details className="rounded-lg border border-border/70 p-3">
-     <summary className="cursor-pointer text-sm font-semibold">Estado de equilíbrio e administração repetida <span className="font-normal text-muted-foreground">(opcional)</span></summary>
-     <p className="my-3 text-xs text-muted-foreground">Steady state depende de regime, cinética e população; não é efeito de dose isolada nem calculado automaticamente.</p>
-     {renderField("steady_state")}
+   <section>
+     <h3 className="mb-1 text-sm font-semibold">Estado de equilíbrio (doses repetidas)</h3>
+     <p className="mb-3 text-xs text-muted-foreground">Medida independente, opcional; não é duração terapêutica de dose única.</p>
+     <div className="grid gap-3 lg:grid-cols-2">{renderField("steady_state")}</div>
      <label className="mt-3 block text-xs">Fonte do estado de equilíbrio
        <Input className="mt-1" value={draft.steady_state_source} onChange={e=>set({steady_state_source:e.target.value})}
         placeholder="Bula, estudo, DOI ou referência específica"/>
      </label>
-   </details>
+   </section>
    <details className="rounded-lg border border-border/70 p-3">
      <summary className="cursor-pointer text-sm font-semibold">Fontes, limitações e notas técnicas</summary>
      <div className="mt-3 grid gap-3 md:grid-cols-2">
