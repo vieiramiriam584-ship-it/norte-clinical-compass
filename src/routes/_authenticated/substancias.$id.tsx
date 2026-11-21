@@ -14,6 +14,7 @@ import { DosesTab } from "@/components/substances/DosesTab";
 import { CurvesTab } from "@/components/substances/CurvesTab";
 import { PharmacologyOverview } from "@/components/substances/PharmacologyOverview";
 import { TemporalRangeEditor } from "@/components/substances/TemporalRangeEditor";
+import { ClinicalIntegrationSummary } from "@/components/substances/ClinicalIntegrationSummary";
 import { AdvancedTab } from "@/components/substances/AdvancedTab";
 import { duplicateSubstance, exportSubstances } from "@/components/substances/clone";
 import { useApp } from "@/lib/db/use-app";
@@ -130,15 +131,16 @@ function SubstancePage() {
         <TabsContent value="doses"><DosesTab s={s} formulations={formulations} /></TabsContent>
         <TabsContent value="formulacoes"><FormulationsTab s={s} rows={formulations}/></TabsContent>
         <TabsContent value="pk" className="space-y-4">
-          <p className="text-xs text-muted-foreground">O formulário de tempos vem primeiro. Os parâmetros ADME avançados ficam recolhidos para tornar a edição mais rápida, sem perder os valores já documentados.</p>
-          <Section title="Tempos PK, fases subjetivas e steady state" description="Editor organizado por conceitos, com caixas de seleção para fases opcionais; mínimo, máximo e unidade por parâmetro. Perfis específicos continuam vinculados à aba Formulações.">
+          <ClinicalIntegrationSummary ws={ws} substanceId={id}/>
+          <p className="text-xs text-muted-foreground">Os tempos PK/PD principais ficam no editor único. A tabela ADME especializada permanece recolhida e opcional; registros históricos não são excluídos.</p>
+          <Section title="Parâmetros temporais PK/PD" description="Editor organizado por conceitos, com caixas de seleção para fases opcionais; mínimo, máximo e unidade por parâmetro. Perfis específicos continuam vinculados à aba Formulações.">
             <div className="space-y-3">
               {ws.curves.filter(p=>p.substance_id===id).map(p=><TemporalRangeEditor key={p.id} row={p}/>)}
               {!ws.curves.some(p=>p.substance_id===id) && <p className="text-sm text-muted-foreground">Cadastre primeiro uma apresentação/perfil na aba Curvas; em seguida, os intervalos aparecerão aqui.</p>}
             </div>
           </Section>
           <details className="rounded-xl border border-border bg-card/70 p-4">
-            <summary className="cursor-pointer text-sm font-semibold">Parâmetros farmacocinéticos adicionais <span className="font-normal text-muted-foreground">(mostrar tabela avançada)</span></summary>
+            <summary className="cursor-pointer text-sm font-semibold">Dados ADME especializados <span className="font-normal text-muted-foreground">(opcional; não necessários para preencher as curvas)</span></summary>
             <div className="mt-4"><Section title="Parâmetros farmacocinéticos" description="Nenhum valor é preenchido automaticamente. Valores numéricos sem fonte ficam sinalizados.">
             <ChildTable table="pharmacokinetic_parameters" title="Parâmetros" rows={ws.pkParams.filter((p) => p.substance_id === id) as never} specs={pkSpecs}
               defaults={{ substance_id: id, confidence: "desconhecida", data_nature: "nao_classificado" }}
