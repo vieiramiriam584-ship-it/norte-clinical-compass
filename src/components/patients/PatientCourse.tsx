@@ -1,3 +1,4 @@
+import {TreatmentCoursePanel} from "./TreatmentCoursePanel";
 import {useMemo,useState} from "react";
 import {Link} from "@tanstack/react-router";
 import {Button} from "@/components/ui/button";
@@ -47,6 +48,7 @@ export function PatientCourse({ws}:{ws:Workspace}){
  <div className="flex flex-wrap items-center gap-2"><label className="text-sm font-medium">Indicador <select className="rounded border bg-background px-2 py-1" value={metric} onChange={e=>setChoice(e.target.value)}>{keys.map(k=><option key={k} value={k}>{metricLabel(k)}</option>)}</select></label></div>
  <div className="grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-3">
  {[[last?"Último registro · "+displayDay(last.day):"Último registro",last?fmt(last.value)+unit:"—",last?.source??"Sem registro até esta data"],["Média no período",fmt(mean)+(mean===null?"":unit),daily.length+" de "+days+" dias com observação"],["Período anterior",fmt(prior)+(prior===null?"":unit),previous.length+" dias observados · "+(mean!==null&&prior!==null?"diferença "+fmt(mean-prior)+(metric==="sono"?" h":" pontos"):"comparação indisponível")]].map(([label,value,hint])=><div key={label} className="bg-card p-4"><div className="text-xs text-muted-foreground">{label}</div><strong className="block py-1 text-2xl tabular-nums">{value}</strong><small>{hint}</small></div>)}</div>
+ <TreatmentCoursePanel ws={ws} start={start} end={end}/>
  <Section title={metricLabel(metric)+" ao longo do tempo"} description="Cada ponto é a média de um dia documentado. Espaços vazios indicam dias sem avaliação.">
  {daily.length?<div className="relative"><svg viewBox="0 0 620 146" preserveAspectRatio="none" className="h-36 w-full" role="img" aria-label={"Evolução de "+metricLabel(metric)+" em "+daily.length+" dias"}>
  {[10,65,120].map(y=><line key={y} x1={8} x2={612} y1={y} y2={y} stroke="var(--border)"/>)}

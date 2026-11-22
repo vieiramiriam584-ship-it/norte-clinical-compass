@@ -1,5 +1,6 @@
 export const toleranceLevels = ["Não avaliada", "Não previsível / complexa", "Sem tolerância documentada", "Baixa", "Leve", "Moderada", "Alta"] as const;
 export type Regimen = {
+  targets?: import("@/lib/engine/treatment-checkin").Target[];
   strength: string; amount: string; unit: string; dailyFrequency: string; time: string;
   continuous: boolean; diagnoses: string[]; tolerance: string;
   reviews: {at: string; level: string}[];

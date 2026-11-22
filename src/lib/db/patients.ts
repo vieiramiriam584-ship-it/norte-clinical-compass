@@ -87,6 +87,10 @@ export async function unassignDose(doseId:string):Promise<void>{
 export async function assignCheckin(patientId:string,checkinId:string):Promise<void>{
   const user_id=await ensureUser();
   const {error}=await supabase.from("patient_checkin_links").insert({user_id,patient_id:patientId,checkin_id:checkinId});
+  if(error?.code==="23505"){
+    const existing=await supabase.from("patient_checkin_links").select("patient_id").eq("user_id",user_id).eq("checkin_id",checkinId).maybeSingle();
+    if(!existing.error&&existing.data?.patient_id===patientId)return;
+  }
   if(error)throw new Error(error.message);
 }
 export function scopeIds(workspace:PatientWorkspace,patientId:string){
