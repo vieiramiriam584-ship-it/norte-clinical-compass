@@ -73,3 +73,15 @@ export function readFrame(sleep:unknown):CheckinFrame|null{
  const f=object(object(object(sleep).clinical).unified);
  return f.version===1&&Array.isArray(f.meds)&&Array.isArray(f.questions)&&Array.isArray(f.exposures)&&Array.isArray(f.interactions)&&Array.isArray(f.limitations)&&typeof f.attributions==="object"&&Array.isArray(f.readings)?f as unknown as CheckinFrame:null;
 }
+
+// Local extraction returns literal passages only. It never turns prose into a scale or a diagnosis.
+export function readLocalSymptoms(text:string){
+ const items:{quote:string;meaning:string}[]=[];
+ for(const fragment of text.match(/[^.!?;\n]+/g)??[]){
+   const quote=fragment.trim();if(!quote)continue;
+   const words=norm(quote);
+   const concepts=catalogue.filter(t=>words.includes(norm(t.label))||aliases[t.key]?.test(words));
+   for(const t of concepts)items.push({quote,meaning:"Tema do relato · "+t.label+" (ver contexto e negativas)"});
+ }
+ return items.slice(0,20);
+}

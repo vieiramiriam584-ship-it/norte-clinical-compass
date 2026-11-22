@@ -38,7 +38,14 @@ export function treatmentCourse(visits:Visit[],id:string,kind:string){
    const avg=(xs:number[])=>rounded(xs.reduce((a,b)=>a+b,0)/xs.length);
    const distinctDays=daily.size,means=[...daily.values()].map(avg);
    const intraday=[...daily.values()].filter(v=>v.length>1).map(v=>Math.max(...v)-Math.min(...v));
-   const summary={intraday:intraday.length?avg(intraday):null,daysCompared:intraday.length,firstDay:means[0],lastDay:means.at(-1),windows:[...windows].map(([phase,values])=>({phase,mean:avg(values),n:values.length}))};
+   const weekly=new Map<number,number[]>();
+   for(const [day,values] of daily){
+     const stamp=Date.parse(day+"T12:00:00Z");
+     const index=Math.floor((stamp-Date.parse(new Date(first.at).toLocaleDateString("en-CA")+"T12:00:00Z"))/(7*86400000));
+     const week=weekly.get(index)??[];week.push(avg(values));weekly.set(index,week);
+   }
+   const weeks=[...weekly].sort((a,b)=>a[0]-b[0]).map(([week,values])=>({week:week+1,mean:avg(values),days:values.length}));
+   const summary={weeks,intraday:intraday.length?avg(intraday):null,daysCompared:intraday.length,firstDay:means[0],lastDay:means.at(-1),windows:[...windows].map(([phase,values])=>({phase,mean:avg(values),n:values.length}))};
    const changes=points.slice(1).map((p,i)=>Math.sign(p.value-points[i].value));
    const oscillates=changes.includes(1)&&changes.includes(-1);
    return {q,first,last,delta,summary,basal,baselineDelta,distinctDays,points,oscillates,direction:points.length<2?"sem comparação":favorable>0?"melhora numérica":favorable<0?"piora numérica":"sem variação líquida"};

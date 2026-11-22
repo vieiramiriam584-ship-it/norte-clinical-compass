@@ -10,7 +10,7 @@ import { assignCheckin, usePatientMutate } from "@/lib/db/patients";
 import { useApp } from "@/lib/db/use-app";
 import { useMedicationInventory } from "@/lib/db/medication-inventory";
 import { requireAccountPatient } from "@/lib/db/account-patient";
-import { patientTargets,treatmentQuestions,type CheckinFrame } from "@/lib/engine/treatment-checkin";
+import { patientTargets,treatmentQuestions,readLocalSymptoms,type CheckinFrame } from "@/lib/engine/treatment-checkin";
 import { checkinContext } from "@/lib/engine/checkin-context";
 import { interpretWithAI } from "@/lib/ai/interpret.functions";
 import { fromLocalInput, toLocalInput, localTimeZone } from "@/lib/format";
@@ -48,10 +48,10 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
   const interpret=async()=>{
     setReading(true);try{
       const r=await interpretText({data:{text:notes,knownSubstances:medications.map(m=>m.medication_name)}});
-      if(!r.ok){toast.error(r.error??"Leitura indisponível.");return;}
+      if(!r.ok){setReadings(readLocalSymptoms(notes));toast.info((r.error??"IA indisponível.")+" Leitura local por termos aplicada.");return;}
       const items=r.items.filter(i=>i.kind==="symptom"&&i.symptom?.trim()&&i.evidence_span.trim()&&notes.includes(i.evidence_span)).map(i=>({quote:i.evidence_span,meaning:(i.negated?"Negado":i.uncertain?"Incerto":"Mencionado")+" · "+i.symptom}));
       setReadings(items);if(!items.length)toast.info("Nenhuma manifestação explícita identificada.");
-    }catch{toast.error("Leitura indisponível. O relato pode ser salvo.");}finally{setReading(false);}
+    }catch{setReadings(readLocalSymptoms(notes));toast.info("Leitura local por termos aplicada.");}finally{setReading(false);}
   };
   const save=async()=>{
     if(busy)return;

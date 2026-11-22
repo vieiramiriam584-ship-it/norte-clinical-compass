@@ -21,7 +21,7 @@ export function TreatmentCoursePanel({ws,start,end}:{ws:Workspace;start?:string;
  const facts=[
  {id:"tratamento",text:[current?.name,current?.regimen,...(current?.diagnoses??[])].filter(Boolean).join(" · ")},
  ...(current?.pharmacology??[]).map((text,i)=>({id:"farmacologia"+i,text})),
- ...trends.map((t,i)=>({id:"escala"+i,text:t.q.label+" ("+t.q.direction+") · "+t.direction+" · "+t.first.value+" em "+t.first.at+" → "+t.last.value+" em "+t.last.at+" · "+t.points.length+" avaliações, "+t.distinctDays+" dias · amplitude intradiária média "+(t.summary.intraday??"indisponível")+" · basal "+(t.basal?t.basal.value+" em "+t.basal.at:"indisponível")+" · "+t.last.exposure})),
+ ...trends.map((t,i)=>({id:"escala"+i,text:t.q.label+" ("+t.q.direction+") · "+t.direction+" · "+t.first.value+" em "+t.first.at+" → "+t.last.value+" em "+t.last.at+" · "+t.points.length+" avaliações, "+t.distinctDays+" dias · médias semanais por dia observado "+t.summary.weeks.map(w=>w.mean+" ("+w.days+" dias)").join(", ")+" · amplitude intradiária média "+(t.summary.intraday??"indisponível")+" · basal "+(t.basal?t.basal.value+" em "+t.basal.at:"indisponível")+" · "+t.last.exposure})),
  ...regimens.map((r,i)=>({id:"regime"+i,text:r.at+" · esquema registrado "+r.regimen})),
  ...matched.slice(-8).flatMap(({row,frame},i)=>[{id:"relato"+i,text:[row.at,row.kind,row.notes,frame.attributions[id],...frame.readings.map(r=>r.meaning+" · "+r.quote)].filter(Boolean).join(" · ")},...frame.exposures.map((d,j)=>({id:"dose"+i+"-"+j,text:[d.at,d.name,d.dose,d.pk,d.pd,d.meal].filter(Boolean).join(" · ")})),
  ...frame.interactions.map((s,j)=>({id:"interacao"+i+"-"+j,text:s}))]),
@@ -40,9 +40,11 @@ export function TreatmentCoursePanel({ws,start,end}:{ws:Workspace;start?:string;
  <p>{t.q.targets.includes(id)?"Alvo definido":t.q.adverse.includes(id)?"Tolerabilidade monitorada":"Observação funcional ou farmacológica"} · {t.points.length} avaliações em {t.distinctDays} dias. Primeira e última observações comparáveis pela direção da escala.</p>
  {t.basal&&<p>Basal ao despertar · {fmtDateTime(t.basal.at)} · {t.basal.value}/100. Variação até a última avaliação: {t.baselineDelta} pontos.</p>}
  <p>Médias do primeiro e último dia avaliados · {t.summary.firstDay} → {t.summary.lastDay}. {t.summary.intraday!==null&&"Amplitude intradiária média "+t.summary.intraday+" pontos em "+t.summary.daysCompared+" dia(s). "}</p>
+ {t.summary.weeks.length>1&&<p>Trajetória por semana · {t.summary.weeks.map(w=>"S"+w.week+" "+w.mean+"/100 ("+w.days+" dias)").join(" → ")}</p>}
  {t.summary.windows.map(w=><p key={w.phase}>{w.phase} · média {w.mean}/100 em {w.n} registro(s)</p>)}
  {t.points.map(p=><p key={p.id}>{fmtDateTime(p.at)} · {p.kind} · {p.value}/100 · {p.exposure}</p>)}</details>)}
  {partial&&<p>Resposta parcial descritiva entre os alvos avaliados. O benefício atribuível ao tratamento permanece incerto.</p>}
+ <p className="text-xs text-muted-foreground">Cobertura observacional · {new Set(matched.map(v=>new Date(v.row.at).toLocaleDateString())).size} dias avaliados. A comparação usa dias registrados e preserva lacunas. Uma mudança de duração pode refletir dose, adesão, sono ou evolução do quadro.</p>
  <details><summary>Exposições, mudanças de esquema e interações</summary>{regimens.map(r=><p key={r.at}>{fmtDateTime(r.at)} · esquema observado · {r.regimen}</p>)}
  {matched.slice().reverse().map(({row,frame})=><div className="mt-2 text-xs" key={row.id}><strong>{fmtDateTime(row.at)}</strong>{frame.exposures.length===0&&<p>Sem administração registrada no contexto.</p>}{frame.exposures.map(d=><p key={d.id}>{fmtDateTime(d.at)} · {d.name} · {d.dose} · {d.pk} · {d.pd} · {d.meal}</p>)}{frame.interactions.map((s,i)=><p key={i}>{s}</p>)}{frame.attributions[id]&&<p>Percepção do paciente · {frame.attributions[id]}</p>}{frame.readings.map((r,i)=><p key={i}>{r.meaning} · “{r.quote}”</p>)}</div>)}</details>
  {current?.pharmacology?.length?<details><summary>Alvos moleculares e fontes da ficha</summary>{current.pharmacology.map((f,i)=><p key={i}>{f}</p>)}</details>:null}
