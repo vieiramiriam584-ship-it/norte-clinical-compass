@@ -14,13 +14,15 @@ export function PatientTargets({ws,id}:{ws:Workspace;id:string}){
  const [edit,setEdit]=useState<{targets:Target[];version?:string;profileId?:string;settings:Record<string,unknown>}|null>(null);
  const [busy,setBusy]=useState(false);
  const current=patientTargets(ws,id);
- const conditions=diagnosisRows(account.patient?.confirmed_diagnoses).map(d=>[d.code,d.name].filter(Boolean).join(" · "));
+ const diagnoses=diagnosisRows(account.patient?.confirmed_diagnoses);
+ const conditions=diagnoses.map(d=>[d.code,d.name].filter(Boolean).join(" · "));
  async function save(){
    if(!edit||busy)return;
    setBusy(true);
    try{
      if((await requireAccountPatient()).id!==id)throw new Error("O paciente ativo mudou. Reabra o prontuário.");
-     const settings=JSON.parse(JSON.stringify({...edit.settings,patientTreatmentTargets:{...object(edit.settings.patientTreatmentTargets),[id]:edit.targets}}));
+     const linked=edit.targets.map(t=>({...t,conditionIds:[...new Set([...(t.conditionIds??[]).filter(id=>!diagnoses.some(d=>d.id===id)),...diagnoses.filter(d=>t.conditions?.includes([d.code,d.name].filter(Boolean).join(" · "))).flatMap(d=>d.id?[d.id]:[])])]}));
+     const settings=JSON.parse(JSON.stringify({...edit.settings,patientTreatmentTargets:{...object(edit.settings.patientTreatmentTargets),[id]:linked}}));
      await mutate(async()=>edit.profileId?updateRow("clinical_profiles",edit.profileId,{settings},edit.version):insertRow("clinical_profiles",{user_id:(await currentUser()).id,settings}));
      setEdit(null);toast.success("Sintomas-alvo salvos.");
    }catch(e){toast.error((e as Error).message);}finally{setBusy(false);}
@@ -31,6 +33,6 @@ export function PatientTargets({ws,id}:{ws:Workspace;id:string}){
  {Object.entries(fields).map(([key,label])=><label key={key} className="block text-sm">{label}<Input type={key==="date"?"date":key==="baseline"?"number":"text"} min={0} max={100} value={t.clinical?.[key]??""} onChange={e=>setEdit({...edit,targets:edit.targets.map(x=>x.key===t.key?{...x,clinical:{...x.clinical,[key]:e.target.value}}:x)})}/></label>)}
  {[...new Set([...conditions,...(t.conditions??[])])].map(c=><label key={c} className="mr-2"><input type="checkbox" checked={t.conditions?.includes(c)??false} onChange={e=>setEdit({...edit,targets:edit.targets.map(x=>x.key===t.key?{...x,conditions:e.target.checked?[...(x.conditions??[]),c]:(x.conditions??[]).filter(k=>k!==c)}:x)})}/> {c}</label>)}</details>)}
  <Button disabled={busy}>Salvar alvos</Button><Button type="button" variant="ghost" onClick={()=>setEdit(null)}>Cancelar</Button></form>:
- <Button disabled={account.isLoading||!!account.error||account.patient?.id!==id} onClick={()=>{const p=account.account?.profile;setEdit({targets:current,profileId:p?.id,version:p?.updated_at,settings:object(p?.settings)});}}>Editar sintomas-alvo</Button>}
+ <Button disabled={account.isLoading||!!account.error||account.patient?.id!==id} onClick={()=>{const p=account.account?.profile;setEdit({targets:current.map(t=>({...t,conditions:[...new Set([...(t.conditions??[]),...diagnoses.filter(d=>d.id&&t.conditionIds?.includes(d.id)).map(d=>[d.code,d.name].filter(Boolean).join(" · "))])]})),profileId:p?.id,version:p?.updated_at,settings:object(p?.settings)});}}>Editar sintomas-alvo</Button>}
  </section>;
 }

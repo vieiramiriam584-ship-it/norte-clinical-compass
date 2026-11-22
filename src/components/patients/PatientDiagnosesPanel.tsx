@@ -14,7 +14,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 export function diagnosisRows(value: unknown): Diagnosis[] {
   return Array.isArray(value) ? value.map(v => typeof v === "string" ? { name: v } : v).filter(isRecord).filter((v) => typeof v.name === "string").map((v) => ({
-    id:typeof v.id==="string"?v.id:undefined,clinical:isRecord(v.clinical)?Object.fromEntries(Object.entries(v.clinical).filter((it):it is [string,string]=>typeof it[1]==="string")):{},
+    ...(typeof v.id==="string"?{id:v.id}:{}),...(isRecord(v.clinical)?{clinical:Object.fromEntries(Object.entries(v.clinical).filter((it):it is [string,string]=>typeof it[1]==="string"))}:{}),
     name: String(v.name), status: typeof v.status === "string" ? v.status : "nao_especificado",
     source: typeof v.source === "string" ? v.source : "",
     code: typeof v.code === "string" ? v.code : undefined,
