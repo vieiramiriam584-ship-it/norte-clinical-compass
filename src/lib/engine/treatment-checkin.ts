@@ -2,7 +2,7 @@ import type { PatientMedication } from "@/lib/db/medication-inventory";
 import type { Workspace } from "@/lib/db/workspace";
 import { CLINICAL_SCORE_FIELDS } from "./longitudinal-checkins";
 
-export type Target={key:string;label:string;direction:"up"|"down";question:string};
+export type Target={clinical?:Record<string,string>;conditions?:string[];key:string;label:string;direction:"up"|"down";question:string};
 export type Question=Target & {targets:string[];monitor:string[];adverse:string[]};
 export type TreatmentSnapshot={id:string;name:string;substanceId:string|null;regimen:string;pharmacology?:string[];diagnoses:string[];targets:string[]};
 export type CheckinFrame={version:1;meds:TreatmentSnapshot[];questions:Question[];exposures:{id:string;at:string;name:string;dose:string;pk:string;pd:string;meal?:string;medicationIds?:string[];substanceId:string|null}[];interactions:string[];limitations:string[];attributions:Record<string,string>;readings:{quote:string;meaning:string}[]};
@@ -36,7 +36,7 @@ export function targetFromText(text:string):Target{
 }
 export function validTargets(v:unknown):Target[]{return Array.isArray(v)?v.filter((t):t is Target=>!!t&&typeof t.key==="string"&&typeof t.label==="string"&&typeof t.question==="string"&&["up","down"].includes(t.direction)):[];}
 export const object=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
-export function patientTargets(ws:Workspace,id:string){return validTargets(object(object(ws.profile?.settings).patientTreatmentTargets)[id]);}
+export function patientTargets(ws:Workspace,id:string){if(ws.scopedTargets)return ws.scopedTargets.patientId===id?validTargets(ws.scopedTargets.values):[];return validTargets(object(object(ws.profile?.settings).patientTreatmentTargets)[id]);}
 export function treatmentQuestions(meds:PatientMedication[],personal:Target[],effects:Workspace["effects"],mode:string){
  const map=new Map<string,Question>();
  function add(t:Target,id:string,role:"targets"|"adverse"|"monitor"){

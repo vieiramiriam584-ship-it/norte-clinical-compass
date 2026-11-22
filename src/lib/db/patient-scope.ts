@@ -26,7 +26,8 @@ export function scopePatientWorkspace(ws: Workspace, pw: PatientWorkspace, patie
   // A shared session containing another patient's exposure is never shown.
   const foreignSessions = new Set(ws.doses.filter(d => doseLinks.has(d.id) && doseLinks.get(d.id) !== patient?.id).map(d => d.session_id));
   const sessionIds = new Set(doses.map(d => d.session_id));
-  const journal = ws.journal.filter(j => !foreignSessions.has(j.id) && (j.source_system==="mood_diary" ? Boolean(patient && patientSettings(j.legacy_payload).patient_id===patient.id) : includeUnlinked || sessionIds.has(j.id)));
+  const chartEntries=ws.journal.filter(j=>!j.archived && j.source_system==="patient_chart_v1" && patient && patientSettings(j.legacy_payload).patient_id===patient.id);
+  const journal = ws.journal.filter(j=>j.source_system!=="patient_chart_v1").filter(j => !foreignSessions.has(j.id) && (j.source_system==="mood_diary" ? Boolean(patient && patientSettings(j.legacy_payload).patient_id===patient.id) : includeUnlinked || sessionIds.has(j.id)));
   const journalIds = new Set(journal.map(j => j.id));
   const symptoms = ws.symptoms.filter(s =>
     (s.dose_entry_id ? doseIds.has(s.dose_entry_id) : s.checkin_id ? checkIds.has(s.checkin_id) : s.journal_entry_id ? journalIds.has(s.journal_entry_id) : includeUnlinked));
@@ -36,7 +37,7 @@ export function scopePatientWorkspace(ws: Workspace, pw: PatientWorkspace, patie
     ...ws.symptoms.filter(s => !symptoms.includes(s)).map(s => s.vital_sign_id),
   ]);
   const vitals = ws.vitals.filter(v => !excludedVitals.has(v.id) && (includeUnlinked || vitalIds.has(v.id)));
-  return { ...ws, doses, checkins, journal, symptoms, vitals,
+  return { ...ws, chartEntries, scopedTargets: patient ? {patientId:patient.id,values:patientSettings(patientSettings(ws.profile?.settings).patientTreatmentTargets)[patient.id]} : undefined, doses, checkins, journal, symptoms, vitals,
     orthostatics: ws.orthostatics.filter(o => vitals.some(v => v.orthostatic_id === o.id)),
     tolerance: includeUnlinked ? ws.tolerance : [], profile: includeUnlinked ? ws.profile : null,
     assessments: ws.assessments.filter(a => {
