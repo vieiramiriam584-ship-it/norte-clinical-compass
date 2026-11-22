@@ -1,6 +1,7 @@
 import { ProductExposure } from "@/components/curves/ProductExposure";
 import { PlotSurface, TimeControls } from "@/components/curves/TimeNavigation";
 import { fitTimes, type TimeRange } from "@/lib/engine/chart-navigation";
+import { DailyExposure } from "@/components/curves/DailyExposure";
 import { EffectTimeline } from "@/components/curves/EffectTimeline";
 import { effectWindows } from "@/lib/engine/effect-window";
 import { visualPkProxyForDose } from "@/lib/engine/visual-pk-proxy";
@@ -45,6 +46,7 @@ const fmtTick = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-d
 
 export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const { ws, patient, data, isLoading } = useApp();
+  const [daily,setDaily]=useState(true);
   const [overlay,setOverlay]=useState(false);
   const [expanded,setExpanded]=useState(false);
   useEffect(()=>{if(!expanded)return;const exit=(e:KeyboardEvent)=>{if(e.key==="Escape")setExpanded(false);};window.addEventListener("keydown",exit);return ()=>window.removeEventListener("keydown",exit);},[expanded]);
@@ -297,11 +299,17 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
         <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setWindowMode("evolucao"); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>}
       <div className={expanded?"fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8":""}>
-      <EffectTimeline key={(sessionId??"")+String(includeHistory)+endIso} anchor={latestEligibleMs} now={now} select={setCursorValue} selectedTime={cursorValue} onReset={()=>setCursorValue(null)} doses={doses.map(d=>{
+      <div role="group" aria-label="Leitura diária" className="mt-3 flex flex-wrap gap-1">
+        <Button size="sm" aria-pressed={daily} variant={daily?"default":"outline"} onClick={()=>setDaily(true)}>Exposição diária</Button>
+        <Button size="sm" aria-pressed={!daily} variant={!daily?"default":"outline"} onClick={()=>setDaily(false)}>Janelas de efeito clínico</Button>
+      </div>
+      {daily?<DailyExposure key={(sessionId??"")+String(includeHistory)+endIso} anchor={latestEligibleMs} now={now} cursor={cursorMs} onPick={setCursorValue}
+        doses={doses.map(d=>({id:d.id,name:d.substance_name,at:Date.parse(d.at),amount:d.is_unknown_dose?"Dose desconhecida":[d.amount,d.unit,d.route].filter(Boolean).join(" "),color:colorBySubstance(keyOf(d)),
+          profile:doseCurves.get(d.id)?.profile??approximations.find(a=>a.id===d.id)?.est.profile}))}/>:<EffectTimeline key={(sessionId??"")+String(includeHistory)+endIso} anchor={latestEligibleMs} now={now} select={setCursorValue} selectedTime={cursorValue} onReset={()=>setCursorValue(null)} doses={doses.map(d=>{
         const log=data.logs.find(l=>l.id===d.id), sub=data.substances.find(s=>s.id===log?.substanceId);
         return {id:d.id,substanceId:keyOf(d),name:d.substance_name,amount:d.is_unknown_dose?"Dose desconhecida":[d.amount,d.unit,d.route].filter(Boolean).join(" "),at:Date.parse(d.at),color:colorBySubstance(keyOf(d)),
           windows:log&&sub?effectWindows(log,sub,doseEffects.filter(m=>m.doseId===d.id)):[]};
-      })}/>
+      })}/>}
       <Section actions={<Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Fechar ampliação":"Ampliar gráfico"}</Button>} className="mt-4" title="Exposição farmacocinética e cauda residual" description="Cada traço representa uma tomada. A área destaca a tomada mais recente visível. Passe o mouse para ler a fase ou toque para fixar o horário.">
         {!doses.length ? <p className="text-sm text-muted-foreground">Nenhuma exposição classificada como recente/atual neste instante. Registros antigos permanecem disponíveis ao ativar “Exibir histórico no gráfico”.</p> : <>
           <details className="mb-2 text-xs text-muted-foreground">
