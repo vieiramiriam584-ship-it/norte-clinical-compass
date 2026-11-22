@@ -48,14 +48,25 @@ export function ClinicalRecord({section,ws,id,conditions}:{section:string;ws:Wor
   });
  }});
  const timeline=[...(audit.data??[]),
- ...records.map(r=>({at:r.at,label:r.title,detail:r.body,id:r.id})),
+ ...records.map(r=>{
+  const meta=object(r.legacy_payload),goal=patientTargets(ws,id).find(t=>t.key===meta.target);
+  const sourceIds=Array.isArray(meta.source_ids)?meta.source_ids.filter(x=>typeof x==="string"):[];
+  const context=[meta.origin&&"Origem · "+meta.origin,meta.condition&&"Condição · "+meta.condition,meta.target&&"Alvo · "+(goal?.label??meta.target),sourceIds.length?"Fontes do rascunho · "+sourceIds.join(", "):""].filter(Boolean);
+  return {at:r.at,label:r.title,detail:[...context,r.body].join("\n"),id:r.id};
+ }),
  ...ws.checkins.map(c=>({at:c.at,label:"Check-in "+c.kind,detail:[c.notes,...Object.entries(object(c.scores)).filter(([,v])=>typeof v==="number").map(([k,v])=>k+" "+v+"/100")].filter(Boolean).join(" · "),id:c.id})),
  ...ws.doses.filter(d=>!d.demo&&!d.archived).map(d=>({at:d.at,label:"Administração · "+d.substance_name,detail:[d.amount,d.unit,d.route].filter(v=>v!=null).join(" "),id:d.id})),
  ...ws.journal.filter(j=>!j.archived).map(j=>({at:j.at,label:j.title,detail:j.body,id:j.id}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
  const [limit,setLimit]=useState(15);
- const lastConsult=records.filter(r=>object(r.legacy_payload).section==="Consultas e Documentos").map(r=>Date.parse(r.at)).sort((a,b)=>b-a)[0];
- const interval=timeline.filter(e=>(!lastConsult||Date.parse(e.at)>lastConsult)&&Date.parse(e.at)<=(when?Date.parse(fromLocalInput(when)):0));
+ const reference=when?Date.parse(fromLocalInput(when)):0;
+ const lastConsult=records.filter(r=>object(r.legacy_payload).section==="Consultas e Documentos").map(r=>Date.parse(r.at)).filter(t=>t<reference).sort((a,b)=>b-a)[0];
+ const [start,setStart]=useState(""),[end,setEnd]=useState("");
+ const filteredTimeline=timeline.filter(e=>(!start||Date.parse(e.at)>=new Date(start+"T00:00:00").getTime())&&(!end||Date.parse(e.at)<=new Date(end+"T23:59:59.999").getTime()));
+ const interval=timeline.filter(e=>(!lastConsult||Date.parse(e.at)>lastConsult)&&Date.parse(e.at)<=reference);
  const facts=interval.slice(0,60).map(e=>({id:e.id,text:(fmtDateTime(e.at)+" · "+e.label+" · "+e.detail).slice(0,850)}));
+ const followups=records.filter(r=>object(r.legacy_payload).section==="Plano Terapêutico").flatMap(r=>{
+  const fields=object(object(r.legacy_payload).values),date=fields["Data de acompanhamento"];return typeof date==="string"&&date?[{id:r.id,date,title:r.title}]:[];
+ }).sort((a,b)=>a.date.localeCompare(b.date));
  const recent=(rows:typeof timeline)=><>{rows.slice(0,limit).map(e=><details key={e.id} className="border-b py-2"><summary>{fmtDateTime(e.at)} · {e.label}</summary><p className="whitespace-pre-wrap">{e.detail}</p></details>)}{!rows.length&&<p>Nenhum registro no período.</p>}{rows.length>limit&&<Button variant="outline" onClick={()=>setLimit(limit+25)}>Ver mais registros</Button>}</>;
  async function save(){
   if(busy)return;setBusy(true);
@@ -72,8 +83,8 @@ export function ClinicalRecord({section,ws,id,conditions}:{section:string;ws:Wor
    setDraft({});setOutline([]);setUsed([]);setAnswers(Array(7).fill(""));toast.success("Registro acrescentado ao histórico.");
   }catch(e){toast.error((e as Error).message);}finally{setBusy(false);}
  }
- if(section==="Visão Geral")return <section className="space-y-3 rounded border p-4"><h2>Resumo do prontuário</h2><p>Condições registradas · {conditions.join(", ")||"Nenhuma registrada"}</p><p>Tratamentos ativos · {(inventory.data?.medications??[]).filter(m=>m.status==="ativo").map(m=>m.medication_name).join(", ")||(inventory.isLoading?"Carregando":"Nenhum registrado")}</p><p>Sintomas-alvo · {patientTargets(ws,id).map(t=>t.label).join(", ")||"Nenhum cadastrado"}</p><h3>Registros recentes</h3>{recent(timeline)}</section>;
- if(section==="Evolução Longitudinal")return <section className="rounded border p-4"><h2>Linha do tempo do prontuário</h2>{recent(timeline)}</section>;
+ if(section==="Visão Geral")return <section className="space-y-3 rounded border p-4"><h2>Resumo do prontuário</h2><p>Condições registradas · {conditions.join(", ")||"Nenhuma registrada"}</p><p>Tratamentos ativos · {(inventory.data?.medications??[]).filter(m=>m.status==="ativo").map(m=>m.medication_name).join(", ")||(inventory.isLoading?"Carregando":"Nenhum registrado")}</p><p>Sintomas-alvo · {patientTargets(ws,id).map(t=>t.label).join(", ")||"Nenhum cadastrado"}</p>{followups.length>0&&<details><summary>Acompanhamentos previstos · {followups.length}</summary>{followups.map(p=><p key={p.id}>{p.date} · {p.title}</p>)}</details>}<h3>Registros recentes</h3>{recent(timeline)}</section>;
+ if(section==="Evolução Longitudinal")return <section className="rounded border p-4"><h2>Linha do tempo do prontuário</h2><label>De <Input type="date" value={start} onChange={e=>setStart(e.target.value)}/></label><label>Até <Input type="date" min={start} value={end} onChange={e=>setEnd(e.target.value)}/></label>{recent(filteredTimeline)}</section>;
  return <section className="space-y-3 rounded border p-4"><h2>{section}</h2>
  {section==="Escalas Clínicas"&&<label>Instrumento <select value={gad?"gad":"externo"} onChange={e=>{setDraft({});setGad(e.target.value==="gad");}}><option value="externo">Registro externo</option><option value="gad">GAD-7 · português do Brasil</option></select></label>}
  {gad&&<fieldset className="space-y-2"><legend>GAD-7 · últimas duas semanas</legend><a className="underline" href={gadForm} target="_blank" rel="noreferrer">Abrir formulário original em português</a><p>Transcreva as respostas na ordem do formulário aplicado.</p>{answers.map((v,i)=><label className="block" key={i}>Item {i+1} <select value={v} onChange={e=>setAnswers(answers.map((x,j)=>i===j?e.target.value:x))}><option value="">Sem resposta</option>{["Nenhuma vez","Vários dias","Mais da metade dos dias","Quase todos os dias"].map((v,n)=><option key={n} value={n}>{n} · {v}</option>)}</select></label>)}{scored&&<p>Total {scored.total}/21 · intensidade de sintomas {scored.band}.</p>}</fieldset>}
