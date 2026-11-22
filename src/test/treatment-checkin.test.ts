@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {targetFromText,treatmentQuestions,readFrame,type CheckinFrame} from "@/lib/engine/treatment-checkin";
+import {readLocalSymptoms,targetFromText,treatmentQuestions,readFrame,type CheckinFrame} from "@/lib/engine/treatment-checkin";
 import {treatmentCourse,treatmentVisits} from "@/lib/engine/treatment-course";
 import type {PatientMedication} from "@/lib/db/medication-inventory";
 describe("check-in unificado",()=>{
@@ -10,6 +10,11 @@ describe("check-in unificado",()=>{
   expect(q).toHaveLength(1);expect(q[0].targets).toEqual(["0","1","2"]);expect(q[0].adverse).toContain("1");
   expect(qs.find(q=>q.key==="sonolencia")?.question).toContain("despertar");
   expect(qs.some(q=>q.key==="inicio_tarefa")).toBe(true);
+ });
+ it("preserva a negativa literal e recusa importações clínicas incompletas",()=>{
+  const result=readLocalSymptoms("Hoje não senti ansiedade.");
+  expect(result.some(r=>r.quote==="Hoje não senti ansiedade")).toBe(true);
+  expect(readFrame({clinical:{unified:{version:1,meds:[null],questions:[],exposures:[],readings:[],interactions:[],limitations:[],attributions:null}}})).toBeNull();
  });
  it("separa a iniciação, a atenção e a experiência de prazer",()=>{
   expect(targetFromText("dificuldade de iniciar tarefas").key).toBe("inicio_tarefa");

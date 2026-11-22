@@ -71,7 +71,16 @@ export function treatmentQuestions(meds:PatientMedication[],personal:Target[],ef
 }
 export function readFrame(sleep:unknown):CheckinFrame|null{
  const f=object(object(object(sleep).clinical).unified);
- return f.version===1&&Array.isArray(f.meds)&&Array.isArray(f.questions)&&Array.isArray(f.exposures)&&Array.isArray(f.interactions)&&Array.isArray(f.limitations)&&typeof f.attributions==="object"&&Array.isArray(f.readings)?f as unknown as CheckinFrame:null;
+ const strings=(value:unknown)=>Array.isArray(value)&&value.every(item=>typeof item==="string");
+ const rows=(value:unknown,valid:(row:Record<string,unknown>)=>boolean)=>Array.isArray(value)&&value.every(item=>item!==null&&typeof item==="object"&&valid(object(item)));
+ const fields=(row:Record<string,unknown>,keys:string[])=>keys.every(key=>typeof row[key]==="string");
+ const valid=f.version===1&&strings(f.interactions)&&strings(f.limitations)
+   &&rows(f.meds,m=>fields(m,["id","name","regimen"])&&strings(m.targets)&&strings(m.diagnoses)&&(m.pharmacology===undefined||strings(m.pharmacology)))
+   &&rows(f.questions,q=>fields(q,["key","label","question"])&&(q.direction==="up"||q.direction==="down")&&strings(q.targets)&&strings(q.adverse)&&strings(q.monitor))
+   &&rows(f.exposures,d=>fields(d,["id","at","name","dose","pk","pd"])&&(d.medicationIds===undefined||strings(d.medicationIds)))
+   &&rows(f.readings,r=>fields(r,["quote","meaning"]))
+   &&f.attributions!==null&&typeof f.attributions==="object"&&!Array.isArray(f.attributions)&&Object.values(f.attributions).every(v=>typeof v==="string");
+ return valid?f as unknown as CheckinFrame:null;
 }
 
 // Local extraction returns literal passages only. It never turns prose into a scale or a diagnosis.
