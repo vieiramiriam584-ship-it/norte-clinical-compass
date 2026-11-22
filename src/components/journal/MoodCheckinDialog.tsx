@@ -1,3 +1,4 @@
+import {useServerFn} from "@tanstack/react-start";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ const num = (v:string) => v.trim() ? Number(v.replace(",", ".")) : null;
 export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSleep=true,initialMode="livre"}:{
   trigger:ReactNode;relatedDoseIds?:string[];patientId?:string;includeSleep?:boolean;initialMode?:Mode;
 }){
+  const interpretText=useServerFn(interpretWithAI);
   const mutate=useMutate(), patientMutate=usePatientMutate();
   const {patient,ws,data}=useApp();
   const inventory=useMedicationInventory(patient?.id ?? "");
@@ -38,18 +40,28 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
   const [perceived,setPerceived]=useState<Record<string,string>>({});
   const [readings,setReadings]=useState<CheckinFrame["readings"]>([]);
   const [reading,setReading]=useState(false),[busy,setBusy]=useState(false);
+  const [pending,setPending]=useState<{patient:string;id:string}|null>(null);
+  const finish=()=>{setPending(null);setOpen(false);setNotes("");setScores({});setPerceived({});setReadings([]);setHours("");setLatency("");setWakeUps("");setWaking("");setBedtime("");setRestorative("nao_avaliado");setSleepStatus("nao_informado");setSleepContext("");setConfounders("");setOverall("regular");setClinicalNote("");};
   const day=toLocalInput(at).slice(0,10);
   const medications=(inventory.data?.medications??[]).filter(m=>m.status==="ativo"&&(!m.start_date||m.start_date<=day)&&(!m.end_date||m.end_date>=day));
   const questions=treatmentQuestions(medications,patientTargets(ws,patient?.id??""),ws.effects,mode);
   const interpret=async()=>{
     setReading(true);try{
-      const r=await interpretWithAI({data:{text:notes,knownSubstances:medications.map(m=>m.medication_name)}});
+      const r=await interpretText({data:{text:notes,knownSubstances:medications.map(m=>m.medication_name)}});
       if(!r.ok){toast.error(r.error??"Leitura indisponível.");return;}
       const items=r.items.filter(i=>i.kind==="symptom"&&i.symptom?.trim()&&i.evidence_span.trim()&&notes.includes(i.evidence_span)).map(i=>({quote:i.evidence_span,meaning:(i.negated?"Negado":i.uncertain?"Incerto":"Mencionado")+" · "+i.symptom}));
       setReadings(items);if(!items.length)toast.info("Nenhuma manifestação explícita identificada.");
     }catch{toast.error("Leitura indisponível. O relato pode ser salvo.");}finally{setReading(false);}
   };
   const save=async()=>{
+    if(busy)return;
+    if(pending){
+      setBusy(true);
+      try{const active=await requireAccountPatient();if(active.id!==pending.patient)throw new Error("Reabra o prontuário original.");
+        await patientMutate(()=>assignCheckin(active.id,pending.id));finish();toast.success("Check-in vinculado.");
+      }catch(e){toast.error((e as Error).message);}finally{setBusy(false);}
+      return;
+    }
     const parsed=Object.entries(scores).filter(([k,v])=>v.trim()&&questions.some(q=>q.key===k)).map(([k,v])=>[k,num(v)] as const);
     if(parsed.some(([,v])=>v===null||!Number.isFinite(v)||v<0||v>100)){toast.error("As escalas devem estar entre 0 e 100.");return;}
     const sleep={hours:num(hours),latencyMinutes:num(latency),awakenings:num(wakeUps)};
@@ -76,18 +88,19 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
           status:sleepStatus,restorative,context:sleepContext.trim(),confounders:confounders.trim(),
           clinical:{note:clinicalNote.trim(),unified:JSON.parse(JSON.stringify(frame))},
         },
-        related_dose_ids:[...new Set([...frame.exposures.map(d=>d.id),...relatedDoseIds])],
+        related_dose_ids:frame.exposures.map(d=>d.id),
       }));
       try{await patientMutate(()=>assignCheckin(activeId,saved.id));}
-      catch(e){toast.error("Check-in salvo, porém não vinculado ao prontuário: "+(e as Error).message);setOpen(false);return;}
+      catch(e){toast.error("Check-in salvo, porém não vinculado ao prontuário: "+(e as Error).message);setPending({patient:activeId,id:saved.id});return;}
       toast.success(mode==="basal"?"Check-in basal registrado.":"Check-in registrado.");
-      setOpen(false);setNotes("");setScores({});setPerceived({});setReadings([]);setHours("");setLatency("");setWakeUps("");setWaking("");setBedtime("");setRestorative("nao_avaliado");setSleepStatus("nao_informado");setSleepContext("");setConfounders("");setOverall("regular");setClinicalNote("");
+      finish();
     }catch(e){toast.error((e as Error).message);}finally{setBusy(false);}
   };
   return <Dialog open={open} onOpenChange={v=>{setOpen(v);if(v){setAt(new Date().toISOString());setMode(initialMode);}}}>
     <DialogTrigger asChild>{trigger}</DialogTrigger>
     <DialogContent className="max-h-[92dvh] max-w-2xl overflow-y-auto">
       <DialogHeader><DialogTitle>{mode==="basal"?"Check-in basal · ao acordar":"Check-in clínico · registro livre"}</DialogTitle></DialogHeader>
+      {pending?<p role="status">O registro já foi salvo. Tente concluir o vínculo ao prontuário.</p>:<>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant={mode==="basal"?"default":"outline"} onClick={()=>setMode("basal")}>Basal / despertar</Button>
         <Button type="button" variant={mode==="livre"?"default":"outline"} onClick={()=>setMode("livre")}>Livre / durante o dia</Button>
@@ -138,7 +151,8 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
         <label className="block text-xs">Observação clínica livre<Textarea rows={2} value={clinicalNote} onChange={e=>setClinicalNote(e.target.value)}/></label>
       </fieldset>
       {relatedDoseIds.length>0&&<p className="text-xs text-muted-foreground">Vínculo com {relatedDoseIds.length} administração(ões). Proximidade temporal não prova causalidade.</p>}
-      <DialogFooter><Button type="button" variant="outline" onClick={()=>setOpen(false)}>Cancelar</Button><Button disabled={busy||reading||inventory.isLoading||inventory.isError} onClick={()=>void save()}>Salvar check-in</Button></DialogFooter>
+      </>}
+      <DialogFooter><Button type="button" variant="outline" onClick={()=>setOpen(false)}>Cancelar</Button><Button disabled={busy||reading||inventory.isLoading||inventory.isError} onClick={()=>void save()}>{pending?"Concluir vínculo":"Salvar check-in"}</Button></DialogFooter>
     </DialogContent>
   </Dialog>;
 }

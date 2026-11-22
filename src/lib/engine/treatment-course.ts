@@ -17,7 +17,7 @@ export function treatmentCourse(visits:Visit[],id:string,kind:string){
      if(![...q.targets,...q.adverse,...q.monitor].includes(id)&&!["funcionamento","qualidade_vida"].includes(q.key))continue;
      const groupKey=q.key+"|"+q.direction;
      const line=samples.get(groupKey)??{q,points:[]};
-     const exposures=frame.exposures.filter(d=>d.substanceId&&d.substanceId===med.substanceId);
+     const exposures=frame.exposures.filter(d=>d.medicationIds?d.medicationIds.includes(id):d.substanceId&&d.substanceId===med.substanceId);
      const dose=exposures.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))[0];
      line.points.push({id:row.id,at:row.at,kind:row.kind,value,exposure:dose?dose.dose+" · "+rounded((Date.parse(row.at)-Date.parse(dose.at))/3600000)+" h após tomada · "+dose.pk+" · "+dose.pd:"Sem tomada vinculável no contexto registrado"});
      samples.set(groupKey,line);
@@ -28,10 +28,20 @@ export function treatmentCourse(visits:Visit[],id:string,kind:string){
    const basal=points.find(p=>p.kind==="basal"&&Date.parse(p.at)<Date.parse(last.at));
    const baselineDelta=basal?rounded(last.value-basal.value):null;
    const favorable=(q.direction==="up"?1:-1)*delta;
-   const distinctDays=new Set(points.map(p=>new Date(p.at).toLocaleDateString("en-CA"))).size;
+   const daily=new Map<string,number[]>(),windows=new Map<string,number[]>();
+   for(const p of points){
+     const day=new Date(p.at).toLocaleDateString("en-CA");
+     const values=daily.get(day)??[];values.push(p.value);daily.set(day,values);
+     const phase=p.exposure.includes(" h após tomada · ")?p.exposure.split(" h após tomada · ")[1]:p.exposure;
+     const bucket=windows.get(phase)??[];bucket.push(p.value);windows.set(phase,bucket);
+   }
+   const avg=(xs:number[])=>rounded(xs.reduce((a,b)=>a+b,0)/xs.length);
+   const distinctDays=daily.size,means=[...daily.values()].map(avg);
+   const intraday=[...daily.values()].filter(v=>v.length>1).map(v=>Math.max(...v)-Math.min(...v));
+   const summary={intraday:intraday.length?avg(intraday):null,daysCompared:intraday.length,firstDay:means[0],lastDay:means.at(-1),windows:[...windows].map(([phase,values])=>({phase,mean:avg(values),n:values.length}))};
    const changes=points.slice(1).map((p,i)=>Math.sign(p.value-points[i].value));
    const oscillates=changes.includes(1)&&changes.includes(-1);
-   return {q,first,last,delta,basal,baselineDelta,distinctDays,points,oscillates,direction:points.length<2?"sem comparação":favorable>0?"melhora numérica":favorable<0?"piora numérica":"sem variação líquida"};
+   return {q,first,last,delta,summary,basal,baselineDelta,distinctDays,points,oscillates,direction:points.length<2?"sem comparação":favorable>0?"melhora numérica":favorable<0?"piora numérica":"sem variação líquida"};
  });
  const regimens=seen.flatMap(({row,frame},i)=>{const m=frame.meds.find(m=>m.id===id)!;
    return i===0||m.regimen!==seen[i-1].frame.meds.find(x=>x.id===id)?.regimen?[{at:row.at,regimen:m.regimen}]:[];

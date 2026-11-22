@@ -1,3 +1,4 @@
+import {MedicationGoals} from "./MedicationGoals";
 import {Link} from "@tanstack/react-router";
 import {useState} from "react";
 import {toast} from "sonner";
@@ -87,6 +88,7 @@ export function TreatmentInventoryPanel({patientId,ws,diagnoses}:{patientId:stri
         </select>
        </div>
       </div>
+      {editing!==m.id&&<MedicationGoals m={m} ws={ws} diagnoses={diagnoses}/>}
       {editing===m.id && <MedicationOrderEditor key={m.id} medication={m} patientId={patientId} ws={ws} diagnoses={diagnoses} close={()=>setEditing(null)}/>}
       {m.regimen?.amount && <div className="my-2 space-y-1 text-sm">
         <p>{m.regimen.strength} {m.regimen.unit} por unidade · {m.regimen.amount} {m.regimen.unit} por tomada · {m.regimen.time || "horário livre de registro"}</p>

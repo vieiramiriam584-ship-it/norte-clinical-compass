@@ -4,8 +4,8 @@ import { CLINICAL_SCORE_FIELDS } from "./longitudinal-checkins";
 
 export type Target={key:string;label:string;direction:"up"|"down";question:string};
 export type Question=Target & {targets:string[];monitor:string[];adverse:string[]};
-export type TreatmentSnapshot={id:string;name:string;substanceId:string|null;regimen:string;diagnoses:string[];targets:string[]};
-export type CheckinFrame={version:1;meds:TreatmentSnapshot[];questions:Question[];exposures:{id:string;at:string;name:string;dose:string;pk:string;pd:string;substanceId:string|null}[];interactions:string[];limitations:string[];attributions:Record<string,string>;readings:{quote:string;meaning:string}[]};
+export type TreatmentSnapshot={id:string;name:string;substanceId:string|null;regimen:string;pharmacology?:string[];diagnoses:string[];targets:string[]};
+export type CheckinFrame={version:1;meds:TreatmentSnapshot[];questions:Question[];exposures:{id:string;at:string;name:string;dose:string;pk:string;pd:string;meal?:string;medicationIds?:string[];substanceId:string|null}[];interactions:string[];limitations:string[];attributions:Record<string,string>;readings:{quote:string;meaning:string}[]};
 const spec=(key:string,label:string,direction:"up"|"down",question:string):Target=>({key,label,direction,question});
 export const catalogue:Target[]=[
  spec("inicio_tarefa","Iniciação de tarefas","up","Quando decidiu fazer algo necessário, quanto conseguiu dar o primeiro passo?"),
@@ -61,7 +61,10 @@ export function treatmentQuestions(meds:PatientMedication[],personal:Target[],ef
      if(t)add(t,m.id,"monitor");
    }
  }
- for(const k of ["sonolencia","tontura","nausea","cognicao","funcionamento","qualidade_vida"])add(lookup(k),"","monitor");
+ for(const k of ["sonolencia","tontura","nausea","cognicao","funcionamento","qualidade_vida"]){
+   add(lookup(k),"","monitor");
+   for(const m of meds)add(lookup(k),m.id,"monitor");
+ }
  for(const [key,f] of Object.entries(CLINICAL_SCORE_FIELDS))if(!map.has(key))add(spec(key,f.label,f.improvedWhen,"Como avaliaria "+f.label.toLowerCase()+"?"),"","monitor");
  const questions=[...map.values()].map(q=>mode==="basal"&&q.key==="sonolencia"?{...q,question:"Ao despertar, quanta sonolência persistiu depois de se levantar?"}:q);
  return questions;
