@@ -1,0 +1,26 @@
+import {describe,it,expect} from "vitest";
+import {targetFromText,treatmentQuestions,readFrame,type CheckinFrame} from "@/lib/engine/treatment-checkin";
+import {treatmentCourse,treatmentVisits} from "@/lib/engine/treatment-course";
+import type {PatientMedication} from "@/lib/db/medication-inventory";
+describe("check-in unificado",()=>{
+ const anxiety=targetFromText("ansiedade");
+ const meds=["Clonazepam","Metilfenidato IR","Outro"].map((name,i)=>({id:String(i),medication_name:name,substance_id:String(i),regimen:{targets:[anxiety]}} as PatientMedication));
+ it("aplica uma escala para três tratamentos e preserva os papéis clínicos",()=>{
+  const qs=treatmentQuestions(meds,[anxiety],[],"basal"),q=qs.filter(q=>q.key==="ansiedade");
+  expect(q).toHaveLength(1);expect(q[0].targets).toEqual(["0","1","2"]);expect(q[0].adverse).toContain("1");
+  expect(qs.find(q=>q.key==="sonolencia")?.question).toContain("despertar");
+  expect(qs.some(q=>q.key==="inicio_tarefa")).toBe(true);
+ });
+ it("separa a iniciação, a atenção e a experiência de prazer",()=>{
+  expect(targetFromText("dificuldade de iniciar tarefas").key).toBe("inicio_tarefa");
+  expect(targetFromText("falta de prazer").key).toBe("anedonia");
+  expect(targetFromText("dificuldade de telefonar").key).toBe("alvo_dificuldade_de_telefonar");
+ });
+ it("preserva zero e dados ausentes, direção, basal e coexposição",()=>{
+  const qs=treatmentQuestions(meds,[],[],"livre");
+  const frame:CheckinFrame={version:1,meds:[{id:"1",name:"M",substanceId:"M",regimen:"R",targets:["ansiedade"],diagnoses:[]}],questions:qs,exposures:[],attributions:{},readings:[],limitations:[],interactions:[]};
+  const rows=[80,undefined,0].map((value,i)=>({id:String(i),at:new Date(Date.UTC(2026,1,i+1,12)).toISOString(),notes:"",kind:i?"livre":"basal",scores:{ansiedade:value},sleep:{clinical:{unified:frame}}}));
+  const visits=treatmentVisits(rows,0,Infinity),t=treatmentCourse(visits,"1","todos").trends[0];
+  expect(t.points).toHaveLength(2);expect(t.direction).toBe("melhora numérica");expect(t.baselineDelta).toBe(-80);expect(t.last.exposure).toContain("Sem tomada");expect(readFrame({clinical:{medications:[]}})).toBeNull();
+ });
+});

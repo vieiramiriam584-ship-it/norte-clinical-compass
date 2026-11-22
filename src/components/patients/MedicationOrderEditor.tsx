@@ -7,6 +7,8 @@ import { useMedicationInventoryMutate, type PatientMedication } from "@/lib/db/m
 import { emptyRegimen, interpretSig, toleranceLevels } from "@/lib/patients/regimen";
 import { treatmentFormulations } from "@/lib/patients/treatment-inputs";
 
+import {TargetPicker} from "./TargetPicker";
+import {patientTargets,validTargets} from "@/lib/engine/treatment-checkin";
 type Props={patientId:string; ws:Workspace; diagnoses:string[]; medication?:PatientMedication; close:()=>void};
 export function MedicationOrderEditor({patientId,ws,diagnoses,medication:m,close}:Props) {
   const mutate=useMedicationInventoryMutate(patientId);
@@ -32,7 +34,7 @@ export function MedicationOrderEditor({patientId,ws,diagnoses,medication:m,close
     const regimen={...r,reviews:changed?[...r.reviews,{at:new Date().toISOString(),level:r.tolerance}]:r.reviews};
     const payload={substance_id:sub.id,medication_name:sub.name,formulation:form.label,route:form.route,indication:val("indication"),prescribed_dose:sig,frequency:r.dailyFrequency? r.dailyFrequency+" tomada(s)/dia":m?.frequency??"",prescriber:val("source"),notes:val("notes"),start_date:start,end_date:end||null,regimen};
     setBusy(true);
-    try{await mutate(async()=>m?updateRow("patient_medications",m.id,payload):insertRow("patient_medications",{...payload,patient_id:patientId,user_id:(await currentUser()).id}));toast.success("Tratamento salvo.");close();}
+    try{await mutate(async()=>m?updateRow("patient_medications",m.id,payload,m.updated_at):insertRow("patient_medications",{...payload,patient_id:patientId,user_id:(await currentUser()).id}));toast.success("Tratamento salvo.");close();}
     catch(err){toast.error((err as Error).message);}finally{setBusy(false);}
   }}>
     <h3 className="font-semibold sm:col-span-2">{m?"Editar tratamento":"Novo tratamento"}</h3>
@@ -49,6 +51,7 @@ export function MedicationOrderEditor({patientId,ws,diagnoses,medication:m,close
     <label>Horário opcional<Input type="time" value={r.time} onChange={e=>setR({...r,time:e.target.value})}/></label>
     <label>Finalidade clínica<Input name="indication" defaultValue={m?.indication}/></label>
     <fieldset className="sm:col-span-2"><legend>Diagnósticos relacionados</legend>{[...new Set([...diagnoses,...r.diagnoses])].map(d=><label key={d} className="mr-4 inline-flex gap-1"><input type="checkbox" checked={r.diagnoses.includes(d)} onChange={e=>setR({...r,diagnoses:e.target.checked?[...r.diagnoses,d]:r.diagnoses.filter(x=>x!==d)})}/>{d}</label>)}{!diagnoses.length && <small> Cadastre os diagnósticos no prontuário.</small>}</fieldset>
+    <TargetPicker value={validTargets(r.targets)} choices={patientTargets(ws,patientId)} change={targets=>setR({...r,targets})}/>
     <label>Início do tratamento<Input required name="start" type="date" defaultValue={m?.start_date??""}/></label>
     <label>Término previsto<Input disabled={r.continuous} required={!r.continuous} type="date" name="end" defaultValue={m?.end_date??""}/></label>
     <label><input type="checkbox" checked={r.continuous} onChange={e=>setR({...r,continuous:e.target.checked})}/> Uso contínuo, sem término previsto</label>

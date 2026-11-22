@@ -5,6 +5,7 @@ import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Textarea} from "@/components/ui/textarea";
 import {Badge} from "@/components/ui/badge";
+import {PatientTargets} from "./PatientTargets";
 import {MedicationOrderEditor} from "./MedicationOrderEditor";
 import {DoseDialog} from "@/components/doses/DoseDialog";
 import {recentTreatmentDays,totalForDay} from "@/lib/patients/regimen";
@@ -66,6 +67,7 @@ export function TreatmentInventoryPanel({patientId,ws,diagnoses}:{patientId:stri
   {q.isLoading?<p className="text-sm text-muted-foreground">Carregando medicamentos do paciente…</p>:
   q.error?<p role="alert" className="text-sm text-destructive">{String(q.error)}</p>:
   <>
+   <PatientTargets key={patientId} ws={ws} id={patientId}/>
    {editing==="new" ? <MedicationOrderEditor patientId={patientId} ws={ws} diagnoses={diagnoses} close={()=>setEditing(null)}/> : <Button onClick={()=>setEditing("new")}>Adicionar medicamento</Button>}
    <div className="mt-4 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Medicamentos e saldo</h3><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={showInactive} onChange={e=>setShowInactive(e.target.checked)}/>Mostrar encerrados</label></div>
@@ -152,4 +154,3 @@ export function TreatmentInventoryPanel({patientId,ws,diagnoses}:{patientId:stri
   </>}
  </Section>;
 }
-

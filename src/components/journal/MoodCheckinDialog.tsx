@@ -9,21 +9,21 @@ import { assignCheckin, usePatientMutate } from "@/lib/db/patients";
 import { useApp } from "@/lib/db/use-app";
 import { useMedicationInventory } from "@/lib/db/medication-inventory";
 import { requireAccountPatient } from "@/lib/db/account-patient";
-import { CLINICAL_SCORE_FIELDS } from "@/lib/engine/longitudinal-checkins";
+import { patientTargets,treatmentQuestions,type CheckinFrame } from "@/lib/engine/treatment-checkin";
+import { checkinContext } from "@/lib/engine/checkin-context";
+import { interpretWithAI } from "@/lib/ai/interpret.functions";
 import { fromLocalInput, toLocalInput, localTimeZone } from "@/lib/format";
 
 type Mode = "basal" | "livre";
-type MedicationAssessment = { medicationId:string; medicationName:string; impression:string; symptom:string; onset:string; note:string };
-const EMPTY_MED = {medicationId:"",medicationName:"",impression:"indeterminado",symptom:"",onset:"desconhecido",note:""};
 const num = (v:string) => v.trim() ? Number(v.replace(",", ".")) : null;
-const fields = Object.entries(CLINICAL_SCORE_FIELDS);
+
 export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSleep=true,initialMode="livre"}:{
   trigger:ReactNode;relatedDoseIds?:string[];patientId?:string;includeSleep?:boolean;initialMode?:Mode;
 }){
   const mutate=useMutate(), patientMutate=usePatientMutate();
-  const {patient}=useApp();
+  const {patient,ws,data}=useApp();
   const inventory=useMedicationInventory(patient?.id ?? "");
-  const medications=(inventory.data?.medications??[]).filter(m=>m.status==="ativo");
+
   const [open,setOpen]=useState(false);
   const [mode,setMode]=useState<Mode>(initialMode);
   const [at,setAt]=useState(new Date().toISOString());
@@ -35,33 +35,37 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
   const [sleepStatus,setSleepStatus]=useState("nao_informado"),[restorative,setRestorative]=useState("nao_avaliado");
   const [sleepContext,setSleepContext]=useState(""),[confounders,setConfounders]=useState("");
   const [clinicalNote,setClinicalNote]=useState("");
-  const [selectedMed,setSelectedMed]=useState(""),[impression,setImpression]=useState("indeterminado");
-  const [symptom,setSymptom]=useState(""),[onset,setOnset]=useState("desconhecido"),[medNote,setMedNote]=useState("");
-  const [medAssessments,setMedAssessments]=useState<MedicationAssessment[]>([]);
-  const [busy,setBusy]=useState(false);
-
-  const addAssessment=()=>{
-    const medication=medications.find(m=>m.id===selectedMed);
-    if(!medication) {toast.error("Selecione um medicamento do prontuário.");return;}
-    if(!symptom.trim()&&!medNote.trim()) {toast.error("Descreva o efeito ou a observação clínica.");return;}
-    setMedAssessments(list=>[...list,{...EMPTY_MED,medicationId:medication.id,medicationName:medication.medication_name,
-      impression,symptom:symptom.trim(),onset,note:medNote.trim()}]);
-    setSymptom("");setMedNote("");
+  const [perceived,setPerceived]=useState<Record<string,string>>({});
+  const [readings,setReadings]=useState<CheckinFrame["readings"]>([]);
+  const [reading,setReading]=useState(false),[busy,setBusy]=useState(false);
+  const day=toLocalInput(at).slice(0,10);
+  const medications=(inventory.data?.medications??[]).filter(m=>m.status==="ativo"&&(!m.start_date||m.start_date<=day)&&(!m.end_date||m.end_date>=day));
+  const questions=treatmentQuestions(medications,patientTargets(ws,patient?.id??""),ws.effects,mode);
+  const interpret=async()=>{
+    setReading(true);try{
+      const r=await interpretWithAI({data:{text:notes,knownSubstances:medications.map(m=>m.medication_name)}});
+      if(!r.ok){toast.error(r.error??"Leitura indisponível.");return;}
+      const items=r.items.filter(i=>i.kind==="symptom"&&i.symptom?.trim()&&i.evidence_span.trim()&&notes.includes(i.evidence_span)).map(i=>({quote:i.evidence_span,meaning:(i.negated?"Negado":i.uncertain?"Incerto":"Mencionado")+" · "+i.symptom}));
+      setReadings(items);if(!items.length)toast.info("Nenhuma manifestação explícita identificada.");
+    }catch{toast.error("Leitura indisponível. O relato pode ser salvo.");}finally{setReading(false);}
   };
   const save=async()=>{
-    const parsed=Object.entries(scores).filter(([,v])=>v.trim()).map(([k,v])=>[k,num(v)] as const);
+    const parsed=Object.entries(scores).filter(([k,v])=>v.trim()&&questions.some(q=>q.key===k)).map(([k,v])=>[k,num(v)] as const);
     if(parsed.some(([,v])=>v===null||!Number.isFinite(v)||v<0||v>100)){toast.error("As escalas devem estar entre 0 e 100.");return;}
     const sleep={hours:num(hours),latencyMinutes:num(latency),awakenings:num(wakeUps)};
     if(Object.entries(sleep).some(([,v])=>v!==null&&(!Number.isFinite(v)||v<0))
       ||sleep.hours!==null&&sleep.hours>24
       ||sleep.awakenings!==null&&!Number.isInteger(sleep.awakenings)){toast.error("Confira os dados de sono.");return;}
-    if(mode==="basal"&&!notes.trim()&&!parsed.length&&sleep.hours===null&&!sleepContext.trim()&&sleepStatus==="nao_informado"){
+    if(inventory.isLoading||inventory.isError){toast.error("A lista de tratamentos precisa ser carregada.");return;}
+    if(mode==="basal"&&!Object.values(perceived).some(v=>v.trim())&&!notes.trim()&&!parsed.length&&sleep.latencyMinutes===null&&sleep.awakenings===null&&!waking&&!bedtime&&restorative==="nao_avaliado"&&sleep.hours===null&&!sleepContext.trim()&&sleepStatus==="nao_informado"){
       toast.error("Registre ao menos um dado basal antes de salvar.");return;
     }
     setBusy(true);
     try{
       const {id:activeId}=await requireAccountPatient();
       if(patientId&&patientId!==activeId)throw new Error("O paciente informado não é o perfil ativo.");
+      if(patient?.id!==activeId)throw new Error("O prontuário ativo mudou. Reabra o check-in.");
+      const frame=checkinContext(ws,data,at,medications,questions,perceived,readings,relatedDoseIds);
       const user=await currentUser();
       const saved=await mutate(()=>insertRow("checkins",{
         user_id:user.id, at, kind:mode, overall, notes:notes.trim(),
@@ -70,14 +74,14 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
         sleep:{
           ...sleep,bedtime:bedtime||null,waking:waking||null,
           status:sleepStatus,restorative,context:sleepContext.trim(),confounders:confounders.trim(),
-          clinical:{note:clinicalNote.trim(),medications:medAssessments},
+          clinical:{note:clinicalNote.trim(),unified:JSON.parse(JSON.stringify(frame))},
         },
-        related_dose_ids:relatedDoseIds,
+        related_dose_ids:[...new Set([...frame.exposures.map(d=>d.id),...relatedDoseIds])],
       }));
       try{await patientMutate(()=>assignCheckin(activeId,saved.id));}
       catch(e){toast.error("Check-in salvo, porém não vinculado ao prontuário: "+(e as Error).message);setOpen(false);return;}
       toast.success(mode==="basal"?"Check-in basal registrado.":"Check-in registrado.");
-      setOpen(false);setNotes("");setScores({});setMedAssessments([]);setClinicalNote("");
+      setOpen(false);setNotes("");setScores({});setPerceived({});setReadings([]);setHours("");setLatency("");setWakeUps("");setWaking("");setBedtime("");setRestorative("nao_avaliado");setSleepStatus("nao_informado");setSleepContext("");setConfounders("");setOverall("regular");setClinicalNote("");
     }catch(e){toast.error((e as Error).message);}finally{setBusy(false);}
   };
   return <Dialog open={open} onOpenChange={v=>{setOpen(v);if(v){setAt(new Date().toISOString());setMode(initialMode);}}}>
@@ -117,43 +121,24 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
       </fieldset>}
       <fieldset className="rounded-lg border p-3">
         <legend className="px-1 text-sm font-semibold">Sintomas e funcionamento · escalas 0–100</legend>
-        <p className="mb-2 text-xs text-muted-foreground">Selecione somente os itens efetivamente avaliados. Valores maiores significam MAIS daquele atributo (inclusive ansiedade ou insônia).</p>
-        <div className="grid gap-2 sm:grid-cols-2">{fields.map(([key,meta])=><label key={key} className="flex items-center justify-between gap-2 text-xs">
-          <span>{meta.label}</span><Input aria-label={meta.label} className="w-20" type="number" inputMode="numeric" min="0" max="100" step="1"
-            placeholder="—" value={scores[key]??""} onChange={e=>setScores(prev=>({...prev,[key]:e.target.value}))}/>
-        </label>)}</div>
+        <p className="mb-2 text-xs text-muted-foreground">Avalie uma vez cada item. Deixe em branco o que não observou ou não teve oportunidade de avaliar.</p>
+        {questions.map(q=><label key={q.key} className="my-2 flex items-center justify-between gap-3 border-b pb-2 text-xs">
+          <span><strong>{q.label}</strong> · {q.question}<small className="block">0 = {q.direction==="up"?"capacidade mínima":"ausente"} · 100 = {q.direction==="up"?"capacidade máxima":"intensidade máxima"}</small>
+          <small>{[...new Set([...q.targets,...q.monitor,...q.adverse])].map(id=>medications.find(m=>m.id===id)?.medication_name).filter(Boolean).join(" · ")}</small></span>
+          <Input aria-label={q.label} className="w-20 shrink-0" type="number" min="0" max="100" placeholder="—" value={scores[q.key]??""} onChange={e=>setScores({...scores,[q.key]:e.target.value})}/></label>)}
       </fieldset>
-      <label className="block text-sm">Relato e sintomas observados agora<Textarea rows={3} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Descreva espontaneamente sintomas novos, duração, intensidade, início e mudanças."/></label>
+      <label className="block text-sm">Relato e sintomas observados agora<Textarea rows={3} maxLength={4000} disabled={reading} value={notes} onChange={e=>{setNotes(e.target.value);setReadings([]);}} placeholder="Descreva espontaneamente sintomas novos, duração, intensidade, início e mudanças."/></label>
       <label className="block text-sm">Fatores de confusão e contexto<Textarea rows={2} value={confounders} onChange={e=>setConfounders(e.target.value)} placeholder="Estresse, cafeína, privação de sono, infecção, outras substâncias, eventos do dia…"/></label>
-      <fieldset className="space-y-2 rounded-lg border p-3">
-        <legend className="px-1 text-sm font-semibold">Avaliação individual dos medicamentos · profissional</legend>
-        <p className="text-xs text-muted-foreground">Associação clínica anotada não equivale a reação adversa confirmada. Data de início, dose, latência, dechallenge/rechallenge e causas concorrentes precisam ser avaliadas.</p>
-        <select aria-label="Medicamento avaliado" className="h-10 w-full rounded border border-input bg-background px-2 text-sm" value={selectedMed} onChange={e=>setSelectedMed(e.target.value)}>
-          <option value="">Selecione medicamento ativo do prontuário</option>
-          {medications.map(m=><option key={m.id} value={m.id}>{m.medication_name} · {m.formulation}</option>)}
-        </select>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <label className="text-xs">Impressão<select className="h-10 w-full rounded border border-input bg-background px-2" value={impression} onChange={e=>setImpression(e.target.value)}>
-            <option value="indeterminado">Indeterminado</option><option value="beneficio_suspeito">Benefício suspeito</option>
-            <option value="efeito_adverso_suspeito">Efeito adverso suspeito</option><option value="sem_alteracao_percebida">Sem alteração percebida</option>
-          </select></label>
-          <label className="text-xs">Relação temporal<select className="h-10 w-full rounded border border-input bg-background px-2" value={onset} onChange={e=>setOnset(e.target.value)}>
-            <option value="desconhecido">Não estabelecida</option><option value="apos_dose">Após administração</option>
-            <option value="apos_inicio">Após início do tratamento</option><option value="apos_ajuste">Após ajuste de dose</option>
-            <option value="preexistente">Preexistente ao medicamento</option><option value="persistente">Persistente durante uso estável</option>
-          </select></label>
-        </div>
-        <Input aria-label="Sintoma ou efeito associado" placeholder="Sintoma/benefício, ex.: aumento de ansiedade" value={symptom} onChange={e=>setSymptom(e.target.value)}/>
-        <Textarea rows={2} placeholder="Nota médica: raciocínio, hipóteses e alternativas" value={medNote} onChange={e=>setMedNote(e.target.value)}/>
-        <Button type="button" variant="secondary" onClick={addAssessment}>+ Registrar avaliação deste medicamento</Button>
-        {medAssessments.map((a,i)=><div key={i} className="flex items-start justify-between gap-2 rounded border p-2 text-xs">
-          <p><strong>{a.medicationName}</strong> · {a.impression} · {a.symptom}<span className="block text-muted-foreground">{a.note}</span></p>
-          <Button type="button" size="sm" variant="ghost" onClick={()=>setMedAssessments(v=>v.filter((_,j)=>j!==i))}>Remover</Button>
-        </div>)}
-        <label className="block text-xs">Síntese clínica livre (sem atribuição automática)<Textarea rows={3} value={clinicalNote} onChange={e=>setClinicalNote(e.target.value)}/></label>
+      <Button type="button" variant="outline" disabled={reading||!notes.trim()} onClick={()=>void interpret()}>Interpretar manifestações do relato</Button>
+      {readings.map((r,i)=><div key={i} className="text-xs">{r.meaning} · “{r.quote}” <button onClick={()=>setReadings(readings.filter((_,j)=>j!==i))}>Remover interpretação</button></div>)}
+      <fieldset className="space-y-2 rounded border p-3"><legend>Tratamentos e percepção opcional</legend>
+        {inventory.isLoading&&<p>Carregando tratamentos…</p>}{inventory.isError&&<button onClick={()=>void inventory.refetch()}>Recarregar tratamentos</button>}
+        {medications.map(m=><label key={m.id} className="block text-xs"><strong>{m.medication_name}</strong> · {m.formulation} · {m.prescribed_dose}
+        <Input aria-label={"Percepção sobre "+m.medication_name} placeholder="Percebeu benefício, desconforto ou outra mudança?" value={perceived[m.id]??""} onChange={e=>setPerceived({...perceived,[m.id]:e.target.value})}/></label>)}
+        <label className="block text-xs">Observação clínica livre<Textarea rows={2} value={clinicalNote} onChange={e=>setClinicalNote(e.target.value)}/></label>
       </fieldset>
       {relatedDoseIds.length>0&&<p className="text-xs text-muted-foreground">Vínculo com {relatedDoseIds.length} administração(ões). Proximidade temporal não prova causalidade.</p>}
-      <DialogFooter><Button type="button" variant="outline" onClick={()=>setOpen(false)}>Cancelar</Button><Button disabled={busy} onClick={()=>void save()}>Salvar check-in</Button></DialogFooter>
+      <DialogFooter><Button type="button" variant="outline" onClick={()=>setOpen(false)}>Cancelar</Button><Button disabled={busy||reading||inventory.isLoading||inventory.isError} onClick={()=>void save()}>Salvar check-in</Button></DialogFooter>
     </DialogContent>
   </Dialog>;
 }
