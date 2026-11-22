@@ -1,0 +1,21 @@
+import {render,screen,fireEvent,waitFor} from "@testing-library/react";
+import {it,expect,vi} from "vitest";
+import {ClinicalRecord} from "@/components/patients/ClinicalRecord";
+import type {Workspace} from "@/lib/db/workspace";
+const {insert}=vi.hoisted(()=>({insert:vi.fn()}));
+vi.mock("@tanstack/react-start",()=>({useServerFn:()=>vi.fn()}));
+vi.mock("@tanstack/react-query",()=>({useQuery:()=>({})}));
+vi.mock("@/lib/ai/consult-outline.functions",()=>({organizeConsult:vi.fn()}));
+vi.mock("@/lib/db/account-patient",()=>({requireAccountPatient:async()=>({id:"p"})}));
+vi.mock("@/lib/db/workspace",()=>({currentUser:async()=>({id:"owner"}),insertRow:insert,fetchAudit:vi.fn(),useMutate:()=>async(f:()=>Promise<unknown>)=>f()}));
+vi.mock("@/lib/db/medication-inventory",()=>({useMedicationInventory:()=>({data:{medications:[]}})}));
+it("grava exame com unidade e referência no histórico exclusivo do paciente",async()=>{
+ render(<ClinicalRecord section="Exames e Monitorização" ws={{profile:null,journal:[],doses:[],checkins:[]} as unknown as Workspace} id="p" conditions={[]}/>);
+ fireEvent.change(screen.getByLabelText("Nome do exame"),{target:{value:"Exame sintético"}});
+ fireEvent.change(screen.getByLabelText("Valor ou achado"),{target:{value:"0"}});
+ fireEvent.change(screen.getByLabelText("Unidade"),{target:{value:"mg/L"}});
+ fireEvent.change(screen.getByLabelText("Intervalo de referência"),{target:{value:"0 a 2"}});
+ fireEvent.change(screen.getByLabelText("Origem",{exact:true}),{target:{value:"Informação documental"}});
+ fireEvent.click(screen.getByRole("button",{name:"Acrescentar registro"}));
+ await waitFor(()=>expect(insert).toHaveBeenCalledWith("journal_entries",expect.objectContaining({user_id:"owner",source_system:"patient_chart_v1",legacy_payload:expect.objectContaining({patient_id:"p",origin:"Informação documental",values:expect.objectContaining({"Valor ou achado":"0",Unidade:"mg/L","Intervalo de referência":"0 a 2"})})})));
+});

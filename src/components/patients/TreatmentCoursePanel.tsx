@@ -38,6 +38,7 @@ export function TreatmentCoursePanel({ws,start,end}:{ws:Workspace;start?:string;
  <p className="text-sm">{matched.length} check-ins · {current?.diagnoses.join(", ")} · {current?.regimen}</p>
  {trends.map(t=><details key={t.q.key+t.q.direction} className="rounded border p-2 text-sm"><summary><strong>{t.q.label}</strong> · {t.first.value} → {t.last.value}/100 · {t.direction}{t.oscillates?" · oscilação entre registros":""}</summary>
  <p>{t.q.targets.includes(id)?"Alvo definido":t.q.adverse.includes(id)?"Tolerabilidade monitorada":"Observação funcional ou farmacológica"} · {t.points.length} avaliações em {t.distinctDays} dias. Primeira e última observações comparáveis pela direção da escala.</p>
+ {t.q.clinical?.baseline?.trim()&&t.q.clinical.date&&t.q.clinical.date<=t.last.at.slice(0,10)&&<p>Linha de base cadastrada · {t.q.clinical.date} · {t.q.clinical.baseline}/100 · variação até a última avaliação: {Math.round((t.last.value-Number(t.q.clinical.baseline))*10)/10} pontos.</p>}
  {t.basal&&<p>Basal ao despertar · {fmtDateTime(t.basal.at)} · {t.basal.value}/100. Variação até a última avaliação: {t.baselineDelta} pontos.</p>}
  <p>Médias do primeiro e último dia avaliados · {t.summary.firstDay} → {t.summary.lastDay}. {t.summary.intraday!==null&&"Amplitude intradiária média "+t.summary.intraday+" pontos em "+t.summary.daysCompared+" dia(s). "}</p>
  {t.summary.weeks.length>1&&<p>Trajetória por semana · {t.summary.weeks.map(w=>"S"+w.week+" "+w.mean+"/100 ("+w.days+" dias)").join(" → ")}</p>}

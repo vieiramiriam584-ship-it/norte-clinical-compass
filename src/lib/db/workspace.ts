@@ -40,6 +40,8 @@ export type CheckinRow = Row<"checkins">;
 export type LibraryReviewRow = Row<"library_reviews">;
 
 export interface Workspace {
+  scopedTargets?: {patientId:string; values:unknown};
+  chartEntries?: JournalRow[];
   substances: SubstanceRow[];
   aliases: AliasRow[];
   formulations: FormulationRow[];
@@ -188,4 +190,3 @@ export async function fetchAudit(limit = 300, recordId?: string): Promise<AuditR
   if (error) fail("audit_logs", error);
   return data ?? [];
 }
-

@@ -1,3 +1,7 @@
+import {ClinicalRecord} from "./ClinicalRecord";
+import {PatientTargets} from "./PatientTargets";
+import {TreatmentCoursePanel} from "./TreatmentCoursePanel";
+import {MoodCheckinDialog} from "@/components/journal/MoodCheckinDialog";
 import { PatientCourse } from "./PatientCourse";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -16,7 +20,7 @@ import { invalidateWorkspace } from "@/lib/db/workspace";
 
 export function AccountProfile() {
  const {ws,ready,patient:scopedPatient}=useApp();
- const [tab,setTab]=useState("Evolução");
+ const [tab,setTab]=useState("Visão Geral");
  const q=useAccountPatient(), qc=useQueryClient();
  const [code,setCode]=useState(""), [label,setLabel]=useState(""), [busy,setBusy]=useState(false);
  const [include,setInclude]=useState(false), [confirm,setConfirm]=useState(false);
@@ -27,9 +31,15 @@ export function AccountProfile() {
  return <div className="space-y-4"><header className="chart-heading"><div><p className="text-xs uppercase tracking-widest">Prontuário do paciente</p><h1 className="mt-1 text-3xl font-semibold">{p?.display_label||p?.code||"Seleção de paciente"}</h1></div>{p&&<span className="text-sm">Código {p.code}{p.age!=null?" · "+p.age+" anos":""}</span>}</header>
 
   {p ? <div className="space-y-3" key={p.id}>
-   <nav aria-label="Abas do prontuário" className="chart-tabs">{["Evolução","História e diagnósticos","Tratamento","Cadastro"].map(t=><button key={t} aria-current={t===tab?"page":undefined} onClick={()=>setTab(t)}>{t}</button>)}</nav>
-   {tab==="Evolução"&&(ready&&scopedPatient?.id===p.id?<PatientCourse ws={ws}/>:<LoadingBlock/>)}
-   {tab==="Cadastro"&&<Section title="Identificação"><form className="grid gap-2 sm:grid-cols-3" onSubmit={e=>{
+   <nav aria-label="Abas do prontuário" className="flex flex-wrap gap-1">{["Visão Geral","Anamnese","Exame Psicopatológico","Diagnósticos e Hipóteses","Sintomas-Alvo","Tratamentos e Medicamentos","Check-ins e Diários","Escalas Clínicas","Evolução Longitudinal","Plano Terapêutico","Exames e Monitorização","Consultas e Documentos","Inteligência Clínica"].map(t=><button className={t===tab?"rounded bg-primary px-3 py-2 text-sm text-primary-foreground":"rounded border px-3 py-2 text-sm"} key={t} aria-current={t===tab?"page":undefined} onClick={()=>setTab(t)}>{t}</button>)}</nav>
+   {ready&&scopedPatient?.id===p.id&&<>
+    {["Visão Geral","Anamnese","Exame Psicopatológico","Escalas Clínicas","Evolução Longitudinal","Plano Terapêutico","Exames e Monitorização","Consultas e Documentos"].includes(tab)&&<ClinicalRecord key={tab} section={tab} ws={ws} id={p.id} conditions={diagnosisRows(p.confirmed_diagnoses).map(d=>[d.code,d.name].filter(Boolean).join(" · "))}/>}
+    {tab==="Sintomas-Alvo"&&<PatientTargets ws={ws} id={p.id}/>}
+    {tab==="Inteligência Clínica"&&<TreatmentCoursePanel ws={ws}/>}
+    {tab==="Check-ins e Diários"&&<Section title="Check-ins e diários"><div className="flex flex-wrap gap-3"><MoodCheckinDialog patientId={p.id} trigger={<Button>Novo check-in</Button>}/><a href="/diario">Diário do humor</a><a href="/diario-sono">Diário do sono</a></div></Section>}
+   </>}
+   {tab==="Evolução Longitudinal"&&(ready&&scopedPatient?.id===p.id?<PatientCourse ws={ws}/>:<LoadingBlock/>)}
+   {tab==="Visão Geral"&&<Section title="Identificação"><form className="grid gap-2 sm:grid-cols-3" onSubmit={e=>{
      e.preventDefault(); const fields=new FormData(e.currentTarget);
      const age=String(fields.get("age")??"");
      void run(()=>updatePatient(p.id,{code:String(fields.get("code")).trim(),display_label:String(fields.get("name")).trim(),age:age===""?null:Number(age)}));
@@ -39,10 +49,11 @@ export function AccountProfile() {
      <label>Idade (anos)<Input name="age" type="number" min="0" max="125" defaultValue={p.age??""}/></label>
      <Button type="submit" disabled={busy}>Salvar identificação</Button>
    </form></Section>}
-   {tab==="História e diagnósticos"&&<><Section title="História clínica"><div className="grid gap-4 md:grid-cols-2">{(["psychiatric","neurodevelopmental","cognitive_baseline","substance_use_history","current_treatment","risk_history","safety_plan","care_notes"] as const).map((k,i)=><label className="block text-sm" key={k}>{["História psiquiátrica","Neurodesenvolvimento","Linha de base cognitiva","História de substâncias","Tratamento atual","História de risco","Plano de segurança","Notas clínicas"][i]}<Textarea defaultValue={p[k]} onBlur={e=>{if(e.target.value!==p[k])void run(()=>updatePatient(p.id,{[k]:e.target.value}));}}/></label>)}
-   </div></Section><PatientDiagnosesPanel patientId={p.id} existing={p.confirmed_diagnoses}/></>}
-   {tab==="Tratamento" && q.account && <TreatmentInventoryPanel patientId={p.id} ws={ws} diagnoses={diagnosisRows(p.confirmed_diagnoses).map(d=>[d.code,d.name].filter(Boolean).join(" · "))}/>}
-   {tab==="Cadastro"&&<Section title="Gestão do perfil"><label className="flex gap-2 text-sm"><input type="checkbox" disabled={busy}
+   {tab==="Anamnese"&&<><Section title="História clínica"><div className="grid gap-4 md:grid-cols-2">{(["psychiatric","neurodevelopmental","cognitive_baseline","substance_use_history","current_treatment","risk_history","safety_plan","care_notes"] as const).map((k,i)=><label className="block text-sm" key={k}>{["História psiquiátrica","Neurodesenvolvimento","Linha de base cognitiva","História de substâncias","Tratamento atual","História de risco","Plano de segurança","Notas clínicas"][i]}<Textarea defaultValue={p[k]} onBlur={e=>{if(e.target.value!==p[k])void run(()=>updatePatient(p.id,{[k]:e.target.value}));}}/></label>)}
+   </div></Section></>}
+   {tab==="Diagnósticos e Hipóteses"&&<PatientDiagnosesPanel patientId={p.id} existing={p.confirmed_diagnoses}/>}
+   {tab==="Tratamentos e Medicamentos" && ready && scopedPatient?.id===p.id && q.account && <TreatmentInventoryPanel patientId={p.id} ws={ws} diagnoses={diagnosisRows(p.confirmed_diagnoses).map(d=>[d.code,d.name].filter(Boolean).join(" · "))}/>}
+   {tab==="Visão Geral"&&<Section title="Gestão do perfil"><label className="flex gap-2 text-sm"><input type="checkbox" disabled={busy}
      checked={patientSettings(q.account?.profile?.settings).account_history_patient_id===p.id}
      onChange={e=>{const checked=e.target.checked; void run(()=>selectAccountPatient(p.id,checked));}}/>
      Incluir os registros sem vínculo da conta que reconheço como pertencentes a este perfil.</label>
@@ -58,7 +69,7 @@ export function AccountProfile() {
    </>}
    {q.workspace?.patients.filter(p=>p.archived).map(p=><Button key={p.id} disabled={busy||active.length>0} variant="outline" onClick={()=>void run(async()=>{await updatePatient(p.id,{archived:false});await selectAccountPatient(p.id,include);})}>Restaurar perfil {p.code}</Button>)}
   </div>}
-  {(!p||tab==='Cadastro')&&q.workspace?.patients.filter(row=>row.archived).map(row=><Button key={row.id} variant="destructive" disabled={busy} onClick={()=>{
+  {(!p||tab==='Visão Geral')&&q.workspace?.patients.filter(row=>row.archived).map(row=><Button key={row.id} variant="destructive" disabled={busy} onClick={()=>{
     if(window.confirm(`Excluir definitivamente o cadastro ${row.code}, suas notas clínicas e os vínculos com doses e check-ins? Os registros originais ficam na conta sem vínculo. Esta ação não pode ser desfeita.`)) void run(()=>deleteArchivedPatient(row.id));
   }}>Excluir definitivamente {row.code}</Button>)}
  </div>;

@@ -26,6 +26,8 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
   const {patient,ws,data}=useApp();
   const inventory=useMedicationInventory(patient?.id ?? "");
 
+  const [additional,setAdditional]=useState(false),[doseRef,setDoseRef]=useState("");
+  const [purpose,setPurpose]=useState("Rápido"),[unrated,setUnrated]=useState<Record<string,string>>({});
   const [open,setOpen]=useState(false);
   const [mode,setMode]=useState<Mode>(initialMode);
   const [at,setAt]=useState(new Date().toISOString());
@@ -41,10 +43,15 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
   const [readings,setReadings]=useState<CheckinFrame["readings"]>([]);
   const [reading,setReading]=useState(false),[busy,setBusy]=useState(false);
   const [pending,setPending]=useState<{patient:string;id:string}|null>(null);
-  const finish=()=>{setPending(null);setOpen(false);setNotes("");setScores({});setPerceived({});setReadings([]);setHours("");setLatency("");setWakeUps("");setWaking("");setBedtime("");setRestorative("nao_avaliado");setSleepStatus("nao_informado");setSleepContext("");setConfounders("");setOverall("regular");setClinicalNote("");};
+  const finish=()=>{setAdditional(false);setDoseRef("");setPurpose("Rápido");setUnrated({});setPending(null);setOpen(false);setNotes("");setScores({});setPerceived({});setReadings([]);setHours("");setLatency("");setWakeUps("");setWaking("");setBedtime("");setRestorative("nao_avaliado");setSleepStatus("nao_informado");setSleepContext("");setConfounders("");setOverall("regular");setClinicalNote("");};
   const day=toLocalInput(at).slice(0,10);
   const medications=(inventory.data?.medications??[]).filter(m=>m.status==="ativo"&&(!m.start_date||m.start_date<=day)&&(!m.end_date||m.end_date>=day));
   const questions=treatmentQuestions(medications,patientTargets(ws,patient?.id??""),ws.effects,mode);
+  const targetKeys=new Set(patientTargets(ws,patient?.id??"").map(t=>t.key));
+  const relevant=questions.filter(q=>targetKeys.has(q.key)||q.targets.length||q.adverse.length||q.monitor.length||["humor","funcionamento","energia"].includes(q.key)||scores[q.key]?.trim()||unrated[q.key]);
+  const shown=additional?questions:relevant;
+  const earlier=ws.doses.filter(d=>!d.demo&&!d.archived&&Date.parse(d.at)<=Date.parse(at)).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+  const referenceDose=mode==="livre"&&purpose==="Pós-dose"?earlier.find(d=>d.id===(doseRef||relatedDoseIds[0])):undefined;
   const interpret=async()=>{
     setReading(true);try{
       const r=await interpretText({data:{text:notes,knownSubstances:medications.map(m=>m.medication_name)}});
@@ -62,6 +69,7 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
       }catch(e){toast.error((e as Error).message);}finally{setBusy(false);}
       return;
     }
+    if(mode==="livre"&&purpose==="Pós-dose"&&!referenceDose){toast.error("Vincule uma administração registrada antes deste check-in.");return;}
     const parsed=Object.entries(scores).filter(([k,v])=>v.trim()&&questions.some(q=>q.key===k)).map(([k,v])=>[k,num(v)] as const);
     if(parsed.some(([,v])=>v===null||!Number.isFinite(v)||v<0||v>100)){toast.error("As escalas devem estar entre 0 e 100.");return;}
     const sleep={hours:num(hours),latencyMinutes:num(latency),awakenings:num(wakeUps)};
@@ -69,7 +77,7 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
       ||sleep.hours!==null&&sleep.hours>24
       ||sleep.awakenings!==null&&!Number.isInteger(sleep.awakenings)){toast.error("Confira os dados de sono.");return;}
     if(inventory.isLoading||inventory.isError){toast.error("A lista de tratamentos precisa ser carregada.");return;}
-    if(mode==="basal"&&!Object.values(perceived).some(v=>v.trim())&&!notes.trim()&&!parsed.length&&sleep.latencyMinutes===null&&sleep.awakenings===null&&!waking&&!bedtime&&restorative==="nao_avaliado"&&sleep.hours===null&&!sleepContext.trim()&&sleepStatus==="nao_informado"){
+    if(mode==="basal"&&!Object.values(unrated).some(Boolean)&&!Object.values(perceived).some(v=>v.trim())&&!notes.trim()&&!parsed.length&&sleep.latencyMinutes===null&&sleep.awakenings===null&&!waking&&!bedtime&&restorative==="nao_avaliado"&&sleep.hours===null&&!sleepContext.trim()&&sleepStatus==="nao_informado"){
       toast.error("Registre ao menos um dado basal antes de salvar.");return;
     }
     setBusy(true);
@@ -77,7 +85,7 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
       const {id:activeId}=await requireAccountPatient();
       if(patientId&&patientId!==activeId)throw new Error("O paciente informado não é o perfil ativo.");
       if(patient?.id!==activeId)throw new Error("O prontuário ativo mudou. Reabra o check-in.");
-      const frame=checkinContext(ws,data,at,medications,questions,perceived,readings,relatedDoseIds);
+      const frame=checkinContext(ws,data,at,medications,questions,perceived,readings,referenceDose?[...new Set([...relatedDoseIds,referenceDose.id])]:relatedDoseIds);
       const user=await currentUser();
       const saved=await mutate(()=>insertRow("checkins",{
         user_id:user.id, at, kind:mode, overall, notes:notes.trim(),
@@ -86,7 +94,7 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
         sleep:{
           ...sleep,bedtime:bedtime||null,waking:waking||null,
           status:sleepStatus,restorative,context:sleepContext.trim(),confounders:confounders.trim(),
-          clinical:{note:clinicalNote.trim(),unified:JSON.parse(JSON.stringify(frame))},
+          clinical:{reference_dose_id:referenceDose?.id??null,purpose:mode==="basal"?"Basal":purpose,unrated:Object.fromEntries(Object.entries(unrated).filter(([k,v])=>v&&!scores[k]?.trim()&&questions.some(q=>q.key===k))),note:clinicalNote.trim(),unified:JSON.parse(JSON.stringify(frame))},
         },
         related_dose_ids:frame.exposures.map(d=>d.id),
       }));
@@ -105,6 +113,8 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
         <Button type="button" variant={mode==="basal"?"default":"outline"} onClick={()=>setMode("basal")}>Basal / despertar</Button>
         <Button type="button" variant={mode==="livre"?"default":"outline"} onClick={()=>setMode("livre")}>Livre / durante o dia</Button>
       </div>
+      {mode==="livre"&&<label>Modalidade <select value={purpose} onChange={e=>setPurpose(e.target.value)}>{["Rápido","Diário","Pós-dose","Avaliação periódica"].map(v=><option key={v}>{v}</option>)}</select></label>}
+      {mode==="livre"&&purpose==="Pós-dose"&&<label>Administração de referência <select value={referenceDose?.id??""} onChange={e=>setDoseRef(e.target.value)}><option value="">Escolher uma tomada registrada</option>{earlier.map(d=><option key={d.id} value={d.id}>{d.substance_name} · {toLocalInput(d.at).replace("T"," ")} · {d.amount} {d.unit}</option>)}</select></label>}
       <p className="text-xs text-muted-foreground">Sem necessidade de criar sessão. Todos os campos opcionais permanecem como não avaliados; não serão presumidos escores 50/100.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm">Data e hora<Input type="datetime-local" className="mt-1" value={toLocalInput(at)} onChange={e=>e.target.value&&setAt(fromLocalInput(e.target.value))}/></label>
@@ -135,10 +145,11 @@ export function MoodCheckinDialog({trigger,relatedDoseIds=[],patientId,includeSl
       <fieldset className="rounded-lg border p-3">
         <legend className="px-1 text-sm font-semibold">Sintomas e funcionamento · escalas 0–100</legend>
         <p className="mb-2 text-xs text-muted-foreground">Avalie uma vez cada item. Deixe em branco o que não observou ou não teve oportunidade de avaliar.</p>
-        {questions.map(q=><label key={q.key} className="my-2 flex items-center justify-between gap-3 border-b pb-2 text-xs">
+        {questions.length>relevant.length&&<Button type="button" variant="outline" onClick={()=>setAdditional(!additional)}>{additional?"Exibir itens pertinentes":"Avaliar outros sintomas"}</Button>}
+        {shown.map(q=><div key={q.key} className="my-2 flex items-center justify-between gap-3 border-b pb-2 text-xs">
           <span><strong>{q.label}</strong> · {q.question}<small className="block">0 = {q.direction==="up"?"capacidade mínima":"ausente"} · 100 = {q.direction==="up"?"capacidade máxima":"intensidade máxima"}</small>
           <small>{[...new Set([...q.targets,...q.monitor,...q.adverse])].map(id=>medications.find(m=>m.id===id)?.medication_name).filter(Boolean).join(" · ")}</small></span>
-          <Input aria-label={q.label} className="w-20 shrink-0" type="number" min="0" max="100" placeholder="—" value={scores[q.key]??""} onChange={e=>setScores({...scores,[q.key]:e.target.value})}/></label>)}
+          <div><select aria-label={"Situação de "+q.label} value={unrated[q.key]??""} onChange={e=>{setUnrated({...unrated,[q.key]:e.target.value});if(e.target.value)setScores({...scores,[q.key]:""});}}><option value="">Pontuar</option><option>Não avaliado</option><option>Não se aplica</option><option>Não sei</option></select><Input disabled={!!unrated[q.key]} aria-label={q.label} className="w-20 shrink-0" type="number" min="0" max="100" placeholder="—" value={scores[q.key]??""} onChange={e=>setScores({...scores,[q.key]:e.target.value})}/></div></div>)}
       </fieldset>
       <label className="block text-sm">Relato e sintomas observados agora<Textarea rows={3} maxLength={4000} disabled={reading} value={notes} onChange={e=>{setNotes(e.target.value);setReadings([]);}} placeholder="Descreva espontaneamente sintomas novos, duração, intensidade, início e mudanças."/></label>
       <label className="block text-sm">Fatores de confusão e contexto<Textarea rows={2} value={confounders} onChange={e=>setConfounders(e.target.value)} placeholder="Estresse, cafeína, privação de sono, infecção, outras substâncias, eventos do dia…"/></label>
