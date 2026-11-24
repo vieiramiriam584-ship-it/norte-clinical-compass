@@ -3,6 +3,7 @@ import { identifyExposure, participantMatches } from "./substance-identity";
 import { validateCurveProfile } from "./pharmacology-validation";
 import { firstOrderRelative } from "./pk-models";
 import { findPairRules } from "./interaction-rules";
+import { cocainePresentationKey, isCocaineName } from "./cocaine-exposure";
 
 export type CurvePhase = "pré-absorção modelada" | "absorção ascendente modelada" | "janela de Tmax plasmático" | "declínio PK inicial" | "cauda PK residual modelada" | "não estimável";
 export type TemporalStatus = "sobreposição estimada" | "sem sobreposição estimada" | "inconclusiva";
@@ -158,6 +159,17 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
       if(exact.length>1)return null;
     }
   }
+  // Canonical documentary aliases in the cocaine catalog: "Pó" and the
+  // current explicit powder presentation are the same record, not a different route.
+  if(!log.structuredProduct && isCocaineName([substance.name,substance.generic].join(" "))) {
+    const key=cocainePresentationKey(log.route,log.formulation);
+    if(key){
+      const matches=(substance.curveProfiles??[]).filter(p=>
+        cocainePresentationKey(p.route,p.formulation)===key &&
+        (!log.formulationId||!p.formulationId||p.formulationId===log.formulationId));
+      if(matches.length)return matches.length===1?matches[0]!:null;
+    }
+  }
   if (!form) {
     const candidates = (substance.curveProfiles ?? []).filter(p => canonicalRoute(p.route) === route);
     if (candidates.length !== 1) return null; // Even a placeholder XR profile makes formulation ambiguous.
@@ -198,6 +210,22 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
 export function matchVisualCurveProfile(substance: Substance, log: DoseLog): CurveProfile | null {
   const strict=matchCurveProfile(substance,log);
   if(strict)return strict;
+  // A versioned product snapshot must not silently inherit quantitative PK.
+  // For the documentary cocaine presentation alone, an explicit, matching local
+  // formulation may display the unscaled reference shape, even with no FK on
+  // the imported curve. Never relax the strict quantitative matcher.
+  if(isCocaineName([substance.name,substance.generic].join(" "))) {
+    const key=cocainePresentationKey(log.route,log.formulation);
+    const form=log.formulationId?substance.formulations?.find(f=>f.id===log.formulationId):undefined;
+    const explicit=!log.formulationId || (form && cocainePresentationKey(form.route??"",form.presentation)===key);
+    if(key && explicit && (!log.structuredProduct || form)){
+      const matches=(substance.curveProfiles??[]).filter(p=>
+        cocainePresentationKey(p.route,p.formulation)===key &&
+        (!log.formulationId||!p.formulationId||p.formulationId===log.formulationId));
+      if(matches.length===1 && validateCurveProfile({...matches[0]!,model:"temporal_proxy",superpositionValidated:false}).length===0)return matches[0]!;
+      if(matches.length>1)return null;
+    }
+  }
   if(log.structuredProduct)return null;
   const route=canonicalRoute(log.route);
   if(!route)return null;
