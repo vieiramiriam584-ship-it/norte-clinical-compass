@@ -21,6 +21,7 @@ import { configuredEffectWindow } from "@/lib/engine/effect-window";
 import { visualPkProxyForDose } from "@/lib/engine/visual-pk-proxy";
 import { resolveSubstanceForExposure, preferredExposureUnit, routeFormulationChoice, canonicalExposureRoute, exposureFormulationLabel, isMethylphenidate } from "@/lib/pharma/dose-selection";
 import { assignDose, usePatientWorkspace, usePatientMutate } from "@/lib/db/patients";
+import { withCocaineReference } from "@/lib/pharma/cocaine-reference";
 import { cocaineSampleMetadata, exposureMetadata, formatCocaineExposure, INTENSITY_OPTIONS, isCocaineName, parsePercent, type PurityStatus, type ReportedIntensity } from "@/lib/pharma/cocaine-exposure";
 
 type Draft = Partial<DoseRow>;
@@ -66,7 +67,7 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const unit=product.kind==="liquido"?"mL":"unidades";
   const conversion=v.unit&&mass>0?convertProductDose(product,mass,v.unit,["mg","g","µg","mcg"].includes(v.unit)?unit:"mg"):null;
   const curves = ws.curves.filter((c) => c.substance_id === v.substance_id);
-  const pharmacology=sub?substanceRowToLegacy(sub,ws):null;
+  const pharmacology=sub?withCocaineReference(substanceRowToLegacy(sub,ws)):null;
   const previewLog=doseRowToLog({...blank(),...v} as DoseRow);
   const linkedCurve=pharmacology?matchVisualCurveProfile(pharmacology,previewLog):null;
   const linkedPk=pharmacology?visualPkProxyForDose(pharmacology,previewLog):null;
@@ -80,9 +81,11 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const pickSubstance = (text: string) => {
     const resolved = resolveSubstanceForExposure(ws, text);
     const match=resolved.substance, form=resolved.formulation;
+    const isCoc = isCocaineName(match?.name??text);
     set({ substance_name: match?.name ?? text, substance_id: match?.id ?? null,
-      formulation:exposureFormulationLabel(match,form), formulation_id:form?.id??null,
-      route:form?.route||"Oral", unit:preferredExposureUnit(match) });
+      formulation:form?exposureFormulationLabel(match,form):isCoc?"cocaína pó intranasal":"",
+      formulation_id:form?.id??null,
+      route:form?.route||(isCoc?"Intranasal":"Oral"), unit:preferredExposureUnit(match) });
     if(resolved.ambiguity)toast.error("Há múltiplas fichas ativas equivalentes. Selecione uma sem ambiguidade no cadastro.");
   };
   const save = async () => {
@@ -202,7 +205,10 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
             <Input list="dose-routes" value={v.route ?? ""} onChange={e=>{
               const route=e.target.value;
               const form=v.substance_id?routeFormulationChoice(ws,v.substance_id,route):null;
-              set({route,formulation:exposureFormulationLabel(sub,form),formulation_id:form?.id??null});
+              set({route,formulation:form?exposureFormulationLabel(sub,form):(cocaine
+                ? canonicalExposureRoute(route)==="intravenous"?"solução cocaína intravenosa"
+                  : canonicalExposureRoute(route)==="intranasal"?"cocaína pó intranasal":""
+                : ""),formulation_id:form?.id??null});
             }}/>
             <datalist id="dose-routes">{ROUTES.map(r=><option key={r} value={r}/>)}</datalist>
           </Field>
