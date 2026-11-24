@@ -4,16 +4,17 @@ import {Button} from "@/components/ui/button";
 import {Badge} from "@/components/ui/badge";
 import {Input} from "@/components/ui/input";
 import {Section} from "@/components/kit";
-import {ChildTable,type FieldSpec} from "@/components/forms";
+import {ChildTable,RowDialog,type FieldSpec} from "@/components/forms";
 import {TemporalRangeEditor} from "./TemporalRangeEditor";
-import {CurveRow,FormulationRow,Workspace,insertRow,updateRow,useMutate} from "@/lib/db/workspace";
+import {type CurveRow,type FormulationRow,type Workspace,insertRow,updateRow,useMutate} from "@/lib/db/workspace";
 import {profilesForFormulation,initialFormulationProfile,linkFormulationProfile,pdRangeErrors} from "@/lib/pharma/formulation-workspace";
 import {curveRowToProfile} from "@/lib/db/adapter";
 import {configuredEffectWindow} from "@/lib/engine/effect-window";
-import {relativeCurveAt} from "@/lib/pharma/curve-engine";
+import {matchVisualCurveProfile,relativeCurveAt} from "@/lib/pharma/curve-engine";
+import {visualPkProxyForDose} from "@/lib/engine/visual-pk-proxy";
 import {validateCurveProfile} from "@/lib/pharma/pharmacology-validation";
 import {schematicHeight} from "@/lib/engine/effect-schematic";
-import {CONFIDENCE,PK_PARAMETERS,normalize} from "@/lib/domain";
+import {CONFIDENCE,PK_PARAMETERS,PD_ACTIONS,TARGET_TYPES,normalize} from "@/lib/domain";
 import {productSpecOf} from "@/lib/pharma/product-spec";
 import {LineChart,Line,XAxis,YAxis,Tooltip,ResponsiveContainer,CartesianGrid} from "recharts";
 
@@ -60,6 +61,34 @@ export function FormulationProfilePanel({form,curves,mode,ws}:{form:FormulationR
  </div>;
 }
 
+function QuickAdmeRow({form,parameter,ws}:{form:FormulationRow;parameter:typeof PK_PARAMETERS[number];ws:Workspace}){
+ const mutate=useMutate();
+ const matching=ws.pkParams.filter(r=>r.substance_id===form.substance_id&&r.formulation_id===form.id&&r.parameter===parameter.key);
+ const row=matching.length===1?matching[0]:undefined;
+ const [lo,setLo]=useState(row?.range_min==null?"":String(row.range_min));
+ const [hi,setHi]=useState(row?.range_max==null?"":String(row.range_max));
+ const [unit,setUnit]=useState(row?.unit||parameter.unit);
+ const [source,setSource]=useState(row?.source_text??"");
+ const [busy,setBusy]=useState(false);
+ async function save(){
+  setBusy(true);try{
+   const min=lo.trim()===""?null:Number(lo),max=hi.trim()===""?null:Number(hi);
+   if([min,max].some(v=>v!==null&&(!Number.isFinite(v)||v<0||(unit==="%"&&v>100)))||(min!==null&&max!==null&&min>max))throw Error("Confira os limites e a unidade.");
+   if(!row&&min===null&&max===null)throw Error("Preencha pelo menos um limite.");
+   const values={range_min:min,range_max:max,unit,source_text:source};
+   await mutate(()=>row?updateRow("pharmacokinetic_parameters",row.id,values,row.updated_at):insertRow("pharmacokinetic_parameters",{...values,substance_id:form.substance_id,formulation_id:form.id,formulation_label:form.label,route:form.route,parameter:parameter.key,category:parameter.category,confidence:"desconhecida",data_nature:"nao_classificado"}));
+   toast.success(parameter.label+" salvo.");
+  }catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
+ }
+ if(matching.length>1)return <p className="text-xs text-muted-foreground">{parameter.label}: múltiplas referências; edite na tabela especializada abaixo.</p>;
+ return <div className="rounded border p-2"><p className="text-sm font-medium">{parameter.label}</p><div className="mt-1 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(64px,90px)] gap-1">
+ <Input aria-label={parameter.label+" mínimo"} placeholder="Mín." inputMode="decimal" type="number" step="any" value={lo} onChange={e=>setLo(e.target.value)}/>
+ <Input aria-label={parameter.label+" máximo"} placeholder="Máx." inputMode="decimal" type="number" step="any" value={hi} onChange={e=>setHi(e.target.value)}/>
+ <Input aria-label={parameter.label+" unidade"} value={unit} onChange={e=>setUnit(e.target.value)}/>
+ </div><div className="mt-1 flex gap-1"><Input aria-label={parameter.label+" fonte"} placeholder="Fonte" value={source} onChange={e=>setSource(e.target.value)}/><Button variant="outline" size="sm" disabled={busy} onClick={()=>void save()}>Salvar</Button></div>
+ {row?.value_numeric!=null&&<p className="mt-1 text-xs text-muted-foreground">Valor pontual preservado: {row.value_numeric} {row.unit}</p>}</div>;
+}
+
 function AdmeEditor({form,ws}:{form:FormulationRow;ws:Workspace}){
  const rows=ws.pkParams.filter(p=>p.formulation_id===form.id&&p.substance_id===form.substance_id);
  const specs:FieldSpec[]=[
@@ -68,10 +97,12 @@ function AdmeEditor({form,ws}:{form:FormulationRow;ws:Workspace}){
   {key:"source_text",label:"Fonte"},{key:"confidence",label:"Confiança",type:"select",options:[...CONFIDENCE]},{key:"limitations",label:"Condições / limitações",type:"textarea"}
  ];
  return <Section title="4. Parâmetros ADME desta apresentação" description="Biodisponibilidade, ligação proteica, Vd, clearance, metabolismo e demais dados. Tmax e meia-vida são registrados uma única vez na linha do tempo.">
+  <div className="grid gap-2 md:grid-cols-2">{PK_PARAMETERS.filter(p=>["bioavailability","protein_binding","vd","clearance","cmax","absorption_half_life"].includes(p.key)).map(p=><QuickAdmeRow key={p.key+":"+rows.filter(r=>r.parameter===p.key).map(r=>r.updated_at).join("|")} form={form} parameter={p} ws={ws}/>)}</div>
+  <details className="mt-3"><summary className="cursor-pointer text-sm font-medium">Outros parâmetros e referências detalhadas</summary>
   <ChildTable table="pharmacokinetic_parameters" title="Parâmetro" rows={rows as never} specs={specs} defaults={{substance_id:form.substance_id,formulation_id:form.id,formulation_label:form.label,route:form.route,confidence:"desconhecida",data_nature:"nao_classificado"}}
    validate={v=>{const p=PK_PARAMETERS.find(x=>x.key===v.parameter);if(!v.parameter)return ["Escolha o parâmetro."];if(p){v.category=p.category;if(!v.unit)v.unit=p.unit;}const vals=[v.range_min,v.range_max,v.value_numeric].filter(x=>x!=null&&x!=="").map(Number);if(vals.some(x=>!Number.isFinite(x)||x<0||(v.unit==="%"&&x>100)))return ["Confira os valores e a unidade."];if(v.range_min!=null&&v.range_max!=null&&Number(v.range_min)>Number(v.range_max))return ["Mínimo maior que máximo."];return [];}}
    columns={[{key:"parameter",label:"Parâmetro",render:r=>PK_PARAMETERS.find(p=>p.key===r.parameter)?.label??String(r.parameter)},{key:"range",label:"Valor",render:r=>r.range_min!=null||r.range_max!=null?String(r.range_min??"—")+"–"+String(r.range_max??"—")+" "+String(r.unit??""):String(r.value_numeric??r.value_text??"—")+" "+String(r.unit??"")},{key:"source_text",label:"Fonte"}]}/>
- </Section>;
+ </details></Section>;
 }
 
 function TargetSelection({form,ws}:{form:FormulationRow;ws:Workspace}){
@@ -91,6 +122,7 @@ function TargetSelection({form,ws}:{form:FormulationRow;ws:Workspace}){
   }catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
  }
  return <Section title="Alvos desta apresentação" description="Selecione os alvos moleculares cadastrados para contextualizar esta apresentação. Via e formulação não alteram automaticamente a afinidade intrínseca.">
+  <RowDialog table="pharmacodynamic_targets" title="Novo alvo molecular" trigger={<Button size="sm" variant="outline">Adicionar alvo</Button>} defaults={{substance_id:form.substance_id,confidence:"desconhecida",role:"nao_definido"}} specs={[{key:"target",label:"Alvo"},{key:"target_type",label:"Tipo",type:"select",options:TARGET_TYPES},{key:"action",label:"Ação",type:"select",options:PD_ACTIONS,allowCustom:true},{key:"system",label:"Sistema"},{key:"source_text",label:"Fonte"}]} validate={v=>String(v.target??"").trim()?[]:["Informe o alvo."]}/>
   {all.length?all.map(t=><label key={t.id} className="flex items-center gap-2 border-b py-2 text-sm"><input type="checkbox" checked={ids.includes(t.id)} onChange={e=>setIds(old=>e.target.checked?[...old,t.id]:old.filter(x=>x!==t.id))}/><span>{t.target} · {t.action||"ação não informada"}</span></label>):<p className="text-sm text-muted-foreground">Cadastre os alvos moleculares na seção de dados da substância abaixo.</p>}
   <label className="mt-3 block text-sm">Contexto farmacodinâmico desta apresentação<Input value={context} onChange={e=>setContext(e.target.value)} placeholder="Condição, diferenças documentadas, referência"/></label>
   <Button className="mt-2" disabled={busy} onClick={()=>void save()}>Salvar alvos da apresentação</Button>
