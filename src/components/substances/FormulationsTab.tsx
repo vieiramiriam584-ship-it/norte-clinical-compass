@@ -86,10 +86,10 @@ function Editor({s,row,close}:{s:SubstanceRow;row?:FormulationRow;close:()=>void
  {spec.kind==="liquido"&&<p>{molarityOf(spec).value??"Molaridade indisponível"} · {molarityOf(spec).reason}</p>}
  </div></details><Button disabled={busy} onClick={()=>void save()}>Salvar apresentação</Button> <Button variant="outline" onClick={close}>Cancelar</Button></div>;
 }
-export function FormulationsTab({s,rows}:{s:SubstanceRow;rows:FormulationRow[]}){
+export function FormulationsTab({s,rows,onConfigure}:{s:SubstanceRow;rows:FormulationRow[];onConfigure?:(id:string)=>void}){
  const mutate=useMutate();
  const [edit,setEdit]=useState<FormulationRow|"new"|null>(null);
  return <Section title="Formulações e apresentações" actions={<Button onClick={()=>setEdit("new")}>Adicionar apresentação</Button>}>
  {edit&&<Editor key={edit==="new"?"new":edit.id} s={s} row={edit==="new"?undefined:edit} close={()=>setEdit(null)}/>}
- {rows.map(f=><div key={f.id} className="flex items-center justify-between border-b py-3"><div><strong>{f.label}</strong><p className="text-sm">{[f.presentation,f.route,f.release_type,f.strength].filter(Boolean).join(" · ")}</p></div><Button variant="outline" onClick={()=>setEdit(f)}>Editar</Button><Button variant="ghost" aria-label={"Excluir "+f.label} onClick={async()=>{if(!window.confirm("Excluir esta apresentação do cadastro?"))return;try{await mutate(()=>deleteRow("substance_formulations",f.id));if(edit!=="new"&&edit?.id===f.id)setEdit(null);}catch(e){toast.error((e as Error).message);}}}>Excluir</Button></div>)}</Section>;
+ {rows.map(f=><div key={f.id} className="flex flex-wrap items-center justify-between gap-2 border-b py-3"><div><strong>{f.label}</strong><p className="text-sm">{[f.presentation,f.route,f.release_type,f.strength].filter(Boolean).join(" · ")}</p></div>{onConfigure&&<Button size="sm" onClick={()=>onConfigure(f.id)}>Configurar PK/PD</Button>}<Button variant="outline" onClick={()=>setEdit(f)}>Editar</Button><Button variant="ghost" aria-label={"Excluir "+f.label} onClick={async()=>{if(!window.confirm("Excluir esta apresentação do cadastro?"))return;try{await mutate(()=>deleteRow("substance_formulations",f.id));if(edit!=="new"&&edit?.id===f.id)setEdit(null);}catch(e){toast.error((e as Error).message);}}}>Excluir</Button></div>)}</Section>;
 }
