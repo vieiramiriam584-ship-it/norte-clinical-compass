@@ -101,7 +101,7 @@ export function doseRowToLog(d: DoseRow): DoseLog {
   return {
     id: d.id, formulationId:d.formulation_id, structuredProduct:Boolean((d.product_snapshot as {product_spec?:{version?:number}}|null)?.product_spec?.version), demo: d.demo, substanceId: d.substance_id, sessionId: d.session_id ?? undefined, substanceName: d.substance_name,
     amount: d.amount, unit: d.unit, formulation: d.formulation, route: d.route, at: d.at, context: d.context, notes: d.notes,
-    effects: d.effects, toleranceContext: d.tolerance_context, sourceLabel: d.source_label, externalSourceId: d.external_source_id ?? undefined,
+    effects: d.effects, effectiveDose: d.effective_dose, toleranceContext: d.tolerance_context, sourceLabel: d.source_label, externalSourceId: d.external_source_id ?? undefined,
     isDoseEstimate: d.is_dose_estimate, isUnknownDose: d.is_unknown_dose, hiddenInTimeline: d.hidden_in_timeline,
     isBackgroundMed: d.is_background_med, tags: d.tags, volumeML: n(d.volume_ml), timeZone: d.timezone,
     alcoholBeverageName: d.alcohol_beverage_name, alcoholEthanolGrams: n(d.alcohol_ethanol_grams),
