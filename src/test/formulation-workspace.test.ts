@@ -5,7 +5,7 @@ import {matchVisualCurveProfile} from "@/lib/pharma/curve-engine";
 import type {CurveRow,FormulationRow} from "@/lib/db/workspace";
 import type {DoseLog} from "@/lib/pharma/types";
 const form={id:"f1",substance_id:"s",label:"Apresentação A",presentation:"Comprimido",route:"Oral",release_type:"IR"} as FormulationRow;
-const legacy={id:"p1",substance_id:"s",formulation_id:null,route:"Oral",formulation:"Comprimido IR",release:"IR",tmax_min:60,tmax_max:120,half_life_min:300,half_life_max:600,timeline_units:{tmax:"h"}} as CurveRow;
+const legacy={id:"p1",substance_id:"s",formulation_id:null,route:"Oral",formulation:"Comprimido IR",release:"IR",tmax_min:60,tmax_max:120,half_life_min:300,half_life_max:600,timeline_units:{tmax:"h"}} as unknown as CurveRow;
 describe("formulation-first editor",()=>{
  it("creates a correctly bound draft without inventing scientific values",()=>{
    const p=initialFormulationProfile(form);
