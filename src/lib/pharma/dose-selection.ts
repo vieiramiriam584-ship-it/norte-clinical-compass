@@ -27,8 +27,8 @@ export function preferredExposureUnit(s: {name:string;custom:unknown}|null|undef
 export function canonicalExposureRoute(route:string):string{
  const r=normalize(route);
  if(/intranasal|nasal/.test(r))return "intranasal";
- if(/oral|\\bvo\\b/.test(r))return "oral";
- if(/intravenosa|intravenous|\\biv\\b/.test(r))return "intravenous";
+ if(/oral|\bvo\b/.test(r))return "oral";
+ if(/intravenosa|intravenous|\biv\b/.test(r))return "intravenous";
  return r;
 }
 export function routeFormulationChoice(ws:Pick<Workspace,"formulations">,substanceId:string,route:string){
