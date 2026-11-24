@@ -114,7 +114,7 @@ export function pkValueAt(s: PkSeries, data: AppData, tMs: number, variant: "cen
 
 // ---------- PD ----------
 export interface PdModel {
-  key: string; doseId: string; substanceId: string; substanceName: string; effect: string; category: string;
+  key: string; doseId: string; substanceId: string; substanceName: string; effect: string; category: string; formulationId?:string|null;
   intensity: number; startMs: number;
   onset: number; comeUpEnd: number; peakEnd: number; offsetEnd: number; residualEnd: number | null; // minutos
   kind: "perfil_pd" | "modelo_de_fases"; source: string; notes: string[];
@@ -142,8 +142,8 @@ export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], e
     const substance = data.substances.find((s) => s.id === log.substanceId);
     if (!substance) { unavailable.push({ doseId: id, effect: "—", substanceName: log.substanceName, reason: "Registro não vinculado a uma ficha." }); continue; }
     const refEffects: EffectRow[] = ws.effects.filter((e) => e.substance_id === substance.id && !e.dose_entry_id && e.information_type === "referencia");
-    const pdProfiles: PdProfileRow[] = ws.pdProfiles.filter((p) => p.substance_id === substance.id);
     const profile = matchCurveProfile(substance, log);
+    const pdProfiles: PdProfileRow[] = ws.pdProfiles.filter(p=>p.substance_id===substance.id&&(!p.curve_profile_id||p.curve_profile_id===profile?.id));
     const names = new Set([...refEffects.map((e) => e.effect_name), ...pdProfiles.map((p) => p.effect_name)]);
     const beforeModelCount=models.length;
     for (const effect of names) {
@@ -168,7 +168,7 @@ export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], e
         continue;
       }
       models.push({
-        key: `pd:${id}:${effect}`, doseId: id, substanceId: substance.id, substanceName: substance.name, effect, category: ref?.category ?? pd?.category ?? "",
+        key: `pd:${id}:${effect}`, doseId: id, substanceId: substance.id, substanceName: substance.name, effect, category: pd?.category || ref?.category || "", formulationId:log.formulationId,
         intensity, startMs: Date.parse(log.at), ...phases, kind, source,
         notes: [
           kind === "perfil_pd" ? "Fases PD específicas do efeito." : "Fases subjetivas do perfil aplicadas ao efeito (mesma cronologia para todos os efeitos da ficha).",
@@ -186,7 +186,7 @@ export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], e
       const phases=phasesFromCurve(displayProfile);
       if(phases)models.push({
         key:"phase:"+id,doseId:id,substanceId:substance.id,substanceName:substance.name,
-        effect:"Cronologia subjetiva geral (qualitativa)",category:"cronologia",
+        effect:"Cronologia subjetiva geral (qualitativa)",category:"cronologia",formulationId:log.formulationId,
         intensity:100,startMs:Date.parse(log.at),...phases,kind:"modelo_de_fases",
         source:displayProfile.effectTimelineSource,
         notes:[

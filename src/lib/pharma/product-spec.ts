@@ -20,7 +20,11 @@ export function emptyProduct(name: string): ProductSpec {
  }],doseVolume:emptyEvidence("mL"),patchRate:emptyEvidence("mg/h"),patchDuration:emptyEvidence("h"),divisible:"não documentado",integrity:"não documentada",inheritance:"nenhuma",review:"nao_verificado"};
 }
 export function productSpecOf(raw: unknown, name = ""): ProductSpec {
- if (!raw || typeof raw!=="object" || Array.isArray(raw) || !("version" in raw)) return emptyProduct(name);
+ if (!raw || typeof raw!=="object" || Array.isArray(raw)) return emptyProduct(name);
+ if(!("version" in raw)){
+  const metadata=raw as Record<string,unknown>;
+  return {...emptyProduct(name),...(Array.isArray(metadata.pharmacodynamicTargetIds)?{pharmacodynamicTargetIds:metadata.pharmacodynamicTargetIds}:{}),...(typeof metadata.pharmacodynamicContext==="string"?{pharmacodynamicContext:metadata.pharmacodynamicContext}:{})};
+ }
  const r=raw as Partial<ProductSpec>;
  const base=emptyProduct(name);
  if(r.version!==1)return base;
