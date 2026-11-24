@@ -121,7 +121,10 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
           if(error)throw new Error(error.message);
           return data as unknown as DoseRow;
         }));
-        toast.success("Exposição registrada no prontuário.");setOpen(false);onSaved?.(saved,patientChoice);return;
+        // A função RPC anterior ao upgrade ignora effective_dose na whitelist.
+        // Atualização idempotente sob RLS preserva pureza/grau sem quebrar o vínculo clínico.
+        const withMetadata = await mutate(() => updateRow("dose_entries",saved.id,{effective_dose:effectiveDose}));
+        toast.success("Exposição e metadados registrados no prontuário.");setOpen(false);onSaved?.(withMetadata as DoseRow,patientChoice);return;
       }
       const saved = await mutate(() => updateRow("dose_entries", dose.id, payload));
       if(patientChoice && !pq.data?.exposures.some(x=>x.dose_entry_id===saved.id)) {
