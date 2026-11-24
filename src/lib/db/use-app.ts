@@ -25,5 +25,6 @@ export function useApp() {
     })}).data;
   }, [ws,library.data]);
   return { ws, accountWs, patient, data, isLoading: q.isLoading || p.isLoading, error: (q.error ?? p.error) as Error | null,
-    refetch: async () => { await Promise.all([q.refetch(), p.refetch(),library.refetch()]); }, ready: Boolean(q.data && p.data) };
+    refetch: async () => { await Promise.all([q.refetch({throwOnError:true}), p.refetch({throwOnError:true}),library.refetch({throwOnError:true})]); }, libraryStatus: library.isError?"indisponível" as const:library.isLoading?"carregando" as const:library.data?"disponível" as const:"indeterminada" as const,
+    ready: Boolean(q.data && p.data) };
 }
