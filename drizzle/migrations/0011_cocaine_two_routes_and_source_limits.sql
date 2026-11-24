@@ -7,7 +7,7 @@ BEGIN;
 WITH target AS (
  SELECT id,user_id FROM public.substances
  WHERE NOT archived
- AND (source_system='norte_curated_index' OR legacy_id='seed-cocaine-intranasal')
+ AND (source_system='norte_curated_index' OR legacy_id='seed-cocaine-intranasal' OR (source_system='norte_biblioteca' AND library_slug='cocaina'))
  AND (name IN ('Cocaína','Cocaína (cloridrato; intranasal)'))
 )
 UPDATE public.substances s SET
@@ -21,7 +21,7 @@ FROM target t WHERE s.id=t.id
 
 WITH target AS (
  SELECT id,user_id FROM public.substances
- WHERE NOT archived AND (source_system='norte_curated_index' OR legacy_id='seed-cocaine-intranasal')
+ WHERE NOT archived AND (source_system='norte_curated_index' OR legacy_id='seed-cocaine-intranasal' OR (source_system='norte_biblioteca' AND library_slug='cocaina'))
  AND name='Cocaína'
 )
 UPDATE public.substance_formulations f SET
@@ -32,7 +32,7 @@ FROM target t WHERE f.substance_id=t.id AND lower(f.route)='intranasal'
 
 WITH target AS (
  SELECT id,user_id FROM public.substances
- WHERE NOT archived AND (source_system='norte_curated_index' OR legacy_id='seed-cocaine-intranasal')
+ WHERE NOT archived AND (source_system='norte_curated_index' OR legacy_id='seed-cocaine-intranasal' OR (source_system='norte_biblioteca' AND library_slug='cocaina'))
  AND name='Cocaína'
 )
 INSERT INTO public.substance_formulations
@@ -46,7 +46,7 @@ FROM target t WHERE NOT EXISTS (
 
 WITH target AS (
  SELECT id,user_id FROM public.substances
- WHERE NOT archived AND (source_system='norte_curated_index' OR legacy_id='seed-cocaine-intranasal')
+ WHERE NOT archived AND (source_system='norte_curated_index' OR legacy_id='seed-cocaine-intranasal' OR (source_system='norte_biblioteca' AND library_slug='cocaina'))
  AND name='Cocaína'
 )
 INSERT INTO public.substance_formulations
@@ -76,7 +76,7 @@ WHERE c.substance_id IN (
 
 WITH target AS (
  SELECT id,user_id FROM public.substances
- WHERE NOT archived AND (source_system='norte_curated_index' OR legacy_id='seed-cocaine-intranasal')
+ WHERE NOT archived AND (source_system='norte_curated_index' OR legacy_id='seed-cocaine-intranasal' OR (source_system='norte_biblioteca' AND library_slug='cocaina'))
  AND name='Cocaína'
 )
 INSERT INTO public.pk_curve_profiles
