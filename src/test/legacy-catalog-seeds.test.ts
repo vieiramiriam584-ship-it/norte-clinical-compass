@@ -48,16 +48,17 @@ describe("reference pharmacology catalog", () => {
     expect(alcohol?.warnings).toContain("alcoolemia");
   });
 
-  it("includes dedicated intranasal pharmacology, not only a generic cocaine entry", () => {
+  it("includes two route-specific profiles within a single canonical cocaine entry", () => {
     const cocaine = substances.find((s) => s.id === "seed-cocaine-intranasal");
-    expect(cocaine?.name).toContain("intranasal");
-    expect(cocaine?.routes).toContain("Intranasal (exposição ao pó; documentação farmacológica/toxicológica)");
+    expect(cocaine?.name).toBe("Cocaína");
+    expect(cocaine?.routes).toEqual(["Intranasal","Intravenosa"]);
+    expect(cocaine?.formulations?.map(f=>[f.presentation,f.route])).toEqual([["cocaína pó intranasal","Intranasal"],["solução cocaína intravenosa","Intravenosa"]]);
     expect(cocaine?.pk.some((event) => event.label.includes("Pico plasmático"))).toBe(true);
     expect(cocaine?.profileNotes).toContain("Não contém dose");
     expect(cocaine?.evidence.some((source) => source.url.includes("dailymed"))).toBe(true);
   });
 
-  it("replaces an existing cocaine draft without breaking its dose-log links", () => {
+  it("enriches an existing cocaine draft without erasing its fields or dose-log links", () => {
     const [referenceCocaine] = buildReferenceSubstances();
     const previous = {
       ...referenceCocaine,
@@ -102,7 +103,8 @@ describe("reference pharmacology catalog", () => {
     expect(replaced?.name).toBe(referenceCocaine.name);
     expect(replaced?.sourceLinks).toEqual(referenceCocaine.sourceLinks);
     expect(replaced?.id).toBe(previous.id);
-    expect(replaced?.history[0]?.summary).toContain("cocaína intranasal");
+    expect(replaced?.history[0]?.summary).toContain("sem alterar parâmetros existentes");
+    expect(replaced?.profileNotes).toContain("Rascunho incompleto");
     expect(replaced?.history[0]?.snapshot).toContain("Rascunho incompleto");
     expect(merged.logs[0]?.substanceId).toBe(previous.id);
     expect(normalizeSubstanceAlias(merged.logs[0]?.substanceName ?? "")).toBe("cocaina");
@@ -172,9 +174,16 @@ describe("reference pharmacology catalog", () => {
     expect(cocaine?.curveProfiles?.[0]).toMatchObject({
       route: "Intranasal",
       formulation: "Pó",
+      label: "cocaína pó intranasal",
       tmaxMin: 20,
       tmaxMax: 60,
       doseScaling: "shape_only",
+    });
+    expect(cocaine?.curveProfiles?.[1]).toMatchObject({
+      route: "Intravenosa",
+      formulation: "solução cocaína intravenosa",
+      tmaxMin: null,
+      doseScaling: "not_estimable",
     });
     expect(clonazepam?.curveProfiles?.[0]).toMatchObject({
       route: "Oral",

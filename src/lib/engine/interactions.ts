@@ -7,6 +7,7 @@ import { buildPdModels, curveUnavailableReason } from "./curves";
 // substâncias só existem se houver regra explícita — nunca por soma de pares; (3) efeitos opostos
 // nunca são tratados como neutralização de toxicidade; (4) associação temporal ≠ causalidade.
 import type { AppData, DoseLog, Interaction, Substance } from "@/lib/pharma/types";
+import { exposureMetadata, formatCocaineExposure } from "@/lib/pharma/cocaine-exposure";
 import { estimateCurve, relativeCurveAt, phaseAt, quantitativeProfileReason, type CurvePhase } from "@/lib/pharma/curve-engine";
 import { findPairRules, matchMultipleRule, mechanismContext } from "@/lib/pharma/interaction-rules";
 import { EMERGENCY_SYMPTOMS, normalize, severityLabel, severityRank } from "@/lib/domain";
@@ -141,6 +142,11 @@ export function assessCombination(ws: Workspace, data: AppData, input: Assessmen
     const doseFlags: string[] = [];
     if (log.isUnknownDose || !log.amount) doseFlags.push("Quantidade desconhecida/não informada.");
     if (log.isDoseEstimate) doseFlags.push("Quantidade estimada.");
+    const cocaineData = exposureMetadata(log.effectiveDose).cocaine;
+    if (cocaineData) {
+      doseFlags.push(formatCocaineExposure(cocaineData));
+      if (cocaineData.estimatedCocaineMg === null) doseFlags.push("Pureza não estimada: magnitude da exposição ativa desconhecida; não atribuir categoria de risco numérica.");
+    }
     if (est?.doseMessage) doseFlags.push(est.doseMessage);
     const repeated = data.logs.filter((l) => l.substanceId === substance.id && Math.abs(Date.parse(l.at) - Date.parse(log.at)) <= 24 * 60 * MIN).length;
     const tolerance = ws.tolerance

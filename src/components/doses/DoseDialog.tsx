@@ -1,5 +1,6 @@
 import { productSpecOf, convertProductDose } from "@/lib/pharma/product-spec";
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 import { requireAccountPatient } from "@/lib/db/account-patient";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -20,6 +21,9 @@ import { configuredEffectWindow } from "@/lib/engine/effect-window";
 import { visualPkProxyForDose } from "@/lib/engine/visual-pk-proxy";
 import { resolveSubstanceForExposure, preferredExposureUnit, routeFormulationChoice, canonicalExposureRoute, exposureFormulationLabel, isMethylphenidate } from "@/lib/pharma/dose-selection";
 import { assignDose, usePatientWorkspace, usePatientMutate } from "@/lib/db/patients";
+import { withCocaineReference } from "@/lib/pharma/cocaine-reference";
+import { classifyDocumentaryDose } from "@/lib/pharma/dose-band";
+import { cocaineSampleMetadata, exposureMetadata, formatCocaineExposure, INTENSITY_OPTIONS, isCocaineName, parsePercent, type PurityStatus, type ReportedIntensity } from "@/lib/pharma/cocaine-exposure";
 
 type Draft = Partial<DoseRow>;
 const blank = (): Draft => ({
@@ -36,11 +40,24 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<Draft>(blank());
   const [reason, setReason] = useState("");
+  const [sampleGrade,setSampleGrade] = useState("Composição não informada");
+  const [purityStatus,setPurityStatus] = useState<PurityStatus>("unknown");
+  const [purityInput,setPurityInput] = useState("");
+  const [reportedIntensity,setReportedIntensity] = useState<ReportedIntensity>("");
   const pq=usePatientWorkspace();
   const patientMutate=usePatientMutate();
 
   const mutate = useMutate();
-  useEffect(() => { if (open) { requestId.current=crypto.randomUUID(); setV(dose ? { ...dose } : { ...blank(), ...preset }); setReason(""); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) {
+    requestId.current=crypto.randomUUID();
+    setV(dose ? { ...dose } : { ...blank(), ...preset });
+    const prior=exposureMetadata(dose?.effective_dose ?? preset?.effective_dose);
+    setSampleGrade(prior.cocaine?.grade ?? "Composição não informada");
+    setPurityStatus(prior.cocaine?.purityStatus ?? "unknown");
+    setPurityInput(prior.cocaine?.purityPercent == null ? "" : String(prior.cocaine.purityPercent));
+    setReportedIntensity(prior.perceivedIntensity ?? "");
+    setReason("");
+  } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (p: Draft) => setV((x) => ({ ...x, ...p }));
   const sub = ws.substances.find((s) => s.id === v.substance_id);
   const forms = ws.formulations.filter((f) => f.substance_id === v.substance_id);
@@ -51,31 +68,50 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const unit=product.kind==="liquido"?"mL":"unidades";
   const conversion=v.unit&&mass>0?convertProductDose(product,mass,v.unit,["mg","g","µg","mcg"].includes(v.unit)?unit:"mg"):null;
   const curves = ws.curves.filter((c) => c.substance_id === v.substance_id);
-  const pharmacology=sub?substanceRowToLegacy(sub,ws):null;
+  const pharmacology=sub?withCocaineReference(substanceRowToLegacy(sub,ws)):null;
   const previewLog=doseRowToLog({...blank(),...v} as DoseRow);
   const linkedCurve=pharmacology?matchVisualCurveProfile(pharmacology,previewLog):null;
   const linkedPk=pharmacology?visualPkProxyForDose(pharmacology,previewLog):null;
   const linkedPhases=linkedCurve?configuredEffectWindow(linkedCurve):null;
   const linkedPd=ws.pdProfiles.filter(p=>p.substance_id===v.substance_id&&(!p.curve_profile_id||p.curve_profile_id===linkedCurve?.id));
+  const cocaine = isCocaineName([sub?.name,sub?.generic,v.substance_name].filter(Boolean).join(" "));
+  const cocainePreview = cocaine ? cocaineSampleMetadata(String(v.amount??""),String(v.unit??""),sampleGrade,purityStatus,purityInput) : null;
+  const doseCategory = classifyDocumentaryDose(String(v.amount??""),String(v.unit??""),String(v.route??""),v.formulation_id??null,sub?.advanced);
   const alcohol = isAlcoholSubstance(sub?.name ?? v.substance_name);
   const ethanol = alcohol ? calculateAlcoholEthanol(v.alcohol_consumed_volume_ml ?? null, v.alcohol_abv_percent ?? null) : null;
 
   const pickSubstance = (text: string) => {
     const resolved = resolveSubstanceForExposure(ws, text);
     const match=resolved.substance, form=resolved.formulation;
+    const isCoc = isCocaineName(match?.name??text);
     set({ substance_name: match?.name ?? text, substance_id: match?.id ?? null,
-      formulation:exposureFormulationLabel(match,form), formulation_id:form?.id??null,
-      route:form?.route||"Oral", unit:preferredExposureUnit(match) });
+      formulation:form?exposureFormulationLabel(match,form):isCoc?"cocaína pó intranasal":"",
+      formulation_id:form?.id??null,
+      route:form?.route||(isCoc?"Intranasal":"Oral"), unit:preferredExposureUnit(match) });
     if(resolved.ambiguity)toast.error("Há múltiplas fichas ativas equivalentes. Selecione uma sem ambiguidade no cadastro.");
   };
   const save = async () => {
     if (!String(v.substance_name ?? "").trim()) { toast.error("Informe a substância."); return; }
     if (!v.is_unknown_dose && !String(v.amount ?? "").trim()) { toast.error("Informe a quantidade ou marque 'quantidade desconhecida'."); return; }
     if ([v.meal_context?.caffeine_mg,v.meal_context?.caffeine_minutes].some(n=>n && (!Number.isFinite(Number(n)) || Number(n)<0))) {toast.error("Confira a dose e o intervalo da cafeína.");return;}
+    if (cocaine && purityStatus !== "unknown" && parsePercent(purityInput) === null) {
+      toast.error("Informe pureza válida entre 0% e 100%, ou marque pureza não estimada."); return;
+    }
     const errs = validateExposure(doseRowToLog({ ...blank(), ...v } as DoseRow));
     if (errs.length) { toast.error(errs.join(" ")); return; }
+    const existingDoseMeta = v.effective_dose && typeof v.effective_dose==="object" && !Array.isArray(v.effective_dose)
+      ? {...v.effective_dose} : {};
+    if ("cocaine" in existingDoseMeta) delete existingDoseMeta.cocaine;
+    const hasNewMetadata = cocaine || Boolean(reportedIntensity);
+    const effectiveDose = hasNewMetadata
+      ? { ...existingDoseMeta, perceivedIntensity:reportedIntensity,
+          ...(cocaine ? { cocaine:cocaineSampleMetadata(
+            v.is_unknown_dose ? "" : String(v.amount??""), String(v.unit??""), sampleGrade, purityStatus, purityInput,
+          ) } : {}) }
+      : v.effective_dose ?? null;
     const payload: Draft = {
       ...v, amount: v.is_unknown_dose ? "" : String(v.amount ?? "").trim(), timezone: localTimeZone(),
+      effective_dose:effectiveDose as unknown as Json,
       alcohol_pure_ethanol_ml: ethanol?.ethanolML ?? null, alcohol_ethanol_grams: ethanol?.ethanolGrams ?? (alcohol ? null : v.alcohol_ethanol_grams ?? null),
     };
     for (const k of ["id", "user_id", "created_at", "updated_at"] as const) delete payload[k];
@@ -94,7 +130,12 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
           if(error)throw new Error(error.message);
           return data as unknown as DoseRow;
         }));
-        toast.success("Exposição registrada no prontuário.");setOpen(false);onSaved?.(saved,patientChoice);return;
+        // A função RPC anterior ao upgrade ignora effective_dose na whitelist.
+        // Atualização idempotente sob RLS preserva pureza/grau sem quebrar o vínculo clínico.
+        const confirmed = hasNewMetadata ? await mutate(() => updateRow("dose_entries",saved.id,{
+          effective_dose:effectiveDose as unknown as Json,
+        })) : saved;
+        toast.success("Exposição registrada no prontuário.");setOpen(false);onSaved?.(confirmed as DoseRow,patientChoice);return;
       }
       const saved = await mutate(() => updateRow("dose_entries", dose.id, payload));
       if(patientChoice && !pq.data?.exposures.some(x=>x.dose_entry_id===saved.id)) {
@@ -133,16 +174,52 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
               <Input className="w-32" list="dose-units" value={v.unit ?? ""} onChange={(e) => set({ unit: e.target.value })} />
               <datalist id="dose-units">{[...new Set([...UNITS,...(selectedProduct?[unit]:[])])].map((u) => <option key={u} value={u} />)}</datalist>
             </div>
+            <p className="mt-1 text-xs text-muted-foreground" data-testid="documentary-dose-band">
+              Categoria documental: <strong>{cocaine ? "Sem faixa clínica validada para classificação toxicológica" : doseCategory.label}</strong>. {cocaine ? "A massa da amostra não permite inferir dose ativa ou toxicidade." : doseCategory.reason}
+            </p>
+            {!cocaine && doseCategory.valid && <p className="mt-1 text-xs text-muted-foreground">Fonte: {doseCategory.source}</p>}
           </Field>
           <div className="flex flex-col justify-end gap-2 text-sm">
             <label className="flex items-center gap-2"><Checkbox checked={!!v.is_unknown_dose} onCheckedChange={(c) => set({ is_unknown_dose: !!c, amount: c ? "" : v.amount })} />Quantidade desconhecida</label>
             <label className="flex items-center gap-2"><Checkbox checked={!!v.is_dose_estimate} onCheckedChange={(c) => set({ is_dose_estimate: !!c })} />Quantidade estimada</label>
           </div>
+          <div className="rounded-md border p-3 text-sm md:col-span-2">
+            <label className="font-medium" htmlFor="dose-reported-intensity">Intensidade percebida após a exposição (autorrelato, não classificação de segurança)</label>
+            <select id="dose-reported-intensity" className="mt-1 h-9 w-full rounded border bg-background px-2"
+              value={reportedIntensity} onChange={e=>setReportedIntensity(e.target.value as ReportedIntensity)}>
+              {INTENSITY_OPTIONS.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}
+            </select>
+            <p className="mt-1 text-xs text-muted-foreground">Sem faixas de dose validadas para esta via e formulação, não é possível classificar automaticamente a quantidade como fraca, comum, perigosa ou segura. Sintomas e risco são dimensões distintas.</p>
+          </div>
+          {cocaine && <div className="grid gap-3 rounded-md border p-3 md:col-span-2 sm:grid-cols-2" data-testid="cocaine-purity-fields">
+            <Field label="Composição / grau declarado" hint="Relato de composição não comprova identidade química ou pureza.">
+              <select className="h-9 w-full rounded border bg-background px-2" value={sampleGrade} onChange={e=>setSampleGrade(e.target.value)}>
+                {["Composição não informada","Cloridrato (relatado)","Base (relatada)","Amostra analisada em laboratório","Outra / indeterminada"].map(x=><option key={x} value={x}>{x}</option>)}
+              </select>
+            </Field>
+            <Field label="Pureza" hint="Estimativa de composição, não biodisponibilidade.">
+              <select className="h-9 w-full rounded border bg-background px-2" value={purityStatus} onChange={e=>setPurityStatus(e.target.value as PurityStatus)}>
+                <option value="unknown">Pureza não estimada</option>
+                <option value="reported">Pureza estimada / relatada (%)</option>
+                <option value="laboratory">Pureza informada por laboratório (%)</option>
+              </select>
+            </Field>
+            {purityStatus !== "unknown" && <Field label="Percentual de pureza (%)">
+              <Input inputMode="decimal" value={purityInput} onChange={e=>setPurityInput(e.target.value)} placeholder="0 a 100" />
+            </Field>}
+            <div className="sm:col-span-2 text-xs" role="status">
+              {cocainePreview && <p>{formatCocaineExposure(cocainePreview)}.</p>}
+              <p className="text-muted-foreground">A massa digitada continua sendo a massa original da amostra. Pureza não estimada mantém a dose nominal para o diário, mas nunca assume 100% de substância ativa. Concentração plasmática e risco individual não são calculados a partir desse percentual.</p>
+            </div>
+          </div>}
           <Field label="Via de administração" hint="Via e tipo de liberação (IR/XR) são dimensões independentes.">
             <Input list="dose-routes" value={v.route ?? ""} onChange={e=>{
               const route=e.target.value;
               const form=v.substance_id?routeFormulationChoice(ws,v.substance_id,route):null;
-              set({route,formulation:exposureFormulationLabel(sub,form),formulation_id:form?.id??null});
+              set({route,formulation:form?exposureFormulationLabel(sub,form):(cocaine
+                ? canonicalExposureRoute(route)==="intravenous"?"solução cocaína intravenosa"
+                  : canonicalExposureRoute(route)==="intranasal"?"cocaína pó intranasal":""
+                : ""),formulation_id:form?.id??null});
             }}/>
             <datalist id="dose-routes">{ROUTES.map(r=><option key={r} value={r}/>)}</datalist>
           </Field>

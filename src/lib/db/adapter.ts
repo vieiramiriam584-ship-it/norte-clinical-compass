@@ -1,5 +1,6 @@
 // Converte as linhas normalizadas do banco no formato consumido pelos motores
 // farmacológicos herdados (curvas, interações, contexto narrativo, NLP).
+import { withCocaineReference } from "@/lib/pharma/cocaine-reference";
 import type {
   AppData, ClinicalContext, CurveProfile, DoseLog, Effect, Evidence, Interaction, JournalSession,
   KnowledgeRule, PKEvent, SafetyItem, Substance, ToleranceRecord, Vital,
@@ -83,7 +84,7 @@ export function substanceRowToLegacy(s: SubstanceRow, ws: Workspace, legacyInter
     neuropsychopharm: arr(adv.neuropsychopharm), clinicalUses: arr(adv.clinicalUses), monitoring: arr(adv.monitoring),
     exposureResponse: arr(adv.exposureResponse), populationNotes: arr(adv.populationNotes), scientificParameters: arr(adv.scientificParameters),
     formulations: ws.formulations.filter((f) => f.substance_id === s.id).map((f) => ({
-      id: f.id, presentation: f.presentation || f.label, releaseMechanism: f.release_mechanism || f.release_type,
+      id: f.id, route:f.route, presentation: f.presentation || f.label, releaseMechanism: f.release_mechanism || f.release_type,
       absorptionNotes: f.absorption_notes, foodEffect: f.food_effect, manipulationCautions: f.manipulation_cautions, source: f.source_text,
     })),
     curveProfiles: ws.curves.filter((c) => c.substance_id === s.id).map(curveRowToProfile),
@@ -101,7 +102,7 @@ export function doseRowToLog(d: DoseRow): DoseLog {
   return {
     id: d.id, formulationId:d.formulation_id, structuredProduct:Boolean((d.product_snapshot as {product_spec?:{version?:number}}|null)?.product_spec?.version), demo: d.demo, substanceId: d.substance_id, sessionId: d.session_id ?? undefined, substanceName: d.substance_name,
     amount: d.amount, unit: d.unit, formulation: d.formulation, route: d.route, at: d.at, context: d.context, notes: d.notes,
-    effects: d.effects, toleranceContext: d.tolerance_context, sourceLabel: d.source_label, externalSourceId: d.external_source_id ?? undefined,
+    effects: d.effects, effectiveDose: d.effective_dose, toleranceContext: d.tolerance_context, sourceLabel: d.source_label, externalSourceId: d.external_source_id ?? undefined,
     isDoseEstimate: d.is_dose_estimate, isUnknownDose: d.is_unknown_dose, hiddenInTimeline: d.hidden_in_timeline,
     isBackgroundMed: d.is_background_med, tags: d.tags, volumeML: n(d.volume_ml), timeZone: d.timezone,
     alcoholBeverageName: d.alcohol_beverage_name, alcoholEthanolGrams: n(d.alcohol_ethanol_grams),
@@ -148,7 +149,7 @@ export function toAppData(ws: Workspace): AppData {
   return {
     version: 1,
     sessions,
-    substances: ws.substances.map((s) => substanceRowToLegacy(s, ws, byOwner.get(s.id) ?? [])),
+    substances: ws.substances.map((s) => withCocaineReference(substanceRowToLegacy(s, ws, byOwner.get(s.id) ?? []))),
     logs: ws.doses.filter((d) => !d.archived).map(doseRowToLog),
     vitals: ws.vitals.filter((v) => v.sys !== null && v.dia !== null).map(vitalRowToVital),
     settings: { displayName: p?.display_name ?? "", units: [], effectCategories: [], tags: [], releaseTypes: [] },

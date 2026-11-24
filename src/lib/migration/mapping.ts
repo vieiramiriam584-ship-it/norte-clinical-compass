@@ -88,7 +88,7 @@ export function substanceChildren(s: Substance, substanceId: string, sourceSyste
     };
   });
   const formulations: Insert<"substance_formulations">[] = (s.formulations ?? []).map((f) => ({
-    ...base, legacy_id: `${s.id}:${f.id}`, label: f.presentation, presentation: f.presentation, release_mechanism: f.releaseMechanism,
+    ...base, legacy_id: `${s.id}:${f.id}`, label: f.presentation, presentation: f.presentation, ...(f.route ? { route:f.route } : {}), release_mechanism: f.releaseMechanism,
     absorption_notes: f.absorptionNotes, food_effect: f.foodEffect, manipulation_cautions: f.manipulationCautions, source_text: f.source,
   }));
   const sources: Insert<"evidence_sources">[] = (s.evidence ?? []).map((e) => ({

@@ -152,6 +152,8 @@ export interface NeuropsychopharmNote {
 
 export interface FormulationDetail {
   id: string;
+  /** Via explícita para evitar que formas intranasais/IV caiam no default oral do banco. */
+  route?: string;
   presentation: string;
   releaseMechanism: string;
   absorptionNotes: string;
@@ -395,6 +397,8 @@ export interface DoseLog {
   context: string;
   notes: string;
   effects: string;
+  /** Massa declarada, pureza e intensidade percebida; não representa Cmax nem dose segura. */
+  effectiveDose?: unknown;
   /** Contexto de tolerância informado; não reduz automaticamente a gravidade do risco. */
   toleranceContext?: string;
   /** Metadados de importação externa; não representam orientação clínica. */
