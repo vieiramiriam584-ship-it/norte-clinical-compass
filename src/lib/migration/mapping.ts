@@ -68,6 +68,8 @@ export function substanceChildren(s: Substance, substanceId: string, sourceSyste
     subjective_total_min: p.subjectiveTotalMin ?? null, subjective_total_max: p.subjectiveTotalMax ?? null,
     come_up_min: p.comeUpDurationMin ?? null, come_up_max: p.comeUpDurationMax ?? null,
     peak_duration_min: p.peakDurationMin ?? null, peak_duration_max: p.peakDurationMax ?? null,
+    plateau_min: p.plateauDurationMin ?? null, plateau_max: p.plateauDurationMax ?? null,
+    steady_state_min: p.steadyStateMin ?? null, steady_state_max: p.steadyStateMax ?? null, steady_state_source: p.steadyStateSource ?? "",
     offset_duration_min: p.offsetDurationMin ?? null, offset_duration_max: p.offsetDurationMax ?? null,
     after_effects_min: p.afterEffectsMin ?? null, after_effects_max: p.afterEffectsMax ?? null,
     ka_per_min: p.absorptionRatePerMinute ?? null, dose_scaling: p.doseScaling, dose_range_min: p.doseRangeMin, dose_range_max: p.doseRangeMax,
