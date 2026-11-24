@@ -55,7 +55,7 @@ export function statusFor(ws: Workspace, lib: LibrarySubstanceRow): LibraryStatu
 /** Ficha pessoal ligada à ficha global (por vínculo explícito). */
 export function personalCopy(ws: Workspace, lib: LibrarySubstanceRow): SubstanceRow | undefined {
   const rev = reviewFor(ws, lib.id);
-  return ws.substances.find((s) => (rev?.substance_id && s.id === rev.substance_id) || s.library_slug === lib.slug);
+  return ws.substances.find((s) => !s.archived && ((rev?.substance_id && s.id === rev.substance_id) || s.library_slug === lib.slug));
 }
 /** Ficha pessoal já existente que corresponde por nome/sinônimo (evita duplicar a mesma molécula). */
 export function matchingPersonal(ws: Workspace, lib: LibrarySubstanceRow): SubstanceRow | undefined {
@@ -100,7 +100,10 @@ export async function setReviewStatus(ws: Workspace, lib: LibrarySubstanceRow, s
  */
 export async function ensurePersonalCopy(ws: Workspace, lib: LibrarySubstanceRow, status: LibraryStatus = "em_revisao"): Promise<{ substanceId: string; mode: "existente" | "vinculada" | "criada"; report?: ImportReport }> {
   const linked = personalCopy(ws, lib);
-  if (linked) return { substanceId: linked.id, mode: "existente" };
+  if (linked) {
+    await linkAndComplete(ws, linked, lib);
+    return { substanceId: linked.id, mode: "existente" };
+  }
   const match = matchingPersonal(ws, lib);
   if (match) {
     await linkAndComplete(ws, match, lib);
@@ -134,17 +137,23 @@ async function linkAndComplete(ws: Workspace, sub: SubstanceRow, lib: LibrarySub
   if (error) throw new Error(`substances: ${error.message}`);
   const ch = substanceChildren(p, sub.id, LIBRARY_SOURCE, null as never);
   ch.sources.forEach((x) => { x.import_batch_id = null; });
-  const hasCurves = ws.curves.some((c) => c.substance_id === sub.id);
+  const curveKey = (c: {route?:string|null; formulation?:string|null; release?:string|null}) => [c.route,c.formulation,c.release].map(v=>normalize(v??"")).join("|");
+  const ownCurves = ws.curves.filter(c=>c.substance_id===sub.id);
+  const existingCurveKeys = new Set(ownCurves.map(curveKey));
+  const existingCurveIds = new Set(ownCurves.map(c=>c.legacy_id).filter(Boolean));
+  const ownForms = ws.formulations.filter(f=>f.substance_id===sub.id);
+  const missingForms = ch.formulations.filter(f=>!ownForms.some(x=>normalize(x.label)===normalize(f.label??"") && (!x.route||!f.route||normalize(x.route)===normalize(f.route))));
   const hasPk = ws.pkParams.some((c) => c.substance_id === sub.id);
   const hasRefEffects = ws.effects.some((e) => e.substance_id === sub.id && e.information_type === "referencia");
   const urls = new Set(ws.sources.filter((s) => s.substance_id === sub.id).map((s) => normalize(s.url || s.title)));
   const aliases = new Set(ws.aliases.filter((a) => a.substance_id === sub.id).map((a) => a.normalized));
-  const ins = async (t: "pk_curve_profiles" | "pharmacokinetic_parameters" | "substance_effects" | "evidence_sources" | "substance_aliases" | "pharmacodynamic_targets", rows: unknown[]) => {
+  const ins = async (t: "substance_formulations" | "pk_curve_profiles" | "pharmacokinetic_parameters" | "substance_effects" | "evidence_sources" | "substance_aliases" | "pharmacodynamic_targets", rows: unknown[]) => {
     if (!rows.length) return;
     const { error: e } = await supabase.from(t).insert(rows as never);
     if (e) throw new Error(`${t}: ${e.message}`);
   };
-  if (!hasCurves) await ins("pk_curve_profiles", ch.curves);
+  await ins("substance_formulations", missingForms);
+  await ins("pk_curve_profiles", ch.curves.filter(c=>!existingCurveKeys.has(curveKey(c)) && !existingCurveIds.has(c.legacy_id??null)));
   if (!hasPk) await ins("pharmacokinetic_parameters", ch.params);
   if (!hasRefEffects) await ins("substance_effects", ch.effects);
   if (!ws.pdTargets.some((t) => t.substance_id === sub.id)) await ins("pharmacodynamic_targets", ch.targets);

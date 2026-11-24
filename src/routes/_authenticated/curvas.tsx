@@ -44,7 +44,7 @@ const PALETTE = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--ch
 const fmtTick = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
-  const { ws, patient, data, isLoading } = useApp();
+  const { ws, accountWs, patient, data, isLoading } = useApp();
   const [overlay,setOverlay]=useState(false);
   const [expanded,setExpanded]=useState(false);
   useEffect(()=>{if(!expanded)return;const exit=(e:KeyboardEvent)=>{if(e.key==="Escape")setExpanded(false);};window.addEventListener("keydown",exit);return ()=>window.removeEventListener("keydown",exit);},[expanded]);
@@ -57,7 +57,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const [cursorB, setCursorB] = useState<number | null>(null);
   const [endIso, setEndIso] = useState("");
   const [subFilter, setSubFilter] = useState<string[]>([]);
-  const [mode, setMode] = useState<"pk" | "pd" | "ambos">("pk");
+  const [mode, setMode] = useState<"pk" | "pd" | "ambos">("ambos");
   const [effects, setEffects] = useState<string[]>([]);
   const [hiddenSeries, setHiddenSeries] = useState<string[]>([]);
   const [showVitals, setShowVitals] = useState(false);
@@ -292,6 +292,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
       <Disclaimer>Curvas PK são exposições relativas modeladas, não concentrações plasmáticas individuais. Efeitos clínicos (PD) têm cronologia própria. Doses repetidas são mostradas individualmente; soma PK somente se modelo, proporcionalidade e superposição estiverem documentados. Continuidade PD não equivale a soma de respostas nem permite inferir segurança.</Disclaimer>
 
 
+      {!sessionId && accountWs?.doses.some(d=>!d.archived && !ws.doses.some(x=>x.id===d.id)) && <p className="mb-3 rounded border p-2 text-xs text-muted-foreground">Há registros da conta fora do perfil selecionado. Verifique os vínculos em <Link to="/pacientes" className="underline">Paciente</Link>; dados de outras pessoas não entram no gráfico.</p>}
       {!sessionId && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-xs">
         <div><strong>{includeHistory ? "Histórico · última exposição" : "Agora · registros temporalmente relevantes"}</strong><span className="ml-2 text-muted-foreground">{doses.length} exposições exibidas · {residualDoses.length} residuais</span></div>
         <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setWindowMode("evolucao"); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
@@ -303,7 +304,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
           windows:log&&sub?effectWindows(log,sub,doseEffects.filter(m=>m.doseId===d.id)):[]};
       })}/>
       <Section actions={<Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Fechar ampliação":"Ampliar gráfico"}</Button>} className="mt-4" title="Exposição farmacocinética e cauda residual" description="Cada traço representa uma tomada. A área destaca a tomada mais recente visível. Passe o mouse para ler a fase ou toque para fixar o horário.">
-        {!doses.length ? <p className="text-sm text-muted-foreground">Nenhuma exposição classificada como recente/atual neste instante. Registros antigos permanecem disponíveis ao ativar “Exibir histórico no gráfico”.</p> : <>
+        {!doses.length ? <p className="text-sm text-muted-foreground">{sourceDoses.length ? "Nenhuma exposição classificada como recente/atual. Ative Exibir histórico no gráfico para consultar registros antigos." : "Nenhuma exposição registrada para o perfil selecionado. Importar uma substância da biblioteca não registra uma administração."}</p> : <>
           <details className="mb-2 text-xs text-muted-foreground">
             <summary className="cursor-pointer font-medium text-foreground">Opções de período e de tomada</summary>
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -379,6 +380,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
             {continuity.length>0&&<span>— – Continuidade temporal PD (linha espessa)</span>}
           </div>
           {approximations.length>0&&<p className="mt-2 text-xs text-muted-foreground">Proxy temporal ilustrativo (Tmax/t½): utiliza os valores já cadastrados, mesmo sem Ka ou fonte PK quantitativa. Não demonstra concentração plasmática nem valida tempos subjetivos. Fonte e parâmetros do modelo devem ser avaliados separadamente.</p>}
+          {pd.unavailable.length>0&&<details className="mt-2 text-xs text-muted-foreground"><summary>Diagnóstico dos efeitos ({pd.unavailable.length})</summary>{pd.unavailable.map((x,i)=><p key={x.doseId+":"+i}>{x.substanceName} · {x.effect}: {x.reason}</p>)}</details>}
           {visiblePk.length===0 && !visibleAggregates.length && !approximations.length && !visiblePd.length && <p className="mt-2 text-xs text-sev-moderate">Nenhuma curva desenhável para as exposições selecionadas. Confirme se há uma tomada no intervalo, vínculo da substância, via e formulação compatíveis, e ao menos Tmax/t½ para um proxy visual ou onset/come-up/pico/offset para o traçado de efeitos.</p>}
           <p className="mt-1 text-xs text-muted-foreground">Linha vertical A = {fmtDateTime(new Date(cursorMs).toISOString())}. Cada curva individual usa seu próprio pico como referência (100%). Superposição PK validada pode exceder 100% da dose de referência; o traço PD de continuidade é apenas o envelope temporal, não uma previsão da soma de efeitos.</p>
           {continuity.length>0&&<p className="mt-2 text-xs text-muted-foreground">Doses repetidas detectadas para {continuity.map(x=>x.group[0]!.substanceName+" ("+x.group[0]!.effect+")").join(", ")}: o envelope mostra se a cronologia documentada permanece contínua. Isso não demonstra saturação de receptores nem ausência de aumento de exposição.</p>}
