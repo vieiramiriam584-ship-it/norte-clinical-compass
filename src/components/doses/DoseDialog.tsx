@@ -175,7 +175,7 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
               <datalist id="dose-units">{[...new Set([...UNITS,...(selectedProduct?[unit]:[])])].map((u) => <option key={u} value={u} />)}</datalist>
             </div>
             <p className="mt-1 text-xs text-muted-foreground" data-testid="documentary-dose-band">
-              Categoria documental: <strong>{cocaine ? "Não classificável com pureza desconhecida ou faixa clínica validada ausente" : doseCategory.label}</strong>. {cocaine ? "A massa da amostra não permite inferir dose ativa ou toxicidade." : doseCategory.reason}
+              Categoria documental: <strong>{cocaine ? "Sem faixa clínica validada para classificação toxicológica" : doseCategory.label}</strong>. {cocaine ? "A massa da amostra não permite inferir dose ativa ou toxicidade." : doseCategory.reason}
             </p>
             {!cocaine && doseCategory.valid && <p className="mt-1 text-xs text-muted-foreground">Fonte: {doseCategory.source}</p>}
           </Field>
