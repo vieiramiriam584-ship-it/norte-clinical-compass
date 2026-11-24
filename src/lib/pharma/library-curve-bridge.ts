@@ -1,6 +1,7 @@
 import type { CurveProfile, Substance } from "./types";
 import { canonicalExposureRoute } from "./dose-selection";
 import { normalize } from "@/lib/domain";
+import { cocainePresentationKey, isCocaineName } from "./cocaine-exposure";
 
 const profileKey=(p:CurveProfile)=>[canonicalExposureRoute(p.route),normalize(p.formulation),normalize(p.release)].join("|");
 
@@ -16,6 +17,10 @@ export function supplementLibraryProfiles(personal:Substance,reference:Substance
     if(!p.route?.trim()||!p.formulation?.trim()||(!p.source?.trim()&&!p.effectTimelineSource?.trim()))continue;
     const key=profileKey(p);
     if(known.has(key))continue;
+    // Alias-equivalent documentary cocaine profiles must not compete with
+    // the user\u0027s own profile or a reference already added in this pass.
+    const cocaineKey=isCocaineName(personal.name)?cocainePresentationKey(p.route,p.formulation):null;
+    if(cocaineKey&&[...own,...extra].some(x=>cocainePresentationKey(x.route,x.formulation)===cocaineKey))continue;
     // A personal profile with the same route and presentation but unspecified
     // release must remain authoritative, rather than creating ambiguity.
     if(own.some(x=>canonicalExposureRoute(x.route)===canonicalExposureRoute(p.route)&&normalize(x.formulation)===normalize(p.formulation)&&(!x.release?.trim()||!p.release?.trim())))continue;
