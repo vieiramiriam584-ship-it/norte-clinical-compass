@@ -1,31 +1,26 @@
 import { Link } from "@tanstack/react-router";
 import type {Workspace} from "@/lib/db/workspace";
-import {doseRowToLog,substanceRowToLegacy} from "@/lib/db/adapter";
+import {useApp} from "@/lib/db/use-app";
+import {exposureIntegration} from "@/lib/engine/clinical-integration";
 import {doseProfilesOf} from "@/lib/pharma/dose-profiles";
-import {matchCurveProfile,matchVisualCurveProfile,quantitativeProfileReason} from "@/lib/pharma/curve-engine";
-import {configuredEffectWindow} from "@/lib/engine/effect-window";
-import {visualPkProxyForDose} from "@/lib/engine/visual-pk-proxy";
+
 
 /** Single read-only status view across Doses, Formulations, PK and PD.
  * It never edits user values or auto-links ambiguous historical administrations.
  */
 export function ClinicalIntegrationSummary({ws,substanceId}:{ws:Workspace;substanceId:string}){
+ const {data}=useApp();
  const sub=ws.substances.find(s=>s.id===substanceId);
- if(!sub)return null;
- const legacy=substanceRowToLegacy(sub,ws);
+ const legacy=data.substances.find(s=>s.id===substanceId);
+ if(!sub||!legacy)return null;
  const profiles=legacy.curveProfiles??[];
  const forms=ws.formulations.filter(f=>f.substance_id===substanceId);
  const doseProfiles=doseProfilesOf(sub.advanced);
  const effects=ws.pdProfiles.filter(p=>p.substance_id===substanceId);
  const doses=ws.doses.filter(d=>!d.archived&&d.substance_id===substanceId)
    .sort((a,b)=>b.at.localeCompare(a.at));
- const linked=doses.map(d=>{
-  const log=doseRowToLog(d),profile=matchVisualCurveProfile(legacy,log);
-  const proxy=visualPkProxyForDose(legacy,log);
-  const strict=matchCurveProfile(legacy,log);
-  const clinical=strict?quantitativeProfileReason(strict):"Sem vínculo clínico estrito: confirmar a formulação no registro";
-  const phases=profile?configuredEffectWindow(profile):null;
-  return {dose:d,profile,proxy,clinical,phases};
+ const linked=doses.flatMap(d=>{
+  const log=data.logs.find(l=>l.id===d.id);return log?[{dose:d,...exposureIntegration(log,legacy)}]:[];
  });
  return <section aria-label="Integração entre os módulos farmacológicos" className="mb-4 rounded-xl border bg-card p-3 sm:p-4">
    <div className="flex flex-wrap items-center justify-between gap-2">
@@ -39,16 +34,16 @@ export function ClinicalIntegrationSummary({ws,substanceId}:{ws:Workspace;substa
      <p className="rounded border p-2"><strong>{profiles.length}</strong> perfis PK/fases</p>
      <p className="rounded border p-2"><strong>{effects.length}</strong> efeitos PD por perfil</p>
    </div>
-   <p className="mt-2 text-xs text-muted-foreground">Doses registradas: {doses.length}; com perfil associado: {linked.filter(x=>x.profile).length}; com proxy PK visual: {linked.filter(x=>x.proxy).length}; com curva diária de efeitos: {linked.filter(x=>x.phases).length}. O perfil quantitativo exige vínculo inequívoco e validação científica separada.</p>
+   <p className="mt-2 text-xs text-muted-foreground">Doses registradas: {doses.length}; com perfil associado: {linked.filter(x=>x.profileId).length}; com proxy PK visual: {linked.filter(x=>x.proxyReady).length}; com curva diária de efeitos: {linked.filter(x=>x.phaseReady).length}. O perfil quantitativo exige vínculo inequívoco e validação científica separada.</p>
    <details className="mt-2 text-xs">
      <summary className="cursor-pointer font-medium">Diagnóstico por administração e formulação</summary>
      {doses.length===0&&<p className="mt-2 text-muted-foreground">Nenhuma dose desta substância foi registrada. O gráfico da sessão não mostra substâncias apenas por estarem cadastradas; é necessário um evento de administração.</p>}
      {linked.slice(0,8).map(x=><div key={x.dose.id} className="mt-2 border-t pt-2">
        <strong>{new Date(x.dose.at).toLocaleString("pt-BR")} · {x.dose.amount} {x.dose.unit} · {x.dose.route}</strong>
        <p>Formulação: {x.dose.formulation||"não informada"}{x.dose.formulation_id?" · ID vinculado":""}</p>
-       <p>Perfil visual: {x.profile?.label||"não associado (verifique via, apresentação, liberação ou duplicidade)"}</p>
-       <p>Forma relativa PK: {x.proxy?"proxy visual disponível":"indisponível ou requer revisão"} · Curva diária de efeitos: {x.phases?"disponível":"faltam onset, come-up, pico ou offset"}</p>
-       <p>PK quantitativa: {x.profile?(x.clinical||"elegível pelos parâmetros da ficha"):"sem perfil"}</p>
+       <p>Perfil visual: {x.profileLabel||"não associado (verifique via, apresentação, liberação ou duplicidade)"}</p>
+       <p>Forma relativa PK: {x.proxyReady?"proxy visual disponível":"indisponível ou requer revisão"} · Curva diária de efeitos: {x.phaseReady?"disponível":"faltam onset, come-up, pico ou offset"}</p>
+       <p>PK quantitativa: {x.clinicalPkReady?"elegível pelos parâmetros da ficha":x.missing.join(" ")||"sem validação quantitativa"}</p>
      </div>)}
      {doses.length>8&&<p className="mt-1">Exibidas as oito administrações mais recentes.</p>}
      <p className="mt-2 text-muted-foreground">Doses fora da janela temporal visível podem estar ocultas na página de curvas. Os dados preenchidos na ficha não são alterados por este diagnóstico.</p>
