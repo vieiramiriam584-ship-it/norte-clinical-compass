@@ -1,5 +1,6 @@
 // Converte as linhas normalizadas do banco no formato consumido pelos motores
 // farmacológicos herdados (curvas, interações, contexto narrativo, NLP).
+import { withCocaineReference } from "@/lib/pharma/cocaine-reference";
 import type {
   AppData, ClinicalContext, CurveProfile, DoseLog, Effect, Evidence, Interaction, JournalSession,
   KnowledgeRule, PKEvent, SafetyItem, Substance, ToleranceRecord, Vital,
@@ -148,7 +149,7 @@ export function toAppData(ws: Workspace): AppData {
   return {
     version: 1,
     sessions,
-    substances: ws.substances.map((s) => substanceRowToLegacy(s, ws, byOwner.get(s.id) ?? [])),
+    substances: ws.substances.map((s) => withCocaineReference(substanceRowToLegacy(s, ws, byOwner.get(s.id) ?? []))),
     logs: ws.doses.filter((d) => !d.archived).map(doseRowToLog),
     vitals: ws.vitals.filter((v) => v.sys !== null && v.dia !== null).map(vitalRowToVital),
     settings: { displayName: p?.display_name ?? "", units: [], effectCategories: [], tags: [], releaseTypes: [] },
