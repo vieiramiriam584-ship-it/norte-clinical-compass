@@ -332,7 +332,7 @@ const cocaine = baseSubstance(
         cardiovascularEffects:"Redução subjetiva de ansiedade não exclui vasoespasmo coronariano, isquemia, distúrbios de condução ou arritmias.",
         otherEffects:"Relatos heterogêneos descrevem experiência percebida como menos ansiosa ou menos desagradável, sem garantir redução da euforia ou do risco.",
         caution:"Não interpretar clonazepam como antídoto nem extrapolar o uso de benzodiazepínicos em emergência monitorada para automanejo.",
-        source:ref.asamStimulantGuideline+" | "+ref.cocaineCommunityClonazepam+" | "+ref.cocaineErowidClonazepam,
+        source:ref.asamStimulantGuideline+" | "+ref.cocaineCommunityClonazepam+" | "+ref.cocaineErowidClonazepam,reviewedAt:REVIEWED_AT,
         evidenceSummary:"Diretriz clínica para controle supervisionado de agitação estimulante; relatos Reddit/Erowid apenas para fenomenologia, não estabelecem causalidade.",
         doseRelation:"Quantidade da amostra, pureza desconhecida e tolerância impedem estimar amplitude clínica ou risco absoluto.",
         timeRelation:"Interpretar somente com as janelas de cada administração e sem pressupor que pico percebido coincide com Tmax plasmático.",
