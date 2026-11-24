@@ -1,5 +1,5 @@
 import { productSpecOf, convertProductDose } from "@/lib/pharma/product-spec";
-import { supabase } from "@/integrations/supabase/client";
+import { recordPatientDose } from "@/lib/db/record-patient-dose";
 import type { Json } from "@/integrations/supabase/types";
 import { requireAccountPatient } from "@/lib/db/account-patient";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -125,10 +125,7 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
       payload.session_id = dose?.session_id ?? preset?.session_id ?? null;
       if (!dose) {
         const saved = await mutate(()=>patientMutate(async()=>{
-          const args={p_patient:patientChoice,p_request:requestId.current,p_dose:payload,p_new_session:null};
-          const {data,error}=await supabase.rpc("record_patient_dose" as never,args as never);
-          if(error)throw new Error(error.message);
-          return data as unknown as DoseRow;
+          return recordPatientDose(patientChoice,requestId.current,payload);
         }));
         // A função RPC anterior ao upgrade ignora effective_dose na whitelist.
         // Atualização idempotente sob RLS preserva pureza/grau sem quebrar o vínculo clínico.
