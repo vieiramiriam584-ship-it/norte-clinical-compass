@@ -14,9 +14,9 @@ describe("cocaine sample data provenance",()=>{
     expect(x.declaredSampleMg).toBe(100000);
     expect(x.estimatedCocaineMg).toBe(50000);
   });
-  it("retains 30mg nominal but never invents active amount when purity unknown",()=>{
-    const x=cocaineSampleMetadata("30","mg","Desconhecido","unknown","");
-    expect(x.declaredSampleMg).toBe(30);
+  it("retains nominal mass but never invents active amount when purity unknown",()=>{
+    const x=cocaineSampleMetadata("37","mg","Desconhecido","unknown","");
+    expect(x.declaredSampleMg).toBe(37);
     expect(x.estimatedCocaineMg).toBeNull();
     expect(x.interpretation).toBe("declared_sample_only");
     expect(formatCocaineExposure(x)).toContain("ativo não estimável");
@@ -31,8 +31,8 @@ describe("cocaine sample data provenance",()=>{
     expect(isCocaineName("Cocaína")).toBe(true);
     expect(isCocaineName("Cocaine hydrochloride")).toBe(true);
     expect(isCocaineName("Cocaetileno")).toBe(false);
-    const result=exposureMetadata({cocaine:cocaineSampleMetadata("30","mg","","unknown",""),perceivedIntensity:"fraca"});
-    expect(result.cocaine?.declaredSampleMg).toBe(30);
+    const result=exposureMetadata({cocaine:cocaineSampleMetadata("37","mg","","unknown",""),perceivedIntensity:"fraca"});
+    expect(result.cocaine?.declaredSampleMg).toBe(37);
     expect(result.perceivedIntensity).toBe("fraca");
   });
 });
