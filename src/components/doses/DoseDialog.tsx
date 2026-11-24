@@ -1,5 +1,6 @@
 import { productSpecOf, convertProductDose } from "@/lib/pharma/product-spec";
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 import { requireAccountPatient } from "@/lib/db/account-patient";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -102,7 +103,7 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
       ) } : {}) };
     const payload: Draft = {
       ...v, amount: v.is_unknown_dose ? "" : String(v.amount ?? "").trim(), timezone: localTimeZone(),
-      effective_dose:effectiveDose,
+      effective_dose:effectiveDose as unknown as Json,
       alcohol_pure_ethanol_ml: ethanol?.ethanolML ?? null, alcohol_ethanol_grams: ethanol?.ethanolGrams ?? (alcohol ? null : v.alcohol_ethanol_grams ?? null),
     };
     for (const k of ["id", "user_id", "created_at", "updated_at"] as const) delete payload[k];
@@ -123,7 +124,7 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
         }));
         // A função RPC anterior ao upgrade ignora effective_dose na whitelist.
         // Atualização idempotente sob RLS preserva pureza/grau sem quebrar o vínculo clínico.
-        const withMetadata = await mutate(() => updateRow("dose_entries",saved.id,{effective_dose:effectiveDose}));
+        const withMetadata = await mutate(() => updateRow("dose_entries",saved.id,{effective_dose:effectiveDose as unknown as Json}));
         toast.success("Exposição e metadados registrados no prontuário.");setOpen(false);onSaved?.(withMetadata as DoseRow,patientChoice);return;
       }
       const saved = await mutate(() => updateRow("dose_entries", dose.id, payload));
