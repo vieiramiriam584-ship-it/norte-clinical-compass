@@ -1,6 +1,6 @@
 import { PatientAnalysisGate } from "@/components/patients/PatientAnalysisGate";
 import { ClinicalWorkspaceEditor } from "@/components/ai/ClinicalWorkspaceEditor";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -11,6 +11,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Disclaimer, EmergencyBanner, PageHeader, Section } from "@/components/kit";
 import { useApp } from "@/lib/db/use-app";
+import { requireAccountPatient } from "@/lib/db/account-patient";
+import { usePatientMutate } from "@/lib/db/patients";
+import { recordPatientDose } from "@/lib/db/record-patient-dose";
+import { resolveRecordedFormulation,selectRecordedFormulation } from "@/lib/engine/recorded-formulation";
+import { validateExposure } from "@/lib/pharma/pharmacology-validation";
+import { ClinicalIntegrationPanel } from "@/components/ai/ClinicalIntegrationPanel";
+import { patientSettings } from "@/lib/db/patient-scope";
 import { insertRow, useMutate, type Workspace } from "@/lib/db/workspace";
 import { extractStructured, groundingIssues, type ExtractedItem } from "@/lib/engine/nlp";
 import { interpretWithAI, type AiExtractedItem } from "@/lib/ai/interpret.functions";
@@ -31,7 +38,8 @@ function fromAI(ai: AiExtractedItem, ws: Workspace, text: string, now: Date): Ex
   if (ai.relative_day === "anteontem") day.setDate(day.getDate() - 2);
   const at = ai.hour != null ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), ai.hour, ai.minute ?? 0).toISOString() : null;
   const n = normalize(ai.substance_text);
-  const sub = n ? ws.substances.find((s) => [s.name, s.generic, ...s.synonyms, ...s.brands].some((x) => normalize(x) === n) || ws.aliases.some((a) => a.substance_id === s.id && a.normalized === n)) : undefined;
+  const matches = n ? ws.substances.filter((s) => !s.archived && ([s.name, s.generic, ...s.synonyms, ...s.brands].some((x) => normalize(x) === n) || ws.aliases.some((a) => a.substance_id === s.id && a.normalized === n))) : [];
+  const sub=matches.length===1?matches[0]:undefined;
   const it: ExtractedItem = {
     id: crypto.randomUUID(), kind: ai.kind, include: !(ai.kind === "dose" && ai.negated), at, timeText: ai.time_text ?? "",
     timeNature: ai.hour != null ? "relatado" : "nao_confirmado", dateNature: ai.relative_day === "nao_informado" ? "inferido" : "relatado",
@@ -48,7 +56,10 @@ function fromAI(ai: AiExtractedItem, ws: Workspace, text: string, now: Date): Ex
 }
 
 function IntelligencePage() {
-  const { ws } = useApp();
+  const { ws, accountWs, patient, refetch } = useApp();
+  const patientMutate=usePatientMutate();
+  const requests=useRef(new Map<string,string>());
+  const [formIds,setFormIds]=useState<Record<string,string>>({});
   const mutate = useMutate();
   const ai = useServerFn(interpretWithAI);
   const [text, setText] = useState("");
@@ -58,7 +69,7 @@ function IntelligencePage() {
   const [mode, setMode] = useState<"regras" | "ia" | "">("");
   const [saved, setSaved] = useState<string[]>([]);
 
-  const runLocal = () => { const r = extractStructured(text, ws.substances, ws.aliases); setItems(r.items); setIssues(r.issues); setMode("regras"); setSaved([]); };
+  const runLocal = () => { const r = extractStructured(text, ws.substances, ws.aliases); requests.current.clear();setFormIds({});setItems(r.items); setIssues(r.issues); setMode("regras"); setSaved([]); };
   const runAI = async () => {
     if (!text.trim()) return;
     setBusy("ai");
@@ -68,7 +79,7 @@ function IntelligencePage() {
       const now = new Date();
       const conv = r.items.map((x) => fromAI(x, ws, text, now));
       const note = extractStructured(text, ws.substances, ws.aliases).items.find((x) => x.kind === "note");
-      setItems([...conv, ...(note ? [{ ...note, include: conv.length === 0 }] : [])]); setIssues(conv.length ? [] : ["A IA não identificou dados estruturados."]); setMode("ia"); setSaved([]);
+      requests.current.clear();setFormIds({});setItems([...conv, ...(note ? [{ ...note, include: conv.length === 0 }] : [])]); setIssues(conv.length ? [] : ["A IA não identificou dados estruturados."]); setMode("ia"); setSaved([]);
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(""); }
   };
   const set = (id: string, p: Partial<ExtractedItem>) => setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...p } : x)));
@@ -80,15 +91,28 @@ function IntelligencePage() {
     if (missing.length) { toast.error("Há itens sem horário. Preencha ou desmarque antes de salvar."); return; }
     const badDose = chosen.find((i) => i.kind === "dose" && !i.substanceName.trim());
     if (badDose) { toast.error("Há exposição sem substância."); return; }
+    if(busy||!chosen.length)return;
+    // Standalone observations have no patient FK in the existing schema. Do not
+    // silently save them into an account history excluded from this patient.
+    if(chosen.some(i=>i.kind!=="dose")&&patientSettings(accountWs.profile?.settings).account_history_patient_id!==patient?.id){toast.error("Para sinais, sintomas e notas, use o check-in/diário do prontuário. O histórico geral não foi confirmado para este paciente. Desmarque esses itens para salvar somente exposições.");return;}
+    for(const i of chosen.filter(i=>i.kind==="dose")){
+      if(i.negated){toast.error("Desmarque exposições negadas.");return;}
+      const errors=validateExposure({substanceName:i.substanceName,at:i.at!,amount:i.amount,unit:i.unit} as Parameters<typeof validateExposure>[0]);
+      if(errors.length){toast.error(errors[0]);return;}
+      if(formIds[i.id]&&!resolveRecordedFormulation(ws,{...i,formulationId:formIds[i.id]})){toast.error("Apresentação incompatível. Confira a seleção.");return;}
+    }
     setBusy("save");
     const out: string[] = [];
+    const completed=new Set<string>();
     try {
-      await mutate(async () => {
-        const doseIds: string[] = [];
-        for (const i of chosen) {
-          if (i.kind === "dose") {
-            const d = await insertRow("dose_entries", { substance_id: i.substanceId, substance_name: i.substanceName, amount: i.amount, unit: i.unit, route: i.route, formulation: i.formulation, at: i.at!, is_unknown_dose: !i.amount, is_dose_estimate: i.isEstimate, information_origin: i.nature, source_label: mode === "ia" ? "texto livre (IA, revisado)" : "texto livre (regras, revisado)", notes: `Trecho: "${i.span}"`, timezone: localTimeZone() });
-            doseIds.push(d.id); out.push(`Exposição: ${i.substanceName}`);
+      const selected=await requireAccountPatient();
+      if(selected.id!==patient?.id)throw Error("O paciente selecionado mudou. Reabra a prévia.");
+      for (const i of chosen) {
+        if (i.kind === "dose") {
+          const form=resolveRecordedFormulation(ws,{...i,formulationId:formIds[i.id]});
+          const request=requests.current.get(i.id)??crypto.randomUUID();requests.current.set(i.id,request);
+          await recordPatientDose(selected.id,request,{substance_id:i.substanceId,formulation_id:form?.id??null,substance_name:i.substanceName,amount:i.amount,unit:i.unit,route:form?.route??i.route,formulation:form?(form.label||form.presentation):i.formulation,at:i.at!,is_unknown_dose:!i.amount,is_dose_estimate:i.isEstimate,information_origin:i.nature,source_label:mode==="ia"?"texto livre (IA, revisado)":"texto livre (regras, revisado)",notes:`Trecho: "${i.span}"`,timezone:localTimeZone()});
+          out.push(`Exposição: ${i.substanceName}`);
           } else if (i.kind === "vital") {
             await insertRow("vital_signs", { at: i.at!, sys: i.sys, dia: i.dia, hr: i.hr, rr: i.rr, spo2: i.spo2, temperature: i.temperature, glucose: i.glucose, position: i.position, data_nature: i.nature, notes: `Trecho: "${i.span}"` });
             out.push("Sinais vitais");
@@ -99,16 +123,22 @@ function IntelligencePage() {
             await insertRow("journal_entries", { at: i.at ?? new Date().toISOString(), title: "Relato em texto livre", body: text, data_nature: "relatado", source_label: "inteligência artificial" });
             out.push("Nota do diário");
           }
-        }
-      });
-      setSaved(out); setItems([]); toast.success(`${out.length} registro(s) salvos.`);
-    } catch (e) { toast.error((e as Error).message); } finally { setBusy(""); }
+        completed.add(i.id);
+      }
+      toast.success(`${out.length} registro(s) salvos.`);
+    } catch (e) { toast.error((e as Error).message); } finally {
+      setSaved(previous=>[...previous,...out]);
+      setItems(previous=>previous.filter(i=>!completed.has(i.id)));
+      try{await mutate(()=>patientMutate(async()=>{}));await refetch();}catch{toast.error("Não foi possível atualizar os dados. Use Atualizar no diagnóstico de integração.");}
+      setBusy("");
+    }
   };
 
   return (
     <div>
       <PageHeader eyebrow="Inteligência artificial" title="Comandos e interpretação clínica" description="Edite o conhecimento farmacológico e os cadastros em linguagem natural; interprete relatos clínicos; revise cada alteração antes de gravar." />
       <Disclaimer>Nada é inventado: valores não escritos ficam em branco. Cada item mostra o trecho de origem e a natureza do dado (relatado, medido, inferido, não confirmado).</Disclaimer>
+      <ClinicalIntegrationPanel />
       <ClinicalWorkspaceEditor />
       <Section className="mt-4" title="Relato e extração de dados">
         <Textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder={EXAMPLE} />
@@ -137,15 +167,16 @@ function IntelligencePage() {
                 <p className="mt-1 text-xs italic text-muted-foreground">“{i.span.length > 220 ? i.span.slice(0, 220) + "…" : i.span}”</p>
                 {i.kind === "dose" && (
                   <div className="mt-2 grid gap-1.5 sm:grid-cols-6">
-                    <div className="sm:col-span-2"><Input list="nlp-subs" className="h-8 text-xs" value={i.substanceName} onChange={(e) => { const s = ws.substances.find((x) => normalize(x.name) === normalize(e.target.value)); set(i.id, { substanceName: s?.name ?? e.target.value, substanceId: s?.id ?? null }); }} />
-                      <datalist id="nlp-subs">{ws.substances.map((s) => <option key={s.id} value={s.name} />)}</datalist>
+                    <div className="sm:col-span-2"><Input list="nlp-subs" className="h-8 text-xs" value={i.substanceName} onChange={(e) => { const matches=ws.substances.filter(x=>!x.archived&&normalize(x.name)===normalize(e.target.value));const s=matches.length===1?matches[0]:undefined;setFormIds(old=>({...old,[i.id]:""})); set(i.id, { substanceName: s?.name ?? e.target.value, substanceId: s?.id ?? null }); }} />
+                      <datalist id="nlp-subs">{ws.substances.filter(s=>!s.archived).map((s) => <option key={s.id} value={s.name} />)}</datalist>
                       <p className="text-[10px] text-muted-foreground">{i.substanceId ? "vinculada à ficha" : "sem ficha"}</p></div>
                     <Input className="h-8 text-xs" placeholder="quantidade" value={i.amount} onChange={(e) => set(i.id, { amount: e.target.value })} />
                     <Input className="h-8 text-xs" placeholder="unidade" value={i.unit} onChange={(e) => set(i.id, { unit: e.target.value })} />
-                    <Input className="h-8 text-xs" placeholder="via" value={i.route} onChange={(e) => set(i.id, { route: e.target.value })} />
-                    <Input className="h-8 text-xs" placeholder="formulação" value={i.formulation} onChange={(e) => set(i.id, { formulation: e.target.value })} />
+                    <Input className="h-8 text-xs" placeholder="via" value={i.route} onChange={(e) => {setFormIds(old=>({...old,[i.id]:""}));set(i.id,{route:e.target.value});}} />
+                    <Input className="h-8 text-xs" placeholder="formulação" value={i.formulation} onChange={(e) => {setFormIds(old=>({...old,[i.id]:""}));set(i.id,{formulation:e.target.value});}} />
                   </div>
                 )}
+                {i.kind==="dose"&&i.substanceId&&<label className="mt-2 block text-xs">Vincular apresentação cadastrada (confirme via e produto)<select className="mt-1 h-9 w-full rounded border bg-background px-2" value={formIds[i.id]||resolveRecordedFormulation(ws,i)?.id||""} onChange={e=>{const v=selectRecordedFormulation(ws,i.substanceId,e.target.value);setFormIds(old=>({...old,[i.id]:v?.formulationId??""}));if(v)set(i.id,v);else set(i.id,{formulation:""});}}><option value="">Sem vínculo confirmado</option>{ws.formulations.filter(f=>f.substance_id===i.substanceId).map(f=><option key={f.id} value={f.id}>{[f.label||f.presentation,f.route,f.release_type].filter(Boolean).join(" · ")}</option>)}</select></label>}
                 {i.kind === "vital" && (
                   <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-8">
                     {([["sys", "PAS"], ["dia", "PAD"], ["hr", "FC"], ["rr", "FR"], ["spo2", "SpO₂"], ["temperature", "Temp. °C"], ["glucose", "Glicemia"]] as const).map(([k, label]) => <Input key={k} aria-label={label} className="h-8 text-xs" placeholder={label} value={i[k] ?? ""} onChange={(e) => set(i.id, { [k]: e.target.value === "" ? null : Number(e.target.value.replace(",", ".")) })} />)}
