@@ -5,7 +5,7 @@ import { CLINICAL_SCORE_FIELDS } from "./longitudinal-checkins";
 export type Target={clinical?:Record<string,string>;conditionIds?:string[];conditions?:string[];key:string;label:string;direction:"up"|"down";question:string};
 export type Question=Target & {targets:string[];monitor:string[];adverse:string[]};
 export type TreatmentSnapshot={id:string;name:string;substanceId:string|null;regimen:string;pharmacology?:string[];diagnoses:string[];targets:string[]};
-export type CheckinFrame={version:1;meds:TreatmentSnapshot[];questions:Question[];exposures:{id:string;at:string;name:string;dose:string;pk:string;pd:string;meal?:string;medicationIds?:string[];substanceId:string|null}[];interactions:string[];limitations:string[];attributions:Record<string,string>;readings:{quote:string;meaning:string}[]};
+export type CheckinFrame={version:1;meds:TreatmentSnapshot[];questions:Question[];exposures:{id:string;at:string;name:string;dose:string;pk:string;pd:string;meal?:string;medicationIds?:string[];substanceId:string|null;pharmacologyEvidence?:{version:string;profileId:string|null;pkSource:string;pdSource:string;limitations:string[]}}[];interactions:string[];limitations:string[];attributions:Record<string,string>;readings:{quote:string;meaning:string}[]};
 const spec=(key:string,label:string,direction:"up"|"down",question:string):Target=>({key,label,direction,question});
 export const catalogue:Target[]=[
  spec("inicio_tarefa","Iniciação de tarefas","up","Quando decidiu fazer algo necessário, quanto conseguiu dar o primeiro passo?"),
