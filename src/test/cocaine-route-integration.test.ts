@@ -9,7 +9,7 @@ describe("cocaine route-specific integration",()=>{
  const cocaine=buildReferenceSubstances().find(s=>s.id==="seed-cocaine-intranasal")!;
  const makeLog=(route:string,formulation:string):DoseLog=>({
   id:"test",demo:false,substanceId:cocaine.id,substanceName:cocaine.name,
-  amount:"30",unit:"mg",route,formulation,at:"2026-11-23T23:32:00Z",context:"",notes:"",effects:"",
+  amount:"1",unit:"mg",route,formulation,at:"2026-01-02T00:00:00.000Z",context:"",notes:"",effects:"",
  });
  it("imports the route explicitly rather than relying on default oral",()=>{
   const children=substanceChildren(cocaine,cocaine.id,"test","test");
