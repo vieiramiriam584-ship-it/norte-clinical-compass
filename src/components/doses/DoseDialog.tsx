@@ -20,6 +20,7 @@ import { configuredEffectWindow } from "@/lib/engine/effect-window";
 import { visualPkProxyForDose } from "@/lib/engine/visual-pk-proxy";
 import { resolveSubstanceForExposure, preferredExposureUnit, routeFormulationChoice, canonicalExposureRoute, exposureFormulationLabel, isMethylphenidate } from "@/lib/pharma/dose-selection";
 import { assignDose, usePatientWorkspace, usePatientMutate } from "@/lib/db/patients";
+import { cocaineSampleMetadata, exposureMetadata, formatCocaineExposure, INTENSITY_OPTIONS, isCocaineName, parsePercent, type PurityStatus, type ReportedIntensity } from "@/lib/pharma/cocaine-exposure";
 
 type Draft = Partial<DoseRow>;
 const blank = (): Draft => ({
@@ -36,11 +37,24 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<Draft>(blank());
   const [reason, setReason] = useState("");
+  const [sampleGrade,setSampleGrade] = useState("Composição não informada");
+  const [purityStatus,setPurityStatus] = useState<PurityStatus>("unknown");
+  const [purityInput,setPurityInput] = useState("");
+  const [reportedIntensity,setReportedIntensity] = useState<ReportedIntensity>("");
   const pq=usePatientWorkspace();
   const patientMutate=usePatientMutate();
 
   const mutate = useMutate();
-  useEffect(() => { if (open) { requestId.current=crypto.randomUUID(); setV(dose ? { ...dose } : { ...blank(), ...preset }); setReason(""); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) {
+    requestId.current=crypto.randomUUID();
+    setV(dose ? { ...dose } : { ...blank(), ...preset });
+    const prior=exposureMetadata(dose?.effective_dose ?? preset?.effective_dose);
+    setSampleGrade(prior.cocaine?.grade ?? "Composição não informada");
+    setPurityStatus(prior.cocaine?.purityStatus ?? "unknown");
+    setPurityInput(prior.cocaine?.purityPercent == null ? "" : String(prior.cocaine.purityPercent));
+    setReportedIntensity(prior.perceivedIntensity ?? "");
+    setReason("");
+  } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (p: Draft) => setV((x) => ({ ...x, ...p }));
   const sub = ws.substances.find((s) => s.id === v.substance_id);
   const forms = ws.formulations.filter((f) => f.substance_id === v.substance_id);
@@ -57,6 +71,8 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const linkedPk=pharmacology?visualPkProxyForDose(pharmacology,previewLog):null;
   const linkedPhases=linkedCurve?configuredEffectWindow(linkedCurve):null;
   const linkedPd=ws.pdProfiles.filter(p=>p.substance_id===v.substance_id&&(!p.curve_profile_id||p.curve_profile_id===linkedCurve?.id));
+  const cocaine = isCocaineName([sub?.name,sub?.generic,v.substance_name].filter(Boolean).join(" "));
+  const cocainePreview = cocaine ? cocaineSampleMetadata(String(v.amount??""),String(v.unit??""),sampleGrade,purityStatus,purityInput) : null;
   const alcohol = isAlcoholSubstance(sub?.name ?? v.substance_name);
   const ethanol = alcohol ? calculateAlcoholEthanol(v.alcohol_consumed_volume_ml ?? null, v.alcohol_abv_percent ?? null) : null;
 
@@ -72,10 +88,21 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
     if (!String(v.substance_name ?? "").trim()) { toast.error("Informe a substância."); return; }
     if (!v.is_unknown_dose && !String(v.amount ?? "").trim()) { toast.error("Informe a quantidade ou marque 'quantidade desconhecida'."); return; }
     if ([v.meal_context?.caffeine_mg,v.meal_context?.caffeine_minutes].some(n=>n && (!Number.isFinite(Number(n)) || Number(n)<0))) {toast.error("Confira a dose e o intervalo da cafeína.");return;}
+    if (cocaine && purityStatus !== "unknown" && parsePercent(purityInput) === null) {
+      toast.error("Informe pureza válida entre 0% e 100%, ou marque pureza não estimada."); return;
+    }
     const errs = validateExposure(doseRowToLog({ ...blank(), ...v } as DoseRow));
     if (errs.length) { toast.error(errs.join(" ")); return; }
+    const existingDoseMeta = v.effective_dose && typeof v.effective_dose==="object" && !Array.isArray(v.effective_dose)
+      ? {...v.effective_dose} : {};
+    if ("cocaine" in existingDoseMeta) delete existingDoseMeta.cocaine;
+    const effectiveDose = { ...existingDoseMeta, perceivedIntensity:reportedIntensity,
+      ...(cocaine ? { cocaine:cocaineSampleMetadata(
+        v.is_unknown_dose ? "" : String(v.amount??""), String(v.unit??""), sampleGrade, purityStatus, purityInput,
+      ) } : {}) };
     const payload: Draft = {
       ...v, amount: v.is_unknown_dose ? "" : String(v.amount ?? "").trim(), timezone: localTimeZone(),
+      effective_dose:effectiveDose,
       alcohol_pure_ethanol_ml: ethanol?.ethanolML ?? null, alcohol_ethanol_grams: ethanol?.ethanolGrams ?? (alcohol ? null : v.alcohol_ethanol_grams ?? null),
     };
     for (const k of ["id", "user_id", "created_at", "updated_at"] as const) delete payload[k];
@@ -138,6 +165,35 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
             <label className="flex items-center gap-2"><Checkbox checked={!!v.is_unknown_dose} onCheckedChange={(c) => set({ is_unknown_dose: !!c, amount: c ? "" : v.amount })} />Quantidade desconhecida</label>
             <label className="flex items-center gap-2"><Checkbox checked={!!v.is_dose_estimate} onCheckedChange={(c) => set({ is_dose_estimate: !!c })} />Quantidade estimada</label>
           </div>
+          <div className="rounded-md border p-3 text-sm md:col-span-2">
+            <label className="font-medium" htmlFor="dose-reported-intensity">Intensidade percebida após a exposição (autorrelato, não classificação de segurança)</label>
+            <select id="dose-reported-intensity" className="mt-1 h-9 w-full rounded border bg-background px-2"
+              value={reportedIntensity} onChange={e=>setReportedIntensity(e.target.value as ReportedIntensity)}>
+              {INTENSITY_OPTIONS.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}
+            </select>
+            <p className="mt-1 text-xs text-muted-foreground">Sem faixas de dose validadas para esta via e formulação, não é possível classificar automaticamente a quantidade como fraca, comum, perigosa ou segura. Sintomas e risco são dimensões distintas.</p>
+          </div>
+          {cocaine && <div className="grid gap-3 rounded-md border p-3 md:col-span-2 sm:grid-cols-2" data-testid="cocaine-purity-fields">
+            <Field label="Composição / grau declarado" hint="Relato de composição não comprova identidade química ou pureza.">
+              <select className="h-9 w-full rounded border bg-background px-2" value={sampleGrade} onChange={e=>setSampleGrade(e.target.value)}>
+                {["Composição não informada","Cloridrato (relatado)","Base (relatada)","Amostra analisada em laboratório","Outra / indeterminada"].map(x=><option key={x} value={x}>{x}</option>)}
+              </select>
+            </Field>
+            <Field label="Pureza" hint="Estimativa de composição, não biodisponibilidade.">
+              <select className="h-9 w-full rounded border bg-background px-2" value={purityStatus} onChange={e=>setPurityStatus(e.target.value as PurityStatus)}>
+                <option value="unknown">Pureza não estimada</option>
+                <option value="reported">Pureza estimada / relatada (%)</option>
+                <option value="laboratory">Pureza informada por laboratório (%)</option>
+              </select>
+            </Field>
+            {purityStatus !== "unknown" && <Field label="Percentual de pureza (%)">
+              <Input inputMode="decimal" value={purityInput} onChange={e=>setPurityInput(e.target.value)} placeholder="0 a 100" />
+            </Field>}
+            <div className="sm:col-span-2 text-xs" role="status">
+              {cocainePreview && <p>{formatCocaineExposure(cocainePreview)}.</p>}
+              <p className="text-muted-foreground">A massa digitada continua sendo a massa original da amostra. Pureza não estimada mantém a dose nominal para o diário, mas nunca assume 100% de substância ativa. Concentração plasmática e risco individual não são calculados a partir desse percentual.</p>
+            </div>
+          </div>}
           <Field label="Via de administração" hint="Via e tipo de liberação (IR/XR) são dimensões independentes.">
             <Input list="dose-routes" value={v.route ?? ""} onChange={e=>{
               const route=e.target.value;
