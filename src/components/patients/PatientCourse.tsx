@@ -1,4 +1,4 @@
-import {useApp} from "@/lib/db/use-app";
+import type {AppData} from "@/lib/pharma/types";
 import {observationEvidence} from "@/lib/engine/clinical-evidence";
 import {TreatmentCoursePanel} from "./TreatmentCoursePanel";
 import {useMemo,useState} from "react";
@@ -13,8 +13,7 @@ import {fmtDateTime} from "@/lib/format";
 import {toast} from "sonner";
 
 const fmt=(v:number|null)=>v===null?"—":v.toLocaleString("pt-BR",{maximumFractionDigits:1});
-export function PatientCourse({ws}:{ws:Workspace}){
- const {data}=useApp();
+export function PatientCourse({ws,data}:{ws:Workspace;data?:AppData}){
  const [windowDays,setDays]=useState(90),[choice,setChoice]=useState(""),[med,setMed]=useState(""),[end,setEnd]=useState(()=>localDay(new Date()));
  const now=Date.now();
  const series=useMemo(()=>courseSeries(ws,now),[ws,end,localDay(new Date(now))]);
@@ -34,7 +33,7 @@ export function PatientCourse({ws}:{ws:Workspace}){
  const meds=new Map(doses.map(d=>[keyOf(d),d.substance_name]));
  const selected=meds.has(med)?med:meds.keys().next().value;
  const selectedIdentity=selected?doses.find(d=>keyOf(d)===selected)?.substance_id??undefined:undefined;
- const evidence=useMemo(()=>observationEvidence(ws,data,records.slice(0,60),selectedIdentity),[ws,data,records,selectedIdentity]);
+ const evidence=useMemo(()=>data&&(!selected||selectedIdentity)?observationEvidence(ws,data,records.slice(0,60),selectedIdentity):[],[ws,data,records,selectedIdentity]);
  const selectedDoses=doses.filter(d=>keyOf(d)===selected);
  const doseDays=new Set(selectedDoses.map(d=>localDay(new Date(d.at))));
  const withDose=daily.filter(d=>doseDays.has(d.day)),other=daily.filter(d=>!doseDays.has(d.day));
@@ -63,7 +62,7 @@ export function PatientCourse({ws}:{ws:Workspace}){
  <div className="flex justify-between text-xs text-muted-foreground"><span>{displayDay(start)}</span><span>Escala 0–{metric==="sono"?"24 h":"100"}</span><span>{displayDay(end)}</span></div></div>:<p className="text-sm">Sem avaliação deste indicador no período.</p>}
  <details className="mt-3 text-sm"><summary>Consultar registros de origem ({records.length})</summary><ul>{records.map(p=><li className="border-b py-1" key={p.source+p.id}>{fmtDateTime(new Date(p.time).toISOString())} · {p.source} · {fmt(p.value)}{unit}</li>)}</ul></details></Section>
  <Section title="Evidência temporal por avaliação" description="Relaciona o horário real de cada observação aos registros anteriores do mesmo paciente. Janela documental de 24 h, não janela de eficácia, eliminação ou segurança.">
- {evidence.length?evidence.map((e,i)=><details key={e.observation.id+":"+e.observation.source+":"+i} className="border-b py-2 text-sm"><summary>{fmtDateTime(new Date(e.observation.time).toISOString())} · {e.observation.source} · {fmt(e.observation.value)}{unit} · {e.selectedCount} registro(s) anterior(es){selectedIdentity?" do tratamento selecionado":""}</summary><p className="text-xs text-muted-foreground">{e.priorCount} registros anteriores no total. {e.otherRecorded?e.otherRecorded+" de outras substâncias. ":""}{!e.selectedCount?"Sem registro anterior na janela não significa ausência de uso.":""}</p>{e.records.map(r=><div key={r.id} className="mt-2 border-l pl-2 text-xs"><p>{r.name} · {fmtDateTime(r.at)} · {r.route||"via não informada"} · {r.formulation||"apresentação não informada"}</p><p>Perfil: {r.profileLabel??"não resolvido"} · PK: {r.pkSource} · PD: {r.pdSource}</p>{r.missing.length>0&&<p className="text-muted-foreground">{r.missing.join(" ")}</p>}</div>)}{e.selectedCount>8&&<p className="text-xs">Mostrados os 8 registros anteriores mais recentes.</p>}</details>):<p className="text-sm">Nenhuma avaliação com horário válido neste período.</p>}<p className="mt-2 text-xs text-muted-foreground">Até 60 avaliações recentes. Perfil atual consultado retrospectivamente; não substitui a versão histórica nem prova causalidade.</p></Section>
+ {evidence.length?evidence.map((e,i)=><details key={e.observation.id+":"+e.observation.source+":"+i} className="border-b py-2 text-sm"><summary>{fmtDateTime(new Date(e.observation.time).toISOString())} · {e.observation.source} · {fmt(e.observation.value)}{unit} · {e.selectedCount} registro(s) anterior(es){selectedIdentity?" do tratamento selecionado":""}</summary><p className="text-xs text-muted-foreground">{e.priorCount} registros anteriores no total. {e.otherRecorded?e.otherRecorded+" de outras substâncias. ":""}{!e.selectedCount?"Sem registro anterior na janela não significa ausência de uso.":""}</p>{e.records.map(r=><div key={r.id} className="mt-2 border-l pl-2 text-xs"><p>{r.name} · {fmtDateTime(r.at)} · {r.route||"via não informada"} · {r.formulation||"apresentação não informada"}</p><p>Perfil: {r.profileLabel??"não resolvido"} · PK: {r.pkSource} · PD: {r.pdSource}</p>{r.missing.length>0&&<p className="text-muted-foreground">{r.missing.join(" ")}</p>}</div>)}{e.selectedCount>8&&<p className="text-xs">Mostrados os 8 registros anteriores mais recentes.</p>}</details>):<p className="text-sm">Nenhuma avaliação disponível com identidade farmacológica confirmada neste período.</p>}<p className="mt-2 text-xs text-muted-foreground">Até 60 avaliações recentes. Perfil atual consultado retrospectivamente; não substitui a versão histórica nem prova causalidade.</p></Section>
  <Section title="Relação com medicamentos" description="Comparação descritiva do mesmo indicador. Uma tomada pode anteceder ou suceder a avaliação do dia. Dias sem tomada registrada podem incluir uso sem registro ou efeito residual.">
  {selected?<><label className="text-sm">Medicamento <select className="rounded border bg-background px-2 py-1" value={selected} onChange={e=>setMed(e.target.value)}>{[...meds].map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
  <table className="my-3 w-full text-left text-sm"><thead><tr><th>Dias avaliados</th><th>Dias</th><th>Média</th></tr></thead><tbody>{[withDose,other].map((list,i)=>{return <tr key={i} className="border-t"><td>{i?"Sem tomada registrada":"Com tomada registrada"}</td><td>{list.length}</td><td>{fmt(averageDay(list))}</td></tr>;})}</tbody></table>
