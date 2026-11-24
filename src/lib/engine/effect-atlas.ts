@@ -1,5 +1,6 @@
 import { pdValueAt, type PdModel } from "./curves";
 import type { Workspace } from "@/lib/db/workspace";
+import {productSpecOf} from "@/lib/pharma/product-spec";
 import { EFFECT_DIRECTIONS } from "@/lib/domain";
 
 export const regions = [
@@ -16,7 +17,7 @@ export const levels = [
 export function effectLevel(score:number){
   return score<=0?0:score<25?1:score<50?2:score<75?3:4;
 }
-export function effectsAt(models:PdModel[],ws:Pick<Workspace,"effects"|"pdTargets"|"substances">,time:number){
+export function effectsAt(models:PdModel[],ws:Pick<Workspace,"effects"|"pdTargets"|"substances">&Partial<Pick<Workspace,"formulations">>,time:number){
   return models.flatMap(m=>{
     if(m.category==="cronologia"||m.key.startsWith("phase:")||time<m.startMs)return [];
     const score=pdValueAt(m,time);
@@ -25,10 +26,13 @@ export function effectsAt(models:PdModel[],ws:Pick<Workspace,"effects"|"pdTarget
     if(ref?.direction==="neutro")return [];
     const name=m.effect.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
     const regionIds=regions.filter(r=>r.pattern.test(name)).map(r=>r.id);
-    const targets=ws.pdTargets.filter(t=>t.substance_id===m.substanceId&&t.target).map(t=>[t.target,t.action].filter(Boolean).join(" · "));
+    const formulation=ws.formulations?.find(f=>f.id===m.formulationId&&f.substance_id===m.substanceId);
+    const selected=formulation?productSpecOf(formulation.product_spec).pharmacodynamicTargetIds:undefined;
+    const explicit=Array.isArray(selected);
+    const targets=ws.pdTargets.filter(t=>t.substance_id===m.substanceId&&t.target&&(!explicit||selected.includes(t.id))).map(t=>[t.target,t.action].filter(Boolean).join(" · "));
     const elapsed=(time-m.startMs)/60000;
     const substance=ws.substances.find(s=>s.id===m.substanceId);
-    return [{model:m,score,regionIds,targets:targets.length?targets:substance?.targets??[],mechanism:substance?.mechanism?.trim(),direction:EFFECT_DIRECTIONS.find(d=>d.value===ref?.direction)?.label??"Direção não especificada",
+    return [{model:m,score,regionIds,targets:explicit?targets:targets.length?targets:substance?.targets??[],mechanism:substance?.mechanism?.trim(),direction:EFFECT_DIRECTIONS.find(d=>d.value===ref?.direction)?.label??"Direção não especificada",
       phase:elapsed<m.comeUpEnd?"subida":elapsed<=m.peakEnd?"pico / platô":"declínio"}];
   }).sort((a,b)=>b.score-a.score);
 }
