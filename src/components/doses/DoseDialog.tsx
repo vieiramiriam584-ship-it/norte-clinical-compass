@@ -102,10 +102,13 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
     const existingDoseMeta = v.effective_dose && typeof v.effective_dose==="object" && !Array.isArray(v.effective_dose)
       ? {...v.effective_dose} : {};
     if ("cocaine" in existingDoseMeta) delete existingDoseMeta.cocaine;
-    const effectiveDose = { ...existingDoseMeta, perceivedIntensity:reportedIntensity,
-      ...(cocaine ? { cocaine:cocaineSampleMetadata(
-        v.is_unknown_dose ? "" : String(v.amount??""), String(v.unit??""), sampleGrade, purityStatus, purityInput,
-      ) } : {}) };
+    const hasNewMetadata = cocaine || Boolean(reportedIntensity);
+    const effectiveDose = hasNewMetadata
+      ? { ...existingDoseMeta, perceivedIntensity:reportedIntensity,
+          ...(cocaine ? { cocaine:cocaineSampleMetadata(
+            v.is_unknown_dose ? "" : String(v.amount??""), String(v.unit??""), sampleGrade, purityStatus, purityInput,
+          ) } : {}) }
+      : v.effective_dose ?? null;
     const payload: Draft = {
       ...v, amount: v.is_unknown_dose ? "" : String(v.amount ?? "").trim(), timezone: localTimeZone(),
       effective_dose:effectiveDose as unknown as Json,
@@ -129,8 +132,10 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
         }));
         // A função RPC anterior ao upgrade ignora effective_dose na whitelist.
         // Atualização idempotente sob RLS preserva pureza/grau sem quebrar o vínculo clínico.
-        const withMetadata = await mutate(() => updateRow("dose_entries",saved.id,{effective_dose:effectiveDose as unknown as Json}));
-        toast.success("Exposição e metadados registrados no prontuário.");setOpen(false);onSaved?.(withMetadata as DoseRow,patientChoice);return;
+        const confirmed = hasNewMetadata ? await mutate(() => updateRow("dose_entries",saved.id,{
+          effective_dose:effectiveDose as unknown as Json,
+        })) : saved;
+        toast.success("Exposição registrada no prontuário.");setOpen(false);onSaved?.(confirmed as DoseRow,patientChoice);return;
       }
       const saved = await mutate(() => updateRow("dose_entries", dose.id, payload));
       if(patientChoice && !pq.data?.exposures.some(x=>x.dose_entry_id===saved.id)) {
