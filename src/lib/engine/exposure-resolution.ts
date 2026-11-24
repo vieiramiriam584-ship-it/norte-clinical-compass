@@ -24,7 +24,7 @@ export function resolveExposureData(data: AppData): ReadonlyResolvedData {
   const logs = data.logs.map(log => {
     if (log.substanceId && personal.some(s => s.id === log.substanceId)) return log;
     const name = nameKey(log.substanceName);
-    const personalMatches = personal.filter(s => labels(s).has(name));
+    const personalMatches = personal.filter(s => !s.archived && labels(s).has(name));
     // Two personal records sharing the same alias are ambiguous; do not guess.
     if (personalMatches.length > 1) { unresolvedIds.push(log.id); return log; }
     const match = personalMatches[0] ?? uniqueByName(reference, log.substanceName);
