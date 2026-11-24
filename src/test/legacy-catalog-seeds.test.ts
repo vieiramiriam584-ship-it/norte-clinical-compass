@@ -58,7 +58,7 @@ describe("reference pharmacology catalog", () => {
     expect(cocaine?.evidence.some((source) => source.url.includes("dailymed"))).toBe(true);
   });
 
-  it("replaces an existing cocaine draft without breaking its dose-log links", () => {
+  it("enriches an existing cocaine draft without erasing its fields or dose-log links", () => {
     const [referenceCocaine] = buildReferenceSubstances();
     const previous = {
       ...referenceCocaine,
@@ -103,7 +103,8 @@ describe("reference pharmacology catalog", () => {
     expect(replaced?.name).toBe(referenceCocaine.name);
     expect(replaced?.sourceLinks).toEqual(referenceCocaine.sourceLinks);
     expect(replaced?.id).toBe(previous.id);
-    expect(replaced?.history[0]?.summary).toContain("cocaína intranasal");
+    expect(replaced?.history[0]?.summary).toContain("sem alterar parâmetros existentes");
+    expect(replaced?.profileNotes).toContain("Rascunho incompleto");
     expect(replaced?.history[0]?.snapshot).toContain("Rascunho incompleto");
     expect(merged.logs[0]?.substanceId).toBe(previous.id);
     expect(normalizeSubstanceAlias(merged.logs[0]?.substanceName ?? "")).toBe("cocaina");
