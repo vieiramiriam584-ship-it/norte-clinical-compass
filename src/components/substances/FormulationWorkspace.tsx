@@ -6,7 +6,7 @@ import {Input} from "@/components/ui/input";
 import {Section} from "@/components/kit";
 import {ChildTable,RowDialog,type FieldSpec} from "@/components/forms";
 import {TemporalRangeEditor} from "./TemporalRangeEditor";
-import {type CurveRow,type FormulationRow,type Workspace,insertRow,updateRow,useMutate} from "@/lib/db/workspace";
+import {type CurveRow,type FormulationRow,type Workspace,type PdProfileRow,insertRow,updateRow,useMutate} from "@/lib/db/workspace";
 import {profilesForFormulation,initialFormulationProfile,linkFormulationProfile,pdRangeErrors} from "@/lib/pharma/formulation-workspace";
 import {curveRowToProfile,substanceRowToLegacy} from "@/lib/db/adapter";
 import {configuredEffectWindow} from "@/lib/engine/effect-window";
@@ -129,12 +129,20 @@ function TargetSelection({form,ws}:{form:FormulationRow;ws:Workspace}){
  </Section>;
 }
 
+function PotentialSlider({row}:{row:PdProfileRow}){
+ const mutate=useMutate();
+ const [value,setValue]=useState(row.peak_intensity);
+ const [busy,setBusy]=useState(false);
+ async function save(){setBusy(true);try{await mutate(()=>updateRow("pd_effect_profiles",row.id,{peak_intensity:value},row.updated_at));toast.success("Potencial salvo.");}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
+ return <div className="rounded border p-2"><div className="flex justify-between text-sm"><strong>{row.effect_name}</strong><span>{value??"Não informado"}</span></div><input aria-label={"Intensidade de "+row.effect_name} className="my-2 w-full accent-primary" type="range" min={0} max={100} value={value??0} onChange={e=>setValue(Number(e.target.value))}/><div className="flex items-center justify-between gap-1"><Button size="sm" variant="ghost" onClick={()=>setValue(null)}>Não informado</Button><Button size="sm" variant="outline" disabled={busy||value===row.peak_intensity} onClick={()=>void save()}>Salvar</Button></div></div>;
+}
 function PotentialProfiles({form,profile,ws}:{form:FormulationRow;profile:CurveRow;ws:Workspace}){
  const rows=ws.pdProfiles.filter(p=>p.substance_id===form.substance_id&&p.curve_profile_id===profile.id);
  const names=[...new Set(ws.effects.filter(e=>e.substance_id===form.substance_id&&!e.dose_entry_id).map(e=>e.effect_name))];
- const specs:FieldSpec[]=[{key:"effect_name",label:"Efeito",type:"select",options:names,allowCustom:true},{key:"category",label:"Categoria"},{key:"peak_intensity",label:"Intensidade relativa 0–100",type:"slider"},{key:"source_text",label:"Fonte / contexto"},{key:"confidence",label:"Confiança",type:"select",options:[...CONFIDENCE]},
+ const specs:FieldSpec[]=[{key:"effect_name",label:"Efeito",type:"text",hint:names.length?"Efeitos já cadastrados: "+names.join(", "):"Nome do efeito documentado"},{key:"category",label:"Categoria"},{key:"peak_intensity",label:"Intensidade relativa 0–100",type:"slider"},{key:"source_text",label:"Fonte / contexto"},{key:"confidence",label:"Confiança",type:"select",options:[...CONFIDENCE]},
  {key:"onset_min",label:"Início específico (min, opcional)",type:"number"},{key:"peak_start_min",label:"Início do pico (min)",type:"number"},{key:"peak_end_min",label:"Fim do pico (min)",type:"number"},{key:"offset_end_min",label:"Fim do declínio (min)",type:"number"},{key:"residual_end_min",label:"Fim residual (min)",type:"number"},{key:"limitations",label:"Limitações",type:"textarea"}];
  return <Section title="Potenciais específicos da apresentação" description="Ajuste 0–100 por efeito. Se os tempos específicos ficarem vazios, o motor usa a cronologia geral deste perfil, sem assumir resposta individual.">
+ <div className="grid gap-2 md:grid-cols-2">{rows.map(r=><PotentialSlider key={r.id+":"+r.updated_at} row={r}/>)}</div>
  <ChildTable table="pd_effect_profiles" title="Efeito" rows={rows as never} specs={specs} defaults={{substance_id:form.substance_id,curve_profile_id:profile.id,confidence:"desconhecida"}}
  validate={v=>[...(!String(v.effect_name??"").trim()?["Informe o efeito."]:[]),...pdRangeErrors(v),...(rows.some(r=>r.id!==v.id&&normalize(r.effect_name)===normalize(String(v.effect_name??"")))?["Já existe um perfil para este efeito. Edite o existente."]:[])]}
  columns={[{key:"effect_name",label:"Efeito"},{key:"peak_intensity",label:"0–100"},{key:"source_text",label:"Fonte"}]}/>
