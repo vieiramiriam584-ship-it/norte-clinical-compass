@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { FormulationSelector, FormulationProfilePanel } from "@/components/substances/FormulationWorkspace";
 import { FormulationsTab } from "@/components/substances/FormulationsTab";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -45,6 +47,8 @@ const sourceSpecs: FieldSpec[] = [
 
 function SubstancePage() {
   const { id } = Route.useParams();
+  const [formId,setFormId]=useState("");
+  const [activeTab,setActiveTab]=useState("integrado");
   const { ws, isLoading } = useApp();
   const mutate = useMutate();
   const navigate = useNavigate();
@@ -55,6 +59,9 @@ function SubstancePage() {
 
   const sources = ws.sources.filter((x) => x.substance_id === id);
   const formulations = ws.formulations.filter((x) => x.substance_id === id);
+  const selectedForm=formulations.find(f=>f.id===formId)??formulations[0];
+  const formSelector=<FormulationSelector forms={formulations} value={selectedForm?.id??""} onChange={setFormId}/>;
+  const formPanel=(mode:"pk"|"pd"|"curvas")=>selectedForm?<FormulationProfilePanel key={id+":"+selectedForm.id+":"+mode} form={selectedForm} curves={ws.curves.filter(c=>c.substance_id===id)} mode={mode} ws={ws}/>:<Section title="Cadastre uma apresentação primeiro"><Button onClick={()=>setActiveTab("formulacoes")}>Abrir formulações</Button></Section>;
   const srcOpts = sources.map((x) => ({ value: x.id, label: x.title.slice(0, 60) }));
   const fOpts = formulations.map((x) => ({ value: x.id, label: x.label || x.presentation }));
   const refEffects = ws.effects.filter((e) => e.substance_id === id && !e.dose_entry_id);
@@ -117,7 +124,7 @@ function SubstancePage() {
           }}>Aprovar ficha após revisão</ConfirmButton>}
         {!canApprove&&!approved&&<p className="mt-2 text-xs text-sev-moderate">Antes de aprovar, inclua referências e ajuste o status de fontes para 'verificado' no Perfil.</p>}
       </Section>
-      <Tabs defaultValue="integrado">
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <div className="-mx-1 mb-4 overflow-x-auto px-1"><TabsList className="w-max">
           {[["integrado", "Visão farmacológica"], ["perfil", "Perfil"], ["doses", "Doses"], ["formulacoes", "Formulações"], ["pk", "Farmacocinética"], ["pd", "Farmacodinâmica e potenciais"], ["curvas", "Curvas"], ["seguranca", "Segurança"], ["interacoes", "Interações"], ["fontes", "Fontes"], ["avancado", "Avançado"], ["historico", "Histórico"]].map(([v, l]) => <TabsTrigger key={v} value={v!}>{l}</TabsTrigger>)}
         </TabsList></div>
@@ -129,16 +136,13 @@ function SubstancePage() {
             columns={[{ key: "alias", label: "Alias" }, { key: "kind", label: "Tipo" }]} /></Section>
         </TabsContent>
         <TabsContent value="doses"><DosesTab s={s} formulations={formulations} /></TabsContent>
-        <TabsContent value="formulacoes"><FormulationsTab s={s} rows={formulations}/></TabsContent>
+        <TabsContent value="formulacoes"><FormulationsTab s={s} rows={formulations} onConfigure={fid=>{setFormId(fid);setActiveTab("pk");}}/></TabsContent>
         <TabsContent value="pk" className="space-y-4">
+          {formSelector}
+          {formPanel("pk")}
+          <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">Integração e perfis históricos / sem vínculo</summary>
           <ClinicalIntegrationSummary ws={ws} substanceId={id}/>
-          <p className="text-xs text-muted-foreground">Os tempos PK/PD principais ficam no editor único. A tabela ADME especializada permanece recolhida e opcional; registros históricos não são excluídos.</p>
-          <Section title="Parâmetros temporais PK/PD" description="Editor organizado por conceitos, com caixas de seleção para fases opcionais; mínimo, máximo e unidade por parâmetro. Perfis específicos continuam vinculados à aba Formulações.">
-            <div className="space-y-3">
-              {ws.curves.filter(p=>p.substance_id===id).map(p=><TemporalRangeEditor key={p.id} row={p}/>)}
-              {!ws.curves.some(p=>p.substance_id===id) && <p className="text-sm text-muted-foreground">Cadastre primeiro uma apresentação/perfil na aba Curvas; em seguida, os intervalos aparecerão aqui.</p>}
-            </div>
-          </Section>
+          {ws.curves.filter(p=>p.substance_id===id&&!p.formulation_id).map(p=><TemporalRangeEditor key={p.id} row={p}/>)}</details>
           <details className="rounded-xl border border-border bg-card/70 p-4">
             <summary className="cursor-pointer text-sm font-semibold">Dados ADME especializados <span className="font-normal text-muted-foreground">(opcional; não necessários para preencher as curvas)</span></summary>
             <div className="mt-4"><Section title="Parâmetros farmacocinéticos" description="Nenhum valor é preenchido automaticamente. Valores numéricos sem fonte ficam sinalizados.">
@@ -157,6 +161,9 @@ function SubstancePage() {
           </Section>}
         </TabsContent>
         <TabsContent value="pd" className="space-y-4">
+          {formSelector}
+          {formPanel("pd")}
+          <details className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Dados moleculares e efeitos gerais da substância</summary>
           <Section title="Alvos farmacodinâmicos" description="Afinidade, potência e eficácia são grandezas distintas; métricas experimentais não são convertidas em intensidade subjetiva.">
             <ChildTable table="pharmacodynamic_targets" title="Alvos" rows={ws.pdTargets.filter((t) => t.substance_id === id) as never} specs={tSpecs} defaults={{ substance_id: id, target_type: "receptor", role: "nao_definido", confidence: "desconhecida" }}
               validate={(v) => (v["target"] ? [] : ["Informe o alvo."])}
@@ -167,8 +174,9 @@ function SubstancePage() {
           <PdProfileFields s={s} />
           <EffectsEditor title="Potenciais e efeitos 0–100" description="Direção, intensidade e contexto documentados na mesma aba da farmacodinâmica. A escala não representa segurança, probabilidade ou equivalência de dose." rows={refEffects.filter((e) => e.panel !== "adverso")} target={{ substance_id: id }} />
           <EffectsEditor adverse title="Potenciais adversos 0–100" description="Um mesmo fenômeno pode ser terapêutico ou adverso conforme o contexto e a população." rows={refEffects.filter((e) => e.panel === "adverso")} target={{ substance_id: id }} />
+          </details>
         </TabsContent>
-        <TabsContent value="curvas"><CurvesTab substanceId={id} curves={ws.curves.filter((c) => c.substance_id === id)} pdProfiles={ws.pdProfiles.filter((p) => p.substance_id === id)} formulations={formulations} sources={sources} />
+        <TabsContent value="curvas" className="space-y-3">{formSelector}{formPanel("curvas")}<details className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Modelos avançados, perfis históricos e parâmetros específicos</summary><CurvesTab substanceId={id} curves={ws.curves.filter((c) => c.substance_id === id)} pdProfiles={ws.pdProfiles.filter((p) => p.substance_id === id)} formulations={formulations} sources={sources} /></details>
           <p className="mt-2 text-sm"><Link to="/curvas" className="text-primary hover:underline">Ver curvas com seus registros →</Link></p></TabsContent>
         <TabsContent value="seguranca"><SafetyTab s={s} /></TabsContent>
         <TabsContent value="interacoes"><Section title="Regras de interação" actions={<Button size="sm" asChild><Link to="/interacoes">Gerenciar / nova regra</Link></Button>}>
