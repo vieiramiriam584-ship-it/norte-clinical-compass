@@ -152,6 +152,8 @@ export interface NeuropsychopharmNote {
 
 export interface FormulationDetail {
   id: string;
+  /** Via explícita para evitar que formas intranasais/IV caiam no default oral do banco. */
+  route?: string;
   presentation: string;
   releaseMechanism: string;
   absorptionNotes: string;
