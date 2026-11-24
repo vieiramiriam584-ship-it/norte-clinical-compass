@@ -47,4 +47,8 @@ jobs:
         env:
           PGPASSWORD: test
         run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f scripts/sql/test-product-storage.sql
+      - name: Verify cocaine reference migration in isolated PostgreSQL
+        env:
+          PGPASSWORD: test
+        run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f scripts/sql/test-cocaine-migration.sql
 
