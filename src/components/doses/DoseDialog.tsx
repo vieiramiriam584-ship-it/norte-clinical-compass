@@ -22,6 +22,7 @@ import { visualPkProxyForDose } from "@/lib/engine/visual-pk-proxy";
 import { resolveSubstanceForExposure, preferredExposureUnit, routeFormulationChoice, canonicalExposureRoute, exposureFormulationLabel, isMethylphenidate } from "@/lib/pharma/dose-selection";
 import { assignDose, usePatientWorkspace, usePatientMutate } from "@/lib/db/patients";
 import { withCocaineReference } from "@/lib/pharma/cocaine-reference";
+import { classifyDocumentaryDose } from "@/lib/pharma/dose-band";
 import { cocaineSampleMetadata, exposureMetadata, formatCocaineExposure, INTENSITY_OPTIONS, isCocaineName, parsePercent, type PurityStatus, type ReportedIntensity } from "@/lib/pharma/cocaine-exposure";
 
 type Draft = Partial<DoseRow>;
@@ -75,6 +76,7 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const linkedPd=ws.pdProfiles.filter(p=>p.substance_id===v.substance_id&&(!p.curve_profile_id||p.curve_profile_id===linkedCurve?.id));
   const cocaine = isCocaineName([sub?.name,sub?.generic,v.substance_name].filter(Boolean).join(" "));
   const cocainePreview = cocaine ? cocaineSampleMetadata(String(v.amount??""),String(v.unit??""),sampleGrade,purityStatus,purityInput) : null;
+  const doseCategory = classifyDocumentaryDose(String(v.amount??""),String(v.unit??""),String(v.route??""),v.formulation_id??null,sub?.advanced);
   const alcohol = isAlcoholSubstance(sub?.name ?? v.substance_name);
   const ethanol = alcohol ? calculateAlcoholEthanol(v.alcohol_consumed_volume_ml ?? null, v.alcohol_abv_percent ?? null) : null;
 
@@ -167,6 +169,10 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
               <Input className="w-32" list="dose-units" value={v.unit ?? ""} onChange={(e) => set({ unit: e.target.value })} />
               <datalist id="dose-units">{[...new Set([...UNITS,...(selectedProduct?[unit]:[])])].map((u) => <option key={u} value={u} />)}</datalist>
             </div>
+            <p className="mt-1 text-xs text-muted-foreground" data-testid="documentary-dose-band">
+              Categoria documental: <strong>{cocaine ? "Não classificável com pureza desconhecida ou faixa clínica validada ausente" : doseCategory.label}</strong>. {cocaine ? "A massa da amostra não permite inferir dose ativa ou toxicidade." : doseCategory.reason}
+            </p>
+            {!cocaine && doseCategory.valid && <p className="mt-1 text-xs text-muted-foreground">Fonte: {doseCategory.source}</p>}
           </Field>
           <div className="flex flex-col justify-end gap-2 text-sm">
             <label className="flex items-center gap-2"><Checkbox checked={!!v.is_unknown_dose} onCheckedChange={(c) => set({ is_unknown_dose: !!c, amount: c ? "" : v.amount })} />Quantidade desconhecida</label>
