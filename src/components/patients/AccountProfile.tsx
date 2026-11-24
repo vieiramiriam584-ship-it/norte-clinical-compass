@@ -1,3 +1,4 @@
+import {ClinicalIntegrationPanel} from "@/components/ai/ClinicalIntegrationPanel";
 import {ClinicalRecord} from "./ClinicalRecord";
 import {PatientTargets} from "./PatientTargets";
 import {TreatmentCoursePanel} from "./TreatmentCoursePanel";
@@ -35,7 +36,7 @@ export function AccountProfile() {
    {ready&&scopedPatient?.id===p.id&&<>
     {["Visão Geral","Anamnese","Exame Psicopatológico","Escalas Clínicas","Evolução Longitudinal","Plano Terapêutico","Exames e Monitorização","Consultas e Documentos"].includes(tab)&&<ClinicalRecord key={tab} section={tab} ws={ws} id={p.id} conditions={diagnosisRows(p.confirmed_diagnoses).map(d=>[d.code,d.name].filter(Boolean).join(" · "))}/>}
     {tab==="Sintomas-Alvo"&&<PatientTargets ws={ws} id={p.id}/>}
-    {tab==="Inteligência Clínica"&&<TreatmentCoursePanel ws={ws}/>}
+    {tab==="Inteligência Clínica"&&<><ClinicalIntegrationPanel/><TreatmentCoursePanel ws={ws}/></>}
     {tab==="Check-ins e Diários"&&<Section title="Check-ins e diários"><div className="flex flex-wrap gap-3"><MoodCheckinDialog patientId={p.id} trigger={<Button>Novo check-in</Button>}/><a href="/diario">Diário do humor</a><a href="/diario-sono">Diário do sono</a></div></Section>}
    </>}
    {tab==="Evolução Longitudinal"&&(ready&&scopedPatient?.id===p.id?<PatientCourse ws={ws}/>:<LoadingBlock/>)}
