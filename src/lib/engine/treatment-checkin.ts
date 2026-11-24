@@ -77,7 +77,7 @@ export function readFrame(sleep:unknown):CheckinFrame|null{
  const valid=f.version===1&&strings(f.interactions)&&strings(f.limitations)
    &&rows(f.meds,m=>fields(m,["id","name","regimen"])&&strings(m.targets)&&strings(m.diagnoses)&&(m.pharmacology===undefined||strings(m.pharmacology)))
    &&rows(f.questions,q=>fields(q,["key","label","question"])&&(q.direction==="up"||q.direction==="down")&&strings(q.targets)&&strings(q.adverse)&&strings(q.monitor))
-   &&rows(f.exposures,d=>fields(d,["id","at","name","dose","pk","pd"])&&(d.medicationIds===undefined||strings(d.medicationIds)))
+   &&rows(f.exposures,d=>fields(d,["id","at","name","dose","pk","pd"])&&(d.medicationIds===undefined||strings(d.medicationIds))&&(d.pharmacologyEvidence===undefined||(()=>{const e=object(d.pharmacologyEvidence);return fields(e,["version","pkSource","pdSource"])&&(e.profileId===null||typeof e.profileId==="string")&&strings(e.limitations)})()))
    &&rows(f.readings,r=>fields(r,["quote","meaning"]))
    &&f.attributions!==null&&typeof f.attributions==="object"&&!Array.isArray(f.attributions)&&Object.values(f.attributions).every(v=>typeof v==="string");
  return valid?f as unknown as CheckinFrame:null;
