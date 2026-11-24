@@ -1,7 +1,7 @@
 import type { AppData } from "./types";
 import { buildReferenceSubstances, normalizeSubstanceAlias, seedAliases } from "./catalog-seeds";
 
-/** Inclui fichas de referência, substitui o rascunho anterior de cocaína e preserva os IDs já usados pelos registros. */
+/** Inclui perfis ausentes sem substituir parâmetros cadastrados e preserva vínculos de administrações. */
 export function mergeReferenceCatalog(data: AppData): AppData {
   const substances = [...data.substances];
   const aliasToId = new Map<string, string>();
@@ -24,68 +24,50 @@ export function mergeReferenceCatalog(data: AppData): AppData {
       let merged = existing;
       let changed = false;
 
-      // A cocaína previamente criada é substituída pela ficha de referência,
-      // conservando o identificador para não quebrar o diário.
-      if (
-        seed.id === "seed-cocaine-intranasal" &&
-        !seed.sourceLinks.every((link) => existing.sourceLinks.includes(link))
-      ) {
-        const { history: previousHistory = [], ...previousSnapshot } = existing;
+      // Nunca substitua cadastro ou parâmetros que o usuário já editou.
+      // Inclua apenas novas referências/fases/rotas por identidade canônica.
+      const currentCurveProfiles = existing.curveProfiles ?? [];
+      const sameRoute = (a: string, b: string) => normalizeSubstanceAlias(a) === normalizeSubstanceAlias(b);
+      const missingCurves = (seed.curveProfiles ?? []).filter(profile =>
+        !currentCurveProfiles.some(current =>
+          current.id === profile.id || (seed.id === "seed-cocaine-intranasal" && sameRoute(current.route, profile.route)),
+        ),
+      );
+      const existingInteractionNames = new Set((existing.interactions ?? []).map(item => normalizeSubstanceAlias(item.with)));
+      const missingInteractions = seed.interactions.filter(item => !existingInteractionNames.has(normalizeSubstanceAlias(item.with)));
+      const sourceLinks = [...new Set([...(existing.sourceLinks ?? []), ...seed.sourceLinks])];
+      const evidenceIds = new Set((existing.evidence ?? []).map(item => item.id));
+      const missingEvidence = seed.evidence.filter(item => !evidenceIds.has(item.id));
+      const currentFormulations = existing.formulations ?? [];
+      const missingFormulations = (seed.formulations ?? []).filter(f =>
+        !currentFormulations.some(x => x.id === f.id || (x.presentation === f.presentation && sameRoute(x.route ?? "", f.route ?? ""))),
+      );
+      const missingRoutes = seed.routes.filter(route => !existing.routes.some(old => sameRoute(old, route)));
+      const missingForms = seed.forms.filter(form => !existing.forms.some(old => sameRoute(old, form)));
+
+      changed = Boolean(missingCurves.length || missingInteractions.length || missingEvidence.length || missingFormulations.length ||
+        missingRoutes.length || missingForms.length || sourceLinks.length !== existing.sourceLinks.length);
+
+      if (changed) {
         merged = {
-          ...seed,
-          id: existing.id,
-          archived: existing.archived,
-          createdAt: existing.createdAt || seed.createdAt,
+          ...existing,
+          routes:[...existing.routes,...missingRoutes],
+          forms:[...existing.forms,...missingForms],
+          formulations:[...currentFormulations,...missingFormulations],
+          curveProfiles: [...currentCurveProfiles, ...missingCurves],
+          interactions: [...(existing.interactions ?? []), ...missingInteractions],
+          sourceLinks,
+          evidence: [...(existing.evidence ?? []), ...missingEvidence],
           updatedAt: now,
           history: [
             {
               at: now,
-              summary: "Perfil substituído pela ficha de referência completa de cocaína intranasal",
-              snapshot: JSON.stringify(previousSnapshot),
+              summary: "Referências, perfis e formulações ausentes incorporados sem alterar parâmetros existentes",
+              snapshot: JSON.stringify(existing),
             },
-            ...previousHistory,
+            ...(existing.history ?? []),
           ].slice(0, 30),
         };
-        changed = true;
-      } else {
-        // Para fichas próprias de clonazepam/clonidina, completar somente
-        // modelos de curva, fontes e regras de referência que ainda faltam.
-        const currentCurveProfiles = existing.curveProfiles ?? [];
-        const missingCurves = (seed.curveProfiles ?? []).filter(
-          (profile) => !currentCurveProfiles.some((current) => current.id === profile.id),
-        );
-        const existingInteractionNames = new Set((existing.interactions ?? []).map((item) => normalizeSubstanceAlias(item.with)));
-        const missingInteractions = seed.interactions.filter(
-          (item) => !existingInteractionNames.has(normalizeSubstanceAlias(item.with)),
-        );
-        const sourceLinks = [...new Set([...(existing.sourceLinks ?? []), ...seed.sourceLinks])];
-        const evidenceIds = new Set((existing.evidence ?? []).map((item) => item.id));
-        const missingEvidence = seed.evidence.filter((item) => !evidenceIds.has(item.id));
-
-        changed =
-          missingCurves.length > 0 ||
-          missingInteractions.length > 0 ||
-          sourceLinks.length !== existing.sourceLinks.length ||
-          missingEvidence.length > 0;
-
-        if (changed) {
-          merged = {
-            ...existing,
-            curveProfiles: [...currentCurveProfiles, ...missingCurves],
-            interactions: [...(existing.interactions ?? []), ...missingInteractions],
-            sourceLinks,
-            evidence: [...(existing.evidence ?? []), ...missingEvidence],
-            updatedAt: now,
-            history: [
-              {
-                at: now,
-                summary: "Perfis de curva PK/PD, interações e fontes de referência incorporados sem sobrescrever campos existentes",
-                snapshot: JSON.stringify(existing),
-              },
-              ...(existing.history ?? []),
-            ].slice(0, 30),
-          };
-        }
       }
 
       if (changed) substances[index] = merged;
