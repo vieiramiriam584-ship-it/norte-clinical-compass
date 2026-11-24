@@ -145,6 +145,18 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
   if (log.formulationId) {
     const bound=(substance.curveProfiles??[]).filter(p=>p.formulationId===log.formulationId && canonicalRoute(p.route)===route);
     if(bound.length||log.structuredProduct)return bound.length===1?bound[0]:null;
+    // Imported reference profiles often predate the formulation FK. A selected
+    // formulation can identify an unbound profile only by its exact presentation
+    // and route, never merely by a shared route or a generic release family.
+    const selected=substance.formulations?.find(f=>f.id===log.formulationId);
+    if(selected && canonicalRoute(selected.route??"")===route && norm(selected.presentation)===form){
+      const exact=(substance.curveProfiles??[]).filter(p=>!p.formulationId && canonicalRoute(p.route)===route && norm(p.formulation)===form);
+      if(exact.length===1){
+        const recorded=releaseFamily(log.formulation), profileRelease=releaseFamily(exact[0]!.release||exact[0]!.formulation);
+        if(recorded==="unknown"||profileRelease==="unknown"||recorded===profileRelease)return exact[0]!;
+      }
+      if(exact.length>1)return null;
+    }
   }
   if (!form) {
     const candidates = (substance.curveProfiles ?? []).filter(p => canonicalRoute(p.route) === route);
