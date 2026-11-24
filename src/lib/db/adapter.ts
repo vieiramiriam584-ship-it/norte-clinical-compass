@@ -83,7 +83,7 @@ export function substanceRowToLegacy(s: SubstanceRow, ws: Workspace, legacyInter
     neuropsychopharm: arr(adv.neuropsychopharm), clinicalUses: arr(adv.clinicalUses), monitoring: arr(adv.monitoring),
     exposureResponse: arr(adv.exposureResponse), populationNotes: arr(adv.populationNotes), scientificParameters: arr(adv.scientificParameters),
     formulations: ws.formulations.filter((f) => f.substance_id === s.id).map((f) => ({
-      id: f.id, presentation: f.presentation || f.label, releaseMechanism: f.release_mechanism || f.release_type,
+      id: f.id, route:f.route, presentation: f.presentation || f.label, releaseMechanism: f.release_mechanism || f.release_type,
       absorptionNotes: f.absorption_notes, foodEffect: f.food_effect, manipulationCautions: f.manipulation_cautions, source: f.source_text,
     })),
     curveProfiles: ws.curves.filter((c) => c.substance_id === s.id).map(curveRowToProfile),
