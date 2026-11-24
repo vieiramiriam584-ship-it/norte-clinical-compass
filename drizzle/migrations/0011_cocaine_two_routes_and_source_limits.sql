@@ -24,17 +24,6 @@ WITH target AS (
  WHERE NOT archived AND (source_system='norte_curated_index' OR legacy_id='seed-cocaine-intranasal' OR (source_system='norte_biblioteca' AND library_slug='cocaina'))
  AND name='Cocaína'
 )
-UPDATE public.substance_formulations f SET
- label='cocaína pó intranasal',
- presentation='cocaína pó intranasal'
-FROM target t WHERE f.substance_id=t.id AND lower(f.route)='intranasal'
- AND f.label IN ('Cloridrato de cocaína — sal','Pó intranasal não padronizado','Cocaína intranasal');
-
-WITH target AS (
- SELECT id,user_id FROM public.substances
- WHERE NOT archived AND (source_system='norte_curated_index' OR legacy_id='seed-cocaine-intranasal' OR (source_system='norte_biblioteca' AND library_slug='cocaina'))
- AND name='Cocaína'
-)
 INSERT INTO public.substance_formulations
  (user_id,substance_id,label,presentation,route,release_type,release_mechanism,absorption_notes,food_effect,manipulation_cautions,source_system,source_text,notes)
 SELECT t.user_id,t.id,'cocaína pó intranasal','cocaína pó intranasal','Intranasal','IR',
@@ -42,7 +31,7 @@ SELECT t.user_id,t.id,'cocaína pó intranasal','cocaína pó intranasal','Intra
  'Não aplicável à via','Apenas documentação, sem instruções de preparo ou administração.',
  'pharmacore_cocaine_reference_20261123','https://pmc.ncbi.nlm.nih.gov/articles/PMC2703432/','Pureza e composição não inferíveis da aparência.'
 FROM target t WHERE NOT EXISTS (
- SELECT 1 FROM public.substance_formulations f WHERE f.substance_id=t.id AND lower(f.route)='intranasal');
+ SELECT 1 FROM public.substance_formulations f WHERE f.substance_id=t.id AND lower(f.route)='intranasal' AND f.label='cocaína pó intranasal');
 
 WITH target AS (
  SELECT id,user_id FROM public.substances
@@ -57,7 +46,7 @@ SELECT t.user_id,t.id,'solução cocaína intravenosa','solução cocaína intra
  'pharmacore_cocaine_reference_20261123','https://pubmed.ncbi.nlm.nih.gov/2565204/','Sem dose, concentração ou Cmax inferidos.'
 FROM target t WHERE NOT EXISTS (
  SELECT 1 FROM public.substance_formulations f WHERE f.substance_id=t.id
- AND lower(f.route) IN ('intravenosa','intravenous','iv'));
+ AND lower(f.route) IN ('intravenosa','intravenous','iv') AND f.label='solução cocaína intravenosa');
 
 -- Preserva tempos cadastrados, completando SOMENTE campos vazios.
 UPDATE public.pk_curve_profiles c SET
@@ -131,5 +120,27 @@ WHERE l.slug='cocaina'
  AND NOT EXISTS (
  SELECT 1 FROM jsonb_array_elements(COALESCE(l.payload->'curveProfiles','[]'::jsonb)) AS p
  WHERE p->>'id'='coc-curve-intravenous-solution');
+
+-- Biblioteca pública é referência curada, nunca registro longitudinal. Atualiza apresentação por via
+-- sem renomear apresentações históricas existentes em prontuários.
+UPDATE public.library_substances l SET
+ payload=jsonb_set(l.payload,'{formulations}',jsonb_build_array(
+ jsonb_build_object(
+   'id','coc-form-1','route','Intranasal','presentation','cocaína pó intranasal',
+   'releaseMechanism','Sem liberação modificada; absorção nasal variável',
+   'absorptionNotes','A absorção nasal pode ser alterada por vasoconstrição, mucosa e composição.',
+   'foodEffect','Não aplicável à via',
+   'manipulationCautions','Formulação documental; não é instrução de consumo.',
+   'source','https://pmc.ncbi.nlm.nih.gov/articles/PMC9032145/'),
+ jsonb_build_object(
+   'id','coc-form-2','route','Intravenosa','presentation','solução cocaína intravenosa',
+   'releaseMechanism','Sem fase de absorção extravascular',
+   'absorptionNotes','Via IV possui distribuição inicial, não Ka extravascular.',
+   'foodEffect','Não aplicável à via',
+   'manipulationCautions','Formulação documental; não inclui técnica de aplicação ou preparo.',
+   'source','https://pubmed.ncbi.nlm.nih.gov/2565204/')
+ ),true),
+ content_updated_at=now()
+WHERE l.slug='cocaina';
 
 COMMIT;
