@@ -75,6 +75,7 @@ function QuickAdmeRow({form,parameter,ws}:{form:FormulationRow;parameter:typeof 
    const min=lo.trim()===""?null:Number(lo),max=hi.trim()===""?null:Number(hi);
    if([min,max].some(v=>v!==null&&(!Number.isFinite(v)||v<0||(unit==="%"&&v>100)))||(min!==null&&max!==null&&min>max))throw Error("Confira os limites e a unidade.");
    if(!row&&min===null&&max===null)throw Error("Preencha pelo menos um limite.");
+   if(row?.value_numeric!=null&&unit!==row.unit)throw Error("Há valor pontual com a unidade anterior. Edite a referência completa para evitar alterar sua interpretação.");
    const values={range_min:min,range_max:max,unit,source_text:source};
    await mutate(()=>row?updateRow("pharmacokinetic_parameters",row.id,values,row.updated_at):insertRow("pharmacokinetic_parameters",{...values,substance_id:form.substance_id,formulation_id:form.id,formulation_label:form.label,route:form.route,parameter:parameter.key,category:parameter.category,confidence:"desconhecida",data_nature:"nao_classificado"}));
    toast.success(parameter.label+" salvo.");
@@ -117,7 +118,8 @@ function TargetSelection({form,ws}:{form:FormulationRow;ws:Workspace}){
  async function save(){
   setBusy(true);try{
    if(form.product_spec&&typeof form.product_spec==="object"&&"version" in form.product_spec&&form.product_spec.version!==1)throw Error("Versão desconhecida do produto.");
-   await mutate(()=>updateRow("substance_formulations",form.id,{product_spec:{...spec,pharmacodynamicTargetIds:ids,pharmacodynamicContext:context} as never},form.updated_at));
+   const raw=form.product_spec&&typeof form.product_spec==="object"&&!Array.isArray(form.product_spec)?form.product_spec:{};
+   await mutate(()=>updateRow("substance_formulations",form.id,{product_spec:{...raw,pharmacodynamicTargetIds:ids,pharmacodynamicContext:context} as never},form.updated_at));
    toast.success("Contexto farmacodinâmico da apresentação salvo.");
   }catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
  }
