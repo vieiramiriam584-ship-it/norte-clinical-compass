@@ -19,7 +19,7 @@ export function evidenceInventory(ws:Workspace,data:AppData){
   const p=profiles.length===1?profiles[0]:undefined;
   const rows=ws.pkParams.filter(r=>r.formulation_id===f.id&&r.substance_id===f.substance_id);
   const adme=rows.filter(r=>r.source_text?.trim()&&(r.value_numeric!=null||r.range_min!=null||r.range_max!=null||r.value_text?.trim()));
-  const pd=ws.pdProfiles.filter(r=>r.substance_id===f.substance_id&&r.curve_profile_id===p?.id);
+  const pd=p?ws.pdProfiles.filter(r=>r.substance_id===f.substance_id&&r.curve_profile_id===p.id):[];
   return {id:f.id,substanceId:f.substance_id,name:sub?.name??"",label:f.label||f.presentation,route:f.route,
    profileId:p?.id??null,profileCount:profiles.length,pkSource:sourceNature(p?.source),pdSource:sourceNature(p?.effectTimelineSource),
    sourcePk:p?.source??"",sourcePd:p?.effectTimelineSource??"",adme:adme.length,pdEffects:pd.length,
