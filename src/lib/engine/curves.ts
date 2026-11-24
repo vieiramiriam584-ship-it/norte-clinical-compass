@@ -3,7 +3,7 @@
 // PD: modelo descritivo de fases por efeito (onset → come-up → pico subjetivo → platô → offset),
 //     escalado pela intensidade de referência 0–100 cadastrada; não deriva da concentração.
 import type { AppData, CurveProfile, DoseLog, Substance } from "@/lib/pharma/types";
-import { matchCurveProfile, relativeCurveAt, estimateCurve, quantitativeProfileReason } from "@/lib/pharma/curve-engine";
+import { matchCurveProfile, matchVisualCurveProfile, relativeCurveAt, estimateCurve, quantitativeProfileReason } from "@/lib/pharma/curve-engine";
 import { validateCurveProfile } from "@/lib/pharma/pharmacology-validation";
 import type { EffectRow, PdProfileRow, Workspace } from "@/lib/db/workspace";
 
@@ -181,13 +181,14 @@ export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], e
     // Even without a 0–100 rating for an individual effect, a source-backed phase
     // profile can display its TIME SHAPE. It is qualitative; its 100 means only
     // the top of the normalized timeline and is not an observed effect magnitude.
-    if(models.length===beforeModelCount && !effectFilter?.length && profile?.effectTimelineSource?.trim()) {
-      const phases=phasesFromCurve(profile);
+    const displayProfile=profile??matchVisualCurveProfile(substance,log);
+    if(models.length===beforeModelCount && !effectFilter?.length && displayProfile?.effectTimelineSource?.trim()) {
+      const phases=phasesFromCurve(displayProfile);
       if(phases)models.push({
         key:"phase:"+id,doseId:id,substanceId:substance.id,substanceName:substance.name,
         effect:"Cronologia subjetiva geral (qualitativa)",category:"cronologia",
         intensity:100,startMs:Date.parse(log.at),...phases,kind:"modelo_de_fases",
-        source:profile.effectTimelineSource,
+        source:displayProfile.effectTimelineSource,
         notes:[
           "Formato temporal normalizado de onset → subida → pico/platô → declínio.",
           "100% indica apenas a fase máxima do traçado, não eficácia, euforia, concentração, segurança ou magnitude clínica.",
