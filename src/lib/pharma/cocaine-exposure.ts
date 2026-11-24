@@ -77,3 +77,12 @@ export function formatCocaineExposure(metadata: CocaineExposureMetadata): string
     : nominal + " · conteúdo químico estimado: " + Number(metadata.estimatedCocaineMg.toPrecision(6)) +
       " mg (" + metadata.purityPercent + "%; " + (metadata.purityStatus==="laboratory" ? "teor laboratorial informado" : "teor relatado") + ")";
 }
+
+/** Exact documentary aliases only; never equate pharmaceutical nasal solution with powder. */
+export function cocainePresentationKey(route:string,formulation:string):string|null {
+  const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");
+  const r=norm(route), f=norm(formulation);
+  if(/^(intranasal|nasal)$/.test(r)&&["po","cocaina po intranasal","po intranasal"].includes(f))return "cocaine-powder-intranasal";
+  if(/^(intravenosa|intravenous|iv)$/.test(r)&&f==="solucao cocaina intravenosa")return "cocaine-solution-intravenous";
+  return null;
+}
