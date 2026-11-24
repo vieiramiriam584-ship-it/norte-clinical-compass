@@ -48,10 +48,11 @@ describe("reference pharmacology catalog", () => {
     expect(alcohol?.warnings).toContain("alcoolemia");
   });
 
-  it("includes dedicated intranasal pharmacology, not only a generic cocaine entry", () => {
+  it("includes two route-specific profiles within a single canonical cocaine entry", () => {
     const cocaine = substances.find((s) => s.id === "seed-cocaine-intranasal");
-    expect(cocaine?.name).toContain("intranasal");
-    expect(cocaine?.routes).toContain("Intranasal (exposição ao pó; documentação farmacológica/toxicológica)");
+    expect(cocaine?.name).toBe("Cocaína");
+    expect(cocaine?.routes).toEqual(["Intranasal","Intravenosa"]);
+    expect(cocaine?.formulations?.map(f=>[f.presentation,f.route])).toEqual([["cocaína pó intranasal","Intranasal"],["solução cocaína intravenosa","Intravenosa"]]);
     expect(cocaine?.pk.some((event) => event.label.includes("Pico plasmático"))).toBe(true);
     expect(cocaine?.profileNotes).toContain("Não contém dose");
     expect(cocaine?.evidence.some((source) => source.url.includes("dailymed"))).toBe(true);
@@ -172,9 +173,16 @@ describe("reference pharmacology catalog", () => {
     expect(cocaine?.curveProfiles?.[0]).toMatchObject({
       route: "Intranasal",
       formulation: "Pó",
+      label: "cocaína pó intranasal",
       tmaxMin: 20,
       tmaxMax: 60,
       doseScaling: "shape_only",
+    });
+    expect(cocaine?.curveProfiles?.[1]).toMatchObject({
+      route: "Intravenosa",
+      formulation: "solução cocaína intravenosa",
+      tmaxMin: null,
+      doseScaling: "not_estimable",
     });
     expect(clonazepam?.curveProfiles?.[0]).toMatchObject({
       route: "Oral",
