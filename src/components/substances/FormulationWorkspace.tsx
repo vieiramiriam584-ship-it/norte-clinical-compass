@@ -1,0 +1,131 @@
+import {useState} from "react";
+import {toast} from "sonner";
+import {Button} from "@/components/ui/button";
+import {Badge} from "@/components/ui/badge";
+import {Input} from "@/components/ui/input";
+import {Section} from "@/components/kit";
+import {ChildTable,type FieldSpec} from "@/components/forms";
+import {TemporalRangeEditor} from "./TemporalRangeEditor";
+import {CurveRow,FormulationRow,Workspace,insertRow,updateRow,useMutate} from "@/lib/db/workspace";
+import {profilesForFormulation,initialFormulationProfile,linkFormulationProfile,pdRangeErrors} from "@/lib/pharma/formulation-workspace";
+import {curveRowToProfile} from "@/lib/db/adapter";
+import {configuredEffectWindow} from "@/lib/engine/effect-window";
+import {relativeCurveAt} from "@/lib/pharma/curve-engine";
+import {validateCurveProfile} from "@/lib/pharma/pharmacology-validation";
+import {schematicHeight} from "@/lib/engine/effect-schematic";
+import {CONFIDENCE,PK_PARAMETERS,normalize} from "@/lib/domain";
+import {productSpecOf} from "@/lib/pharma/product-spec";
+import {LineChart,Line,XAxis,YAxis,Tooltip,ResponsiveContainer,CartesianGrid} from "recharts";
+
+export function FormulationSelector({forms,value,onChange}:{forms:FormulationRow[];value:string;onChange:(id:string)=>void}){
+ return <div className="mb-3 rounded-lg border bg-card p-3">
+  <label className="grid gap-1 text-sm font-semibold">Apresentação em configuração
+   <select aria-label="Apresentação em configuração" className="h-10 w-full rounded border bg-background px-2 text-sm" value={value} onChange={e=>onChange(e.target.value)}>
+    {!forms.length&&<option value="">Nenhuma apresentação cadastrada</option>}
+    {forms.map(f=><option key={f.id} value={f.id}>{[f.label||f.presentation,f.strength,f.route,f.release_type].filter(Boolean).join(" · ")}</option>)}
+   </select>
+  </label>
+  <p className="mt-1 text-xs text-muted-foreground">O mesmo vínculo é usado nas abas Farmacocinética, Farmacodinâmica e Curvas. Não é necessário repetir via, nome ou liberação.</p>
+ </div>;
+}
+
+export function FormulationProfilePanel({form,curves,mode,ws}:{form:FormulationRow;curves:CurveRow[];mode:"pk"|"pd"|"curvas";ws:Workspace}){
+ const mutate=useMutate();
+ const {bound,candidates}=profilesForFormulation(form,curves);
+ const [choice,setChoice]=useState("");
+ const [selected,setSelected]=useState("");
+ const [busy,setBusy]=useState(false);
+ const profile=bound.find(c=>c.id===selected)??(bound.length===1?bound[0]:undefined);
+ async function configure(existing?:CurveRow){
+  if(busy)return;
+  setBusy(true);
+  try{
+   if(bound.length)throw Error("Esta apresentação já possui perfil vinculado.");
+   const saved=await mutate(()=>existing?updateRow("pk_curve_profiles",existing.id,linkFormulationProfile(form,existing),existing.updated_at):insertRow("pk_curve_profiles",initialFormulationProfile(form)));
+   setSelected(saved.id);toast.success("Perfil vinculado à apresentação.");
+  }catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
+ }
+ return <div className="space-y-3">
+  {!bound.length&&<Section title="Vincular perfil à apresentação" description="Use um perfil existente da mesma via ou crie um perfil vazio. Nenhum parâmetro será inventado.">
+   {!!candidates.length&&<><label className="grid gap-1 text-sm">Perfis anteriores sem vínculo
+    <select className="h-10 rounded border bg-background px-2" value={choice} onChange={e=>setChoice(e.target.value)}><option value="">Selecione o perfil correspondente</option>{candidates.map(c=><option key={c.id} value={c.id}>{[c.label,c.formulation,c.release].filter(Boolean).join(" · ")}</option>)}</select>
+   </label><p className="my-2 text-xs text-muted-foreground">Confirme a identidade e o tipo de liberação antes de vincular. Os valores anteriores serão preservados.</p><Button disabled={!choice||busy} onClick={()=>void configure(candidates.find(c=>c.id===choice))}>Vincular perfil existente</Button></>}
+   <Button className={candidates.length?"ml-2":""} variant={candidates.length?"outline":"default"} disabled={busy} onClick={()=>void configure()}>{candidates.length?"Criar perfil independente":"Configurar perfil desta apresentação"}</Button>
+  </Section>}
+  {bound.length>1&&<div className="rounded border p-3 text-sm"><p>Há múltiplos perfis vinculados. Escolha um para editar; o motor não fará uma seleção clínica arbitrária.</p><select className="mt-2 h-9 w-full rounded border bg-background" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Selecione</option>{bound.map(c=><option key={c.id} value={c.id}>{c.label||c.id}</option>)}</select></div>}
+  {profile&&mode==="pk"&&<TemporalRangeEditor key={profile.id} row={profile} expanded/>}
+  {mode==="pk"&&<AdmeEditor form={form} ws={ws}/>}
+  {mode==="pd"&&<><TargetSelection form={form} ws={ws}/>{profile&&<PotentialProfiles form={form} profile={profile} ws={ws}/>}</>}
+  {profile&&mode==="curvas"&&<><ProfilePreview profile={profile} form={form} ambiguous={bound.length>1}/><details className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Editar intervalos compartilhados</summary><TemporalRangeEditor row={profile} expanded/></details></>}
+ </div>;
+}
+
+function AdmeEditor({form,ws}:{form:FormulationRow;ws:Workspace}){
+ const rows=ws.pkParams.filter(p=>p.formulation_id===form.id&&p.substance_id===form.substance_id);
+ const specs:FieldSpec[]=[
+  {key:"parameter",label:"Parâmetro",type:"select",options:PK_PARAMETERS.filter(p=>!["tmax","elimination_half_life","steady_state"].includes(p.key)).map(p=>({value:p.key,label:p.label})),allowCustom:true},
+  {key:"range_min",label:"Mínimo",type:"number"},{key:"range_max",label:"Máximo",type:"number"},{key:"unit",label:"Unidade",hint:"%, L/kg, L/h etc."},{key:"value_numeric",label:"Valor pontual (se aplicável)",type:"number"},{key:"value_text",label:"Descrição",type:"textarea"},
+  {key:"source_text",label:"Fonte"},{key:"confidence",label:"Confiança",type:"select",options:[...CONFIDENCE]},{key:"limitations",label:"Condições / limitações",type:"textarea"}
+ ];
+ return <Section title="4. Parâmetros ADME desta apresentação" description="Biodisponibilidade, ligação proteica, Vd, clearance, metabolismo e demais dados. Tmax e meia-vida são registrados uma única vez na linha do tempo.">
+  <ChildTable table="pharmacokinetic_parameters" title="Parâmetro" rows={rows as never} specs={specs} defaults={{substance_id:form.substance_id,formulation_id:form.id,formulation_label:form.label,route:form.route,confidence:"desconhecida",data_nature:"nao_classificado"}}
+   validate={v=>{const p=PK_PARAMETERS.find(x=>x.key===v.parameter);if(!v.parameter)return ["Escolha o parâmetro."];if(p){v.category=p.category;if(!v.unit)v.unit=p.unit;}const vals=[v.range_min,v.range_max,v.value_numeric].filter(x=>x!=null&&x!=="").map(Number);if(vals.some(x=>!Number.isFinite(x)||x<0||(v.unit==="%"&&x>100)))return ["Confira os valores e a unidade."];if(v.range_min!=null&&v.range_max!=null&&Number(v.range_min)>Number(v.range_max))return ["Mínimo maior que máximo."];return [];}}
+   columns={[{key:"parameter",label:"Parâmetro",render:r=>PK_PARAMETERS.find(p=>p.key===r.parameter)?.label??String(r.parameter)},{key:"range",label:"Valor",render:r=>r.range_min!=null||r.range_max!=null?String(r.range_min??"—")+"–"+String(r.range_max??"—")+" "+String(r.unit??""):String(r.value_numeric??r.value_text??"—")+" "+String(r.unit??"")},{key:"source_text",label:"Fonte"}]}/>
+ </Section>;
+}
+
+function TargetSelection({form,ws}:{form:FormulationRow;ws:Workspace}){
+ const mutate=useMutate();
+ const spec=productSpecOf(form.product_spec);
+ const all=ws.pdTargets.filter(t=>t.substance_id===form.substance_id);
+ const raw=spec.pharmacodynamicTargetIds;
+ const configured=Array.isArray(raw)?raw.filter((x):x is string=>typeof x==="string"):null;
+ const [ids,setIds]=useState<string[]>(configured??all.map(t=>t.id));
+ const [context,setContext]=useState(typeof spec.pharmacodynamicContext==="string"?spec.pharmacodynamicContext:"");
+ const [busy,setBusy]=useState(false);
+ async function save(){
+  setBusy(true);try{
+   if(form.product_spec&&typeof form.product_spec==="object"&&"version" in form.product_spec&&form.product_spec.version!==1)throw Error("Versão desconhecida do produto.");
+   await mutate(()=>updateRow("substance_formulations",form.id,{product_spec:{...spec,pharmacodynamicTargetIds:ids,pharmacodynamicContext:context} as never},form.updated_at));
+   toast.success("Contexto farmacodinâmico da apresentação salvo.");
+  }catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
+ }
+ return <Section title="Alvos desta apresentação" description="Selecione os alvos moleculares cadastrados para contextualizar esta apresentação. Via e formulação não alteram automaticamente a afinidade intrínseca.">
+  {all.length?all.map(t=><label key={t.id} className="flex items-center gap-2 border-b py-2 text-sm"><input type="checkbox" checked={ids.includes(t.id)} onChange={e=>setIds(old=>e.target.checked?[...old,t.id]:old.filter(x=>x!==t.id))}/><span>{t.target} · {t.action||"ação não informada"}</span></label>):<p className="text-sm text-muted-foreground">Cadastre os alvos moleculares na seção de dados da substância abaixo.</p>}
+  <label className="mt-3 block text-sm">Contexto farmacodinâmico desta apresentação<Input value={context} onChange={e=>setContext(e.target.value)} placeholder="Condição, diferenças documentadas, referência"/></label>
+  <Button className="mt-2" disabled={busy} onClick={()=>void save()}>Salvar alvos da apresentação</Button>
+ </Section>;
+}
+
+function PotentialProfiles({form,profile,ws}:{form:FormulationRow;profile:CurveRow;ws:Workspace}){
+ const rows=ws.pdProfiles.filter(p=>p.substance_id===form.substance_id&&p.curve_profile_id===profile.id);
+ const names=[...new Set(ws.effects.filter(e=>e.substance_id===form.substance_id&&!e.dose_entry_id).map(e=>e.effect_name))];
+ const specs:FieldSpec[]=[{key:"effect_name",label:"Efeito",type:"select",options:names,allowCustom:true},{key:"category",label:"Categoria"},{key:"peak_intensity",label:"Intensidade relativa 0–100",type:"slider"},{key:"source_text",label:"Fonte / contexto"},{key:"confidence",label:"Confiança",type:"select",options:[...CONFIDENCE]},
+ {key:"onset_min",label:"Início específico (min, opcional)",type:"number"},{key:"peak_start_min",label:"Início do pico (min)",type:"number"},{key:"peak_end_min",label:"Fim do pico (min)",type:"number"},{key:"offset_end_min",label:"Fim do declínio (min)",type:"number"},{key:"residual_end_min",label:"Fim residual (min)",type:"number"},{key:"limitations",label:"Limitações",type:"textarea"}];
+ return <Section title="Potenciais específicos da apresentação" description="Ajuste 0–100 por efeito. Se os tempos específicos ficarem vazios, o motor usa a cronologia geral deste perfil, sem assumir resposta individual.">
+ <ChildTable table="pd_effect_profiles" title="Efeito" rows={rows as never} specs={specs} defaults={{substance_id:form.substance_id,curve_profile_id:profile.id,confidence:"desconhecida"}}
+ validate={v=>[...(!String(v.effect_name??"").trim()?["Informe o efeito."]:[]),...pdRangeErrors(v),...(rows.some(r=>r.id!==v.id&&normalize(r.effect_name)===normalize(String(v.effect_name??"")))?["Já existe um perfil para este efeito. Edite o existente."]:[])]}
+ columns={[{key:"effect_name",label:"Efeito"},{key:"peak_intensity",label:"0–100"},{key:"source_text",label:"Fonte"}]}/>
+ </Section>;
+}
+
+function ProfilePreview({profile,form,ambiguous}:{profile:CurveRow;form:FormulationRow;ambiguous:boolean}){
+ const p={...curveRowToProfile(profile),model:"temporal_proxy" as const,superpositionValidated:false};
+ const problems=validateCurveProfile(p);
+ const pk=!problems.length&&p.tmaxMin!=null&&p.tmaxMax!=null&&p.halfLifeMin!=null&&p.halfLifeMax!=null&&!/psychonautwiki|erowid|tripsit|reddit/i.test(p.source);
+ const pd=!problems.length?configuredEffectWindow(p):null;
+ const pkEnd=pk?p.tmaxMax!+4*p.halfLifeMax!:0;
+ const pdEnd=pd?.end??0;
+ const end=Math.max(pkEnd,pdEnd);
+ const points=end>0?[...new Set([...Array.from({length:161},(_,i)=>end*i/160),...(pk?[(p.tmaxMin!+p.tmaxMax!)/2]:[]),...(pd?.schematic?.points.map(x=>x[0])??[])])].sort((a,b)=>a-b).map(t=>({t,pk:pk?relativeCurveAt(p,t):undefined,pd:pd?.schematic?schematicHeight(pd.schematic.points,t)??0:undefined})):[];
+ const unit=end>=180?"h":"min";
+ return <Section title="Prévia da apresentação selecionada" description="Forma relativa dos parâmetros salvos, sem criar uma exposição fictícia. Não é concentração individual nem intensidade clínica prevista.">
+  <div className="mb-3 flex flex-wrap gap-2"><Badge variant="outline">Vínculo: {profile.formulation_id===form.id?"confirmado":"ausente"}</Badge><Badge variant="outline">{pk?"Proxy PK disponível":"PK incompleta / não aplicável"}</Badge><Badge variant="outline">{pd?"Cronologia configurada":"Cronologia incompleta"}</Badge></div>
+  {ambiguous&&<p className="text-sm text-destructive">Múltiplos perfis vinculados: a exposição ainda pode ficar ambígua.</p>}
+  {problems.map(x=><p key={x} className="text-sm text-destructive">{x}</p>)}
+  {!pk&&<p className="text-xs text-muted-foreground">PK: confira Tmax e meia-vida com os dois limites e fonte apropriada à via. IV não usa Tmax de absorção.</p>}
+  {!pd&&<p className="text-xs text-muted-foreground">Cronologia: confira onset, come-up, pico e declínio, com mínimo e máximo de cada fase.</p>}
+  {!!points.length&&<div className="mt-3 h-64"><ResponsiveContainer width="100%" height="100%"><LineChart data={points}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="t" type="number" domain={[0,end]} tickFormatter={n=>Number((n/(unit==="h"?60:1)).toPrecision(3))+" "+unit}/><YAxis domain={[0,1]} tickFormatter={n=>Math.round(n*100)+"%"}/><Tooltip labelFormatter={n=>Number(n).toFixed(2)+" min"}/>{pk&&<Line dataKey="pk" name="Proxy PK" stroke="var(--pk)" dot={false} isAnimationActive={false}/>} {pd&&<Line dataKey="pd" name="Cronologia PD ilustrativa" stroke="var(--pd)" strokeDasharray="5 3" dot={false} isAnimationActive={false}/>}</LineChart></ResponsiveContainer></div>}
+  <p className="mt-2 text-xs text-muted-foreground">A presença de uma prévia não confirma validade quantitativa. Fonte, modelo, formulação e contexto ainda precisam ser avaliados.</p>
+ </Section>;
+}
