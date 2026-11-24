@@ -8,7 +8,7 @@ import {ChildTable,RowDialog,type FieldSpec} from "@/components/forms";
 import {TemporalRangeEditor} from "./TemporalRangeEditor";
 import {type CurveRow,type FormulationRow,type Workspace,insertRow,updateRow,useMutate} from "@/lib/db/workspace";
 import {profilesForFormulation,initialFormulationProfile,linkFormulationProfile,pdRangeErrors} from "@/lib/pharma/formulation-workspace";
-import {curveRowToProfile} from "@/lib/db/adapter";
+import {curveRowToProfile,substanceRowToLegacy} from "@/lib/db/adapter";
 import {configuredEffectWindow} from "@/lib/engine/effect-window";
 import {matchVisualCurveProfile,relativeCurveAt} from "@/lib/pharma/curve-engine";
 import {visualPkProxyForDose} from "@/lib/engine/visual-pk-proxy";
@@ -57,7 +57,7 @@ export function FormulationProfilePanel({form,curves,mode,ws}:{form:FormulationR
   {profile&&mode==="pk"&&<TemporalRangeEditor key={profile.id} row={profile} expanded/>}
   {mode==="pk"&&<AdmeEditor form={form} ws={ws}/>}
   {mode==="pd"&&<><TargetSelection form={form} ws={ws}/>{profile&&<PotentialProfiles form={form} profile={profile} ws={ws}/>}</>}
-  {profile&&mode==="curvas"&&<><ProfilePreview profile={profile} form={form} ambiguous={bound.length>1}/><details className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Editar intervalos compartilhados</summary><TemporalRangeEditor row={profile} expanded/></details></>}
+  {profile&&mode==="curvas"&&<><ProfilePreview profile={profile} form={form} ws={ws} ambiguous={bound.length>1}/><details className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Editar intervalos compartilhados</summary><TemporalRangeEditor row={profile} expanded/></details></>}
  </div>;
 }
 
@@ -141,18 +141,26 @@ function PotentialProfiles({form,profile,ws}:{form:FormulationRow;profile:CurveR
  </Section>;
 }
 
-function ProfilePreview({profile,form,ambiguous}:{profile:CurveRow;form:FormulationRow;ambiguous:boolean}){
+function ProfilePreview({profile,form,ws,ambiguous}:{profile:CurveRow;form:FormulationRow;ws:Workspace;ambiguous:boolean}){
  const p={...curveRowToProfile(profile),model:"temporal_proxy" as const,superpositionValidated:false};
  const problems=validateCurveProfile(p);
- const pk=!problems.length&&p.tmaxMin!=null&&p.tmaxMax!=null&&p.halfLifeMin!=null&&p.halfLifeMax!=null&&!/psychonautwiki|erowid|tripsit|reddit/i.test(p.source);
- const pd=!problems.length?configuredEffectWindow(p):null;
+ const row=ws.substances.find(s=>s.id===form.substance_id);
+ const substance=row?substanceRowToLegacy(row,ws):undefined;
+ // A dry run of the same resolver used by the actual exposure screen. No dose or
+ // patient history is created; no amount or dose-dependent scaling is inferred.
+ const log={id:"preview-only",demo:false,substanceId:form.substance_id,substanceName:row?.name??"",formulationId:form.id,structuredProduct:true,route:form.route,formulation:form.label||form.presentation,at:"2026-01-01T00:00:00Z",amount:"",unit:"",context:"",notes:"",effects:""};
+ const matched=substance?matchVisualCurveProfile(substance,log):null;
+ const proxy=substance?visualPkProxyForDose(substance,log):null;
+ const pk=Boolean(proxy&&matched?.id===profile.id);
+ const pd=matched?.id===profile.id&&!problems.length?configuredEffectWindow(matched):null;
  const pkEnd=pk?p.tmaxMax!+4*p.halfLifeMax!:0;
  const pdEnd=pd?.end??0;
  const end=Math.max(pkEnd,pdEnd);
- const points=end>0?[...new Set([...Array.from({length:161},(_,i)=>end*i/160),...(pk?[(p.tmaxMin!+p.tmaxMax!)/2]:[]),...(pd?.schematic?.points.map(x=>x[0])??[])])].sort((a,b)=>a-b).map(t=>({t,pk:pk?relativeCurveAt(p,t):undefined,pd:pd?.schematic?schematicHeight(pd.schematic.points,t)??0:undefined})):[];
+ const points=end>0?[...new Set([...Array.from({length:161},(_,i)=>end*i/160),...(pk?[(p.tmaxMin!+p.tmaxMax!)/2]:[]),...(pd?.schematic?.points.map(x=>x[0])??[])])].sort((a,b)=>a-b).map(t=>({t,pk:pk?relativeCurveAt(proxy!.profile,t):undefined,pd:pd?.schematic?schematicHeight(pd.schematic.points,t)??0:undefined})):[];
  const unit=end>=180?"h":"min";
  return <Section title="Prévia da apresentação selecionada" description="Forma relativa dos parâmetros salvos, sem criar uma exposição fictícia. Não é concentração individual nem intensidade clínica prevista.">
   <div className="mb-3 flex flex-wrap gap-2"><Badge variant="outline">Vínculo: {profile.formulation_id===form.id?"confirmado":"ausente"}</Badge><Badge variant="outline">{pk?"Proxy PK disponível":"PK incompleta / não aplicável"}</Badge><Badge variant="outline">{pd?"Cronologia configurada":"Cronologia incompleta"}</Badge></div>
+  {!matched&&<p className="text-sm text-destructive">O mesmo resolvedor das exposições não encontrou um perfil único. Confira o vínculo e a via antes de registrar.</p>}
   {ambiguous&&<p className="text-sm text-destructive">Múltiplos perfis vinculados: a exposição ainda pode ficar ambígua.</p>}
   {problems.map(x=><p key={x} className="text-sm text-destructive">{x}</p>)}
   {!pk&&<p className="text-xs text-muted-foreground">PK: confira Tmax e meia-vida com os dois limites e fonte apropriada à via. IV não usa Tmax de absorção.</p>}
