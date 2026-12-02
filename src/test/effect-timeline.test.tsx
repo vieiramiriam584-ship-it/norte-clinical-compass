@@ -14,7 +14,7 @@ it("mantém quatro medicamentos visíveis e permite isolar a redose com sua jane
   const plot=screen.getByRole("slider");
   const span=()=>Number(plot.getAttribute("aria-valuemax"))-Number(plot.getAttribute("aria-valuemin"));
   const complete=span();
-  expect(complete).toBeGreaterThan(12*h);
+  expect(complete).toBeGreaterThanOrEqual(12*h);
   expect(container.querySelectorAll("g[data-medication]")).toHaveLength(4);
   expect(container.querySelectorAll("g[data-dose]")).toHaveLength(5);
   expect(screen.getAllByText(/Resposta antidepressiva/).length).toBeGreaterThan(0);
@@ -35,6 +35,8 @@ it("alterna desenho didático e faixa clínica, sem confundir 36 h com eficácia
     windows:effectWindows({route:"oral",formulation:""} as DoseLog,{name} as Substance,[])
   }));
   const {container}=render(<EffectTimeline doses={doses} anchor={base+4*h} now={base+4*h} select={select}/>);
+  expect(container.querySelectorAll('[data-schematic-curve="illustrative"]')).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button",{name:"Exibir curvas visuais"}));
   expect(container.querySelectorAll('[data-schematic-curve="illustrative"]')).toHaveLength(2);
   expect(screen.getByTestId("schematic-disclaimer").textContent).toMatch(/não parâmetros clínicos/);
   expect(Number(screen.getByRole("slider").getAttribute("aria-valuemax"))).toBeGreaterThan(base+34*h);

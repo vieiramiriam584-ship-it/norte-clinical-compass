@@ -57,7 +57,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const [cursorB, setCursorB] = useState<number | null>(null);
   const [endIso, setEndIso] = useState("");
   const [subFilter, setSubFilter] = useState<string[]>([]);
-  const [mode, setMode] = useState<"pk" | "pd" | "ambos">("ambos");
+  const [mode, setMode] = useState<"pk" | "pd" | "ambos">("pk");
   const [effects, setEffects] = useState<string[]>([]);
   const [hiddenSeries, setHiddenSeries] = useState<string[]>([]);
   const [showVitals, setShowVitals] = useState(false);
@@ -310,7 +310,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
         return {id:d.id,substanceId:keyOf(d),name:d.substance_name,amount:d.is_unknown_dose?"Dose desconhecida":[d.amount,d.unit,d.route].filter(Boolean).join(" "),at:Date.parse(d.at),color:colorBySubstance(keyOf(d)),
           windows:log&&sub?effectWindows(log,sub,doseEffects.filter(m=>m.doseId===d.id)):[]};
       })}/>
-      <Section actions={<Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Fechar ampliação":"Ampliar gráfico"}</Button>} className="mt-4" title="Exposição farmacocinética e cauda residual" description="Cada traço representa uma tomada. A área destaca a tomada mais recente visível. Passe o mouse para ler a fase ou toque para fixar o horário.">
+      <Section actions={<Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Fechar ampliação":"Ampliar gráfico"}</Button>} className="mt-4" title="Exposição farmacocinética e cauda residual" description="O eixo vertical mostra a exposição relativa. A cauda descreve a eliminação após a tomada e pode continuar depois da janela clínica. Passe o mouse para ler a fase ou toque para fixar o horário.">
         {!doses.length ? <p className="text-sm text-muted-foreground">{sourceDoses.length ? "Nenhuma exposição classificada como recente/atual. Ative Exibir histórico no gráfico para consultar registros antigos." : "Nenhuma exposição registrada para o perfil selecionado. Importar uma substância da biblioteca não registra uma administração."}</p> : <>
           <details className="mb-2 text-xs text-muted-foreground">
             <summary className="cursor-pointer font-medium text-foreground">Opções de período e de tomada</summary>

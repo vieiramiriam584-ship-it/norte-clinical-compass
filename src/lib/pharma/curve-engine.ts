@@ -106,11 +106,11 @@ function canonicalRoute(value: string): string {
 function releaseFamily(value: string): ReleaseFamily {
   const text = norm(value);
   if (/transdermic|transdermal|adesivo/.test(text)) return "transdermal";
-  if (/depot|implante|longa acao|long acting/.test(text)) return "depot";
-  if (/oros|osmotic/.test(text)) return "osmotic";
+  if (/depot|implante/.test(text)) return "depot";
+  if (/oros|osmotic|\bconcerta\b/.test(text)) return "osmotic";
   if (/\b(dr|retardad|enteric|ent[ée]rica)\b/.test(text)) return "delayed";
   if (/\b(oros|cr|controlled|controlada)\b/.test(text)) return "controlled";
-  if (/\b(er|xr|xl|sr|prolongada|estendida|extended|modified release)\b/.test(text)) return "extended";
+  if (/\b(er|xr|xl|sr|la|mr|prolongada|estendida|extended|long acting|longa acao|modified release)\b/.test(text)) return "extended";
   if (/\b(ir|imediata|immediate)\b/.test(text)) return "immediate";
   return "unknown";
 }

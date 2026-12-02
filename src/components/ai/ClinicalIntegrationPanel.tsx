@@ -19,7 +19,7 @@ export function ClinicalIntegrationPanel(){
  const scoped=new Set(ws.doses.map(d=>d.id));
  const unlinked=q.workspace?accountWs.doses.filter(d=>!d.archived&&!d.demo&&!linked.has(d.id)&&!scoped.has(d.id)).sort((a,b)=>b.at.localeCompare(a.at)):[];
  const missing=result.presentationStatus.filter(f=>!f.linked);
- const needs=result.administrations.filter(d=>!d.proxyReady&&!d.phaseReady||d.hidden).sort((a,b)=>b.at.localeCompare(a.at));
+ const needs=result.administrations.filter(d=>!d.proxyReady||!d.phaseReady||d.hidden||!!d.durationReview).sort((a,b)=>b.at.localeCompare(a.at));
  async function assign(){
   if(!patient||busy)return;
   const ids=selected.filter(id=>unlinked.some(d=>d.id===id));
@@ -39,8 +39,8 @@ export function ClinicalIntegrationPanel(){
  <details className="mt-3 rounded border p-3" open={missing.length?true:undefined}><summary className="cursor-pointer text-sm font-semibold">Apresentações que precisam de revisão ({missing.length})</summary>
  {missing.map(f=><div key={f.id} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><div>{f.name} · {f.label}<p className="text-xs text-muted-foreground">{f.reason} · {f.route}</p></div><Link className="text-primary underline" to="/substancias/$id" params={{id:f.substanceId}}>Configurar</Link></div>)}
  {!missing.length&&<p className="text-xs text-muted-foreground">Nenhuma ausência de vínculo detectada.</p>}</details>
- <details className="mt-2 rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Exposições sem traçado ou ocultas ({needs.length})</summary>
- {needs.slice(0,20).map(d=><div key={d.id} className="border-b py-2 text-sm">{d.name} · {new Date(d.at).toLocaleString("pt-BR")}<p className="text-xs text-muted-foreground">{[...d.missing,d.hidden?"Marcada como oculta no registro.":""].filter(Boolean).join(" ")}</p></div>)}<p className="mt-2 text-xs text-muted-foreground">Uma prévia disponível não valida concentração individual, eficácia ou segurança.</p></details>
+ <details className="mt-2 rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Exposições com pendências de PK, fases ou duração ({needs.length})</summary>
+ {needs.slice(0,20).map(d=><div key={d.id} className="border-b py-2 text-sm">{d.name} · {new Date(d.at).toLocaleString("pt-BR")}<p className="text-xs text-muted-foreground">{[...d.missing,d.durationReview,d.hidden?"Marcada como oculta no registro.":""].filter(Boolean).join(" ")}</p></div>)}<p className="mt-2 text-xs text-muted-foreground">Uma prévia disponível não valida concentração individual, eficácia ou segurança.</p></details>
  {!!unlinked.length&&<details className="mt-2 rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Histórico da conta sem paciente ({unlinked.length})</summary><p className="my-2 text-xs text-muted-foreground">Estes registros não aparecem no prontuário atual. Revise a identidade antes de vincular; não inclua registros de outra pessoa.</p>
  <div className="max-h-80 overflow-auto">{unlinked.map(d=><label key={d.id} className="flex items-center gap-2 border-b py-2 text-sm"><input type="checkbox" checked={selected.includes(d.id)} disabled={busy} onChange={e=>setSelected(old=>e.target.checked?[...old,d.id]:old.filter(id=>id!==d.id))}/><span>{d.substance_name} · {new Date(d.at).toLocaleString("pt-BR")}<span className="block text-xs text-muted-foreground">{d.amount} {d.unit} · {d.route} · {d.formulation}</span></span></label>)}</div>
  <Button className="mt-2" disabled={!selected.length||busy||!patient} onClick={()=>void assign()}>Vincular selecionados ({selected.length})</Button></details>}

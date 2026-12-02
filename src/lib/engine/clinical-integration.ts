@@ -2,7 +2,7 @@ import type {Workspace} from "@/lib/db/workspace";
 import type {AppData,DoseLog,Substance} from "@/lib/pharma/types";
 import {matchVisualCurveProfile,matchCurveProfile,quantitativeProfileReason} from "@/lib/pharma/curve-engine";
 import {validateCurveProfile} from "@/lib/pharma/pharmacology-validation";
-import {configuredEffectWindow} from "./effect-window";
+import {configuredEffectWindow,referenceWindows,durationDiscrepancy} from "./effect-window";
 import {visualPkProxyForDose} from "./visual-pk-proxy";
 import {canonicalExposureRoute} from "@/lib/pharma/dose-selection";
 
@@ -11,6 +11,8 @@ export function exposureIntegration(log:DoseLog,substance:Substance|undefined){
  const strict=substance?matchCurveProfile(substance,log):null;
  const proxy=substance?visualPkProxyForDose(substance,log):null;
  const phases=profile?configuredEffectWindow(profile):null;
+ const reference=substance?referenceWindows(log,substance).find(w=>w.endRange):undefined;
+ const durationReview=durationDiscrepancy(phases, reference);
  const missing:string[]=[];
  if(!substance)missing.push("Substância não identificada.");
  else if(!log.route)missing.push("Via não informada.");
@@ -25,7 +27,7 @@ export function exposureIntegration(log:DoseLog,substance:Substance|undefined){
  }
  return {profileId:profile?.id??null,profileLabel:profile?.label??null,proxyReady:!!proxy,phaseReady:!!phases,
   clinicalPkReady:!!strict&&!quantitativeProfileReason(strict)&&!!strict.source?.trim()&&!validateCurveProfile(strict).length,
-  missing,hidden:!!log.hiddenInTimeline};
+  durationReview,missing,hidden:!!log.hiddenInTimeline};
 }
 export function clinicalIntegration(ws:Workspace,data:AppData){
  const active=ws.substances.filter(s=>!s.archived);
@@ -33,7 +35,7 @@ export function clinicalIntegration(ws:Workspace,data:AppData){
  const presentationStatus=forms.map(f=>{
   const own=ws.curves.filter(c=>c.substance_id===f.substance_id&&c.formulation_id===f.id);
   const correct=own.filter(c=>canonicalExposureRoute(c.route)===canonicalExposureRoute(f.route));
-  return {id:f.id,substanceId:f.substance_id,name:active.find(s=>s.id===f.substance_id)?.name??"",label:f.label||f.presentation,route:f.route,linked:correct.length===1,
+  return {id:f.id,substanceId:f.substance_id,name:active.find(s=>s.id===f.substance_id)?.name??"",label:f.label||f.presentation,route:f.route,linked:own.length===1&&correct.length===1,
    reason:own.length===0?"Sem perfil vinculado":own.length!==1?"Múltiplos perfis vinculados":correct.length!==1?"Via do perfil incompatível":""};
  });
  const byId=new Map(data.substances.map(s=>[s.id,s]));
