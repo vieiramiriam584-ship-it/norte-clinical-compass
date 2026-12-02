@@ -20,7 +20,7 @@ import { deleteArchivedPatient, createPatient, updatePatient, patientQueryKey } 
 import { invalidateWorkspace } from "@/lib/db/workspace";
 
 export function AccountProfile() {
- const {ws,ready,patient:scopedPatient}=useApp();
+ const {ws,data,ready,patient:scopedPatient}=useApp();
  const [tab,setTab]=useState("Visão Geral");
  const q=useAccountPatient(), qc=useQueryClient();
  const [code,setCode]=useState(""), [label,setLabel]=useState(""), [busy,setBusy]=useState(false);
@@ -39,7 +39,7 @@ export function AccountProfile() {
     {tab==="Inteligência Clínica"&&<><ClinicalIntegrationPanel/><TreatmentCoursePanel ws={ws}/></>}
     {tab==="Check-ins e Diários"&&<Section title="Check-ins e diários"><div className="flex flex-wrap gap-3"><MoodCheckinDialog patientId={p.id} trigger={<Button>Novo check-in</Button>}/><a href="/diario">Diário do humor</a><a href="/diario-sono">Diário do sono</a></div></Section>}
    </>}
-   {tab==="Evolução Longitudinal"&&(ready&&scopedPatient?.id===p.id?<PatientCourse ws={ws}/>:<LoadingBlock/>)}
+   {tab==="Evolução Longitudinal"&&(ready&&scopedPatient?.id===p.id?<PatientCourse ws={ws} data={data}/>:<LoadingBlock/>)}
    {tab==="Visão Geral"&&<Section title="Identificação"><form className="grid gap-2 sm:grid-cols-3" onSubmit={e=>{
      e.preventDefault(); const fields=new FormData(e.currentTarget);
      const age=String(fields.get("age")??"");

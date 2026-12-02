@@ -5,7 +5,7 @@ import { CLINICAL_SCORE_FIELDS } from "./longitudinal-checkins";
 export type Target={clinical?:Record<string,string>;conditionIds?:string[];conditions?:string[];key:string;label:string;direction:"up"|"down";question:string};
 export type Question=Target & {targets:string[];monitor:string[];adverse:string[]};
 export type TreatmentSnapshot={id:string;name:string;substanceId:string|null;regimen:string;pharmacology?:string[];diagnoses:string[];targets:string[]};
-export type CheckinFrame={version:1;meds:TreatmentSnapshot[];questions:Question[];exposures:{id:string;at:string;name:string;dose:string;pk:string;pd:string;meal?:string;medicationIds?:string[];substanceId:string|null}[];interactions:string[];limitations:string[];attributions:Record<string,string>;readings:{quote:string;meaning:string}[]};
+export type CheckinFrame={version:1;meds:TreatmentSnapshot[];questions:Question[];exposures:{id:string;at:string;name:string;dose:string;pk:string;pd:string;meal?:string;medicationIds?:string[];substanceId:string|null;pharmacologyEvidence?:{version:string;profileId:string|null;pkSource:string;pdSource:string;limitations:string[]}}[];interactions:string[];limitations:string[];attributions:Record<string,string>;readings:{quote:string;meaning:string}[]};
 const spec=(key:string,label:string,direction:"up"|"down",question:string):Target=>({key,label,direction,question});
 export const catalogue:Target[]=[
  spec("inicio_tarefa","Iniciação de tarefas","up","Quando decidiu fazer algo necessário, quanto conseguiu dar o primeiro passo?"),
@@ -77,7 +77,7 @@ export function readFrame(sleep:unknown):CheckinFrame|null{
  const valid=f.version===1&&strings(f.interactions)&&strings(f.limitations)
    &&rows(f.meds,m=>fields(m,["id","name","regimen"])&&strings(m.targets)&&strings(m.diagnoses)&&(m.pharmacology===undefined||strings(m.pharmacology)))
    &&rows(f.questions,q=>fields(q,["key","label","question"])&&(q.direction==="up"||q.direction==="down")&&strings(q.targets)&&strings(q.adverse)&&strings(q.monitor))
-   &&rows(f.exposures,d=>fields(d,["id","at","name","dose","pk","pd"])&&(d.medicationIds===undefined||strings(d.medicationIds)))
+   &&rows(f.exposures,d=>fields(d,["id","at","name","dose","pk","pd"])&&(d.medicationIds===undefined||strings(d.medicationIds))&&(d.pharmacologyEvidence===undefined||(()=>{const e=object(d.pharmacologyEvidence);return fields(e,["version","pkSource","pdSource"])&&(e.profileId===null||typeof e.profileId==="string")&&strings(e.limitations)})()))
    &&rows(f.readings,r=>fields(r,["quote","meaning"]))
    &&f.attributions!==null&&typeof f.attributions==="object"&&!Array.isArray(f.attributions)&&Object.values(f.attributions).every(v=>typeof v==="string");
  return valid?f as unknown as CheckinFrame:null;
