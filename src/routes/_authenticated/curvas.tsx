@@ -53,7 +53,7 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
   const [expanded,setExpanded]=useState(false);
   useEffect(()=>{if(!expanded)return;const exit=(e:KeyboardEvent)=>{if(e.key==="Escape")setExpanded(false);};window.addEventListener("keydown",exit);return ()=>window.removeEventListener("keydown",exit);},[expanded]);
   const [hours, setHours] = useState(24);
-  const [windowMode,setWindowModeState]=useState<CurveWindowMode>("residual");
+  const [windowMode,setWindowModeState]=useState<CurveWindowMode>(simpleLanding?"evolucao":"residual");
   const [explored,setExplored]=useState<TimeRange|null>(null);
   const [showProduct,setShowProduct]=useState(false);
   function setWindowMode(mode:CurveWindowMode) { setExplored(null); setWindowModeState(mode); }
@@ -363,7 +363,7 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
             windows:log&&sub?effectWindows(log,sub,doseEffects.filter(m=>m.doseId===d.id)):[]};
         })}/>}
         {!advanced && <InteractionOverview result={assessment} patientId={patient?.id} assessments={ws.assessments}/>}
-        <Button variant="outline" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>{advanced?"Voltar à visão geral":"Abrir análise avançada"}</Button>
+        <Button variant="outline" aria-expanded={advanced} onClick={()=>{if(advanced)setMode("pk");setAdvanced(!advanced);}}>{advanced?"Voltar à visão geral":"Abrir análise avançada"}</Button>
       </>}
       {(!simpleLanding||advanced) && <>
       <div className={expanded?"fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8":""}>
