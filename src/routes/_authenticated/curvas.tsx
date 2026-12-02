@@ -1,3 +1,4 @@
+import { DoseCurveOverview } from "@/components/curves/DoseCurveOverview";
 import { ProductExposure } from "@/components/curves/ProductExposure";
 import { PlotSurface, TimeControls } from "@/components/curves/TimeNavigation";
 import { fitTimes, type TimeRange } from "@/lib/engine/chart-navigation";
@@ -36,15 +37,16 @@ export const Route = createFileRoute("/_authenticated/curvas")({
 });
 
 function CurvesLanding() {
-  return <PatientAnalysisGate area="Curvas"><CurvesPage /></PatientAnalysisGate>;
+  return <PatientAnalysisGate area="Curvas"><CurvesPage simpleLanding /></PatientAnalysisGate>;
 }
 
 const H = 3_600_000;
 const PALETTE = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--pk)", "var(--pd)"];
 const fmtTick = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
+export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: string;simpleLanding?:boolean } = {}) {
   const { ws, accountWs, patient, data, isLoading } = useApp();
+  const [advanced,setAdvanced]=useState(false);
   const [overlay,setOverlay]=useState(false);
   const [expanded,setExpanded]=useState(false);
   useEffect(()=>{if(!expanded)return;const exit=(e:KeyboardEvent)=>{if(e.key==="Escape")setExpanded(false);};window.addEventListener("keydown",exit);return ()=>window.removeEventListener("keydown",exit);},[expanded]);
@@ -296,7 +298,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   return (
     <div>
       <PageHeader eyebrow="Motor PK/PD" title={sessionId ? (ws.journal.find(j=>j.id===sessionId)?.title || "Sessão") : "Curvas e interações"} description={sessionId ? "Gráfico, exposições, fases, observações e interações da sessão selecionada." : "Exposições registradas com fases farmacocinéticas estimadas e avaliação contextual no cursor."} />
-      <Disclaimer>Curvas PK são exposições relativas modeladas, não concentrações plasmáticas individuais. Efeitos clínicos (PD) têm cronologia própria. Doses repetidas são mostradas individualmente; soma PK somente se modelo, proporcionalidade e superposição estiverem documentados. Continuidade PD não equivale a soma de respostas nem permite inferir segurança.</Disclaimer>
+      {(!simpleLanding || advanced) && <Disclaimer>Curvas PK são exposições relativas modeladas, não concentrações plasmáticas individuais. Efeitos clínicos (PD) têm cronologia própria. Doses repetidas são mostradas individualmente; soma PK somente se modelo, proporcionalidade e superposição estiverem documentados. Continuidade PD não equivale a soma de respostas nem permite inferir segurança.</Disclaimer>}
 
 
       {!sessionId && accountWs?.doses.some(d=>!d.archived && !ws.doses.some(x=>x.id===d.id)) && <p className="mb-3 rounded border p-2 text-xs text-muted-foreground">Há registros da conta fora do perfil selecionado. Verifique os vínculos em <Link to="/pacientes" className="underline">Paciente</Link>; dados de outras pessoas não entram no gráfico.</p>}
@@ -304,6 +306,16 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
         <div><strong>{includeHistory ? "Histórico · última exposição" : "Agora · registros temporalmente relevantes"}</strong><span className="ml-2 text-muted-foreground">{doses.length} exposições exibidas · {residualDoses.length} residuais</span></div>
         <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setWindowMode("evolucao"); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>}
+      {simpleLanding && <>
+        {!advanced && <DoseCurveOverview items={[...doses].reverse().map(d=>{
+          const log=data.logs.find(l=>l.id===d.id),sub=data.substances.find(s=>s.id===log?.substanceId);
+          return {id:d.id,at:Date.parse(d.at),label:[d.substance_name,d.is_unknown_dose?"":d.amount+" "+d.unit,fmtTick(Date.parse(d.at))].filter(Boolean).join(" · "),
+            color:colorBySubstance(keyOf(d)),profile:doseCurves.get(d.id)?.profile??approximations.find(a=>a.id===d.id)?.est.profile??null,
+            windows:log&&sub?effectWindows(log,sub,doseEffects.filter(m=>m.doseId===d.id)):[]};
+        })}/>}
+        <Button variant="outline" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>{advanced?"Voltar à curva por tomada":"Comparar tomadas e ver análise avançada"}</Button>
+      </>}
+      {(!simpleLanding||advanced) && <>
       <div className={expanded?"fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8":""}>
       <EffectTimeline key={(sessionId??"")+String(includeHistory)+endIso} anchor={latestEligibleMs} now={now} select={setCursorValue} selectedTime={cursorValue} onReset={()=>setCursorValue(null)} doses={doses.map(d=>{
         const log=data.logs.find(l=>l.id===d.id), sub=data.substances.find(s=>s.id===log?.substanceId);
@@ -568,6 +580,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
             {sessA && sessB && <SessionCompare a={sessA} b={sessB} />}
           </>}
         </Section>
+      </>}
       </>}
     </div>
   );
