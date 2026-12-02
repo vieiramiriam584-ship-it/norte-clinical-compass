@@ -159,9 +159,9 @@ export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], e
       if (pd && pd.onset_min != null && pd.peak_start_min != null && pd.peak_end_min != null && pd.offset_end_min != null) {
         phases = { onset: Number(pd.onset_min), comeUpEnd: Number(pd.peak_start_min), peakEnd: Number(pd.peak_end_min), offsetEnd: Number(pd.offset_end_min), residualEnd: pd.residual_end_min == null ? null : Number(pd.residual_end_min) };
         kind = "perfil_pd"; source = pd.source_text;
-      } else if (profile) {
+      } else if (profile?.effectTimelineSource?.trim()) {
         phases = phasesFromCurve(profile);
-        source = profile.effectTimelineSource || profile.source;
+        source = profile.effectTimelineSource;
       }
       if (!phases) {
         unavailable.push({ doseId: id, effect, substanceName: substance.name, reason: profile ? "Perfil sem fases subjetivas (início, subida, pico, declínio) documentadas." : "Sem perfil compatível com via/formulação para obter as fases." });

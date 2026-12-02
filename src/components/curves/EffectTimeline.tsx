@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Layers, Rows3 } from "lucide-react";
-import { effectPhase, lastEffectMinute, type EffectWindow } from "@/lib/engine/effect-window";
+import { durationDiscrepancy, effectPhase, lastEffectMinute, type EffectWindow } from "@/lib/engine/effect-window";
 import { schematicHeight, schematicPeakMinute } from "@/lib/engine/effect-schematic";
 import { fitTimes, type TimeRange } from "@/lib/engine/chart-navigation";
 import { PlotSurface, TimeAxis, TimeControls, TimeMarker, clock, stamp } from "./TimeNavigation";
@@ -42,13 +42,13 @@ function WindowTrace({w,minutes,base,top,color}:{w:EffectWindow;minutes:(m:numbe
       {w.observedAt.map(m=><g key={m}>{marker(minutes(m),y,color,"Avaliação do estudo · "+m/60+" h")}</g>)}</g>;
   }
   if(w.endRange && w.onsetRange) {
-    // This trapezoid encodes a time interval with uncertain boundaries. Its top is not a clinical plateau.
-    const a=minutes(w.onsetRange[0]), b=minutes(w.onsetRange[1]), c=minutes(w.endRange[0]), e=minutes(w.endRange[1]);
-    const path="M "+a+" "+base+" L "+b+" "+top+" H "+c+" L "+e+" "+base;
-    return <g><path d={path+" Z"} fill={color} opacity=".11"/>
-      <path d={"M "+a+" "+base+" L "+b+" "+top+" M "+c+" "+top+" L "+e+" "+base} {...stroke} strokeDasharray="4 4"/>
-      <path d={"M "+b+" "+top+" H "+c} {...stroke}/>
-      {w.peakRange&&<line x1={minutes(w.peakRange[0])} x2={minutes(w.peakRange[1])} y1={top+5} y2={top+5} {...stroke} strokeWidth="5"><title>Horário de pico de referência</title></line>}
+    const [a,b]=w.onsetRange.map(minutes), [c,e]=w.endRange.map(minutes);
+    const y=(top+base)/2;
+    return <g data-clinical-interval="true"><title>{w.detail}</title>
+      <line x1={a} x2={e} y1={y} y2={y} {...stroke} strokeWidth="2" strokeDasharray="3 4"/>
+      <line x1={b} x2={c} y1={y} y2={y} {...stroke} strokeWidth="3"/>
+      {[a,e].map((x,i)=><line key={i} x1={x} x2={x} y1={y-5} y2={y+5} {...stroke} strokeWidth="1.5"/>)}
+      {w.peakRange&&<line x1={minutes(w.peakRange[0])} x2={minutes(w.peakRange[1])} y1={y-7} y2={y-7} {...stroke} strokeWidth="4"><title>Janela do pico documentado</title></line>}
     </g>;
   }
   if(w.peak!==null && w.plateauEnd!==null && w.end!==null) {
@@ -73,12 +73,12 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
   const [hidden,setHidden]=useState<string[]>([]),[isolated,setIsolated]=useState("");
   const [separate,setSeparate]=useState(false);
   const [endpoint,setEndpoint]=useState<Record<string,string>>({});
-  const [viewMode,setViewMode]=useState<"curvas"|"faixas">("curvas");
+  const [viewMode,setViewMode]=useState<"curvas"|"faixas">("faixas");
   const groups=[...new Map(doses.map(d=>[keyOf(d),d])).values()];
   const labels=(d:EffectDose)=>{
     const chosen=d.windows.find(w=>w.label===endpoint[keyOf(d)]);
     if(chosen && (viewMode==="curvas"||!chosen.schematic))return chosen;
-    return (viewMode==="curvas"?d.windows.find(w=>w.schematic):d.windows.find(w=>!w.schematic))??d.windows[0];
+    return viewMode==="curvas" ? d.windows.find(w=>w.schematic)??d.windows[0] : d.windows.find(w=>w.onsetRange||w.observedAt)??d.windows.find(w=>!w.schematic)??d.windows.find(w=>w.schematic?.provenance==="perfil_cadastrado");
   };
   const shown=doses.filter(d=>!hidden.includes(keyOf(d))&&(!isolated||isolated===d.id));
   const fit=timelineFit(shown,isolated&&shown.length?shown[0].at:anchor,labels), range=manual??fit;
@@ -91,7 +91,7 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
   const pick=(t:number)=>{setPinned(t);setHover(null);select(t);};
   return <section aria-label="Linha do tempo dos efeitos" className="mt-4 min-w-0 space-y-3 rounded-xl border bg-card p-3 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-2">
-      <div><h2 className="text-xl font-semibold">Linha do tempo dos efeitos</h2><p className="mt-1 text-xs text-muted-foreground">{viewMode==="curvas"?"Traços pontilhados: formatos visuais ilustrativos, NÃO evolução PK/PD prevista nem percentuais medidos. Outros medicamentos mantêm faixas clínicas quando não há desenho.":"Faixas clínicas: leia a duração pela largura; trechos planos marcam intervalos possíveis, NÃO platôs de intensidade."} As alturas organizam a visualização.</p></div>
+      <div><h2 className="text-xl font-semibold">Linha do tempo dos efeitos</h2><p className="mt-1 text-xs text-muted-foreground">{viewMode==="curvas"?"Traços pontilhados: formatos visuais ilustrativos, NÃO evolução PK/PD prevista nem percentuais medidos. Outros medicamentos mantêm faixas clínicas quando não há desenho.":"A largura indica o tempo após a tomada. As extremidades pontilhadas mostram a variação de início e término. Um traço horizontal indica duração; a intensidade do efeito pode variar nesse intervalo."} As alturas organizam a visualização.</p></div>
       <div className="flex flex-wrap gap-2">
       <button type="button" aria-pressed={viewMode==="curvas"} className="rounded border px-2 py-1.5 text-xs" onClick={()=>{setViewMode(viewMode==="curvas"?"faixas":"curvas");setEndpoint({});setManual(null);setHover(null);}}>
         {viewMode==="curvas"?"Exibir faixas clínicas":"Exibir curvas visuais"}</button>
@@ -138,7 +138,7 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
         <span className="text-muted-foreground">Arraste para percorrer. Use a roda ou a pinça para ampliar.</span>
       </div></>}
     {shown.some(d=>d.windows.some(w=>w.label==="Analgesia · dose única"))&&<p className="text-xs text-muted-foreground"><strong>Metadona:</strong> a analgesia de dose única (4–8 h) difere da manutenção da abstinência com dose diária individualizada e estabilizada (objetivo de 24 h). O traço visual de 36 h não prediz eficácia de 10 mg, nem exclui depressão respiratória tardia.</p>}
-    {shown.some(d=>Boolean(labels(d)?.schematic))&&<p className="text-xs font-medium text-muted-foreground" data-testid="schematic-disclaimer">⚠ Curvas pontilhadas usam pontos exemplificativos das imagens, não parâmetros clínicos. O ápice assinalado é gráfico: não confundir com Cmax plasmática, duração real de efeito ou segurança. Para a janela de evidência, use “Exibir faixas clínicas”.</p>}
+    {shown.some(d=>Boolean(labels(d)?.schematic))&&<p className="text-xs font-medium text-muted-foreground" data-testid="schematic-disclaimer">⚠ Curvas pontilhadas representam fases cadastradas ou ilustrações, não parâmetros clínicos medidos. O ápice assinalado é gráfico: não confundir com Cmax plasmática, duração real de efeito ou segurança. Para a janela de evidência, use “Exibir faixas clínicas”.</p>}
     {!shown.length?<p className="text-sm text-muted-foreground">{doses.length?"Selecione um medicamento para ver suas tomadas.":"Nenhuma tomada neste período."}</p>:<>
       <div className="flex flex-wrap items-center gap-2 border-t pt-3"><strong className="text-sm">Leitura em {stamp(cursor)}</strong>
         {pinned!==null&&<button type="button" className="text-xs text-primary underline" onClick={()=>{setPinned(null);setHover(null);if(onReset)onReset();else select(anchor);}}>Voltar à referência</button>}</div>
@@ -148,12 +148,14 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
         const windows=Array.from(new Map(group.flatMap(d=>d.windows.map(w=>[w.label,w] as const))).values());
         const active=group.filter(d=>{const w=labels(d),m=(cursor-d.at)/MIN;return w&&!w.observedAt&&m>=(w.onsetRange?.[0]??w.onset)&&m<=(w.endRange?.[1]??w.end??-1);});
         const primary=active[0]??group.find(d=>d.at<=cursor)??group[group.length-1];
+        const discrepancy=durationDiscrepancy(primary.windows.find(w=>w.schematic?.provenance==="perfil_cadastrado")??null,primary.windows.find(w=>w.endRange));
         const read=(d:EffectDose)=>{const w=labels(d);return w?effectPhase(w,(cursor-d.at)/MIN):noWindow(d);};
         return <div key={k} className="min-w-0 rounded-md border px-3 py-2 text-xs" style={{borderLeft:"3px solid "+g.color}}>
           <div className="flex items-baseline justify-between gap-1"><strong>{g.name}</strong><span className="text-muted-foreground">{group.length} {group.length===1?"tomada":"tomadas"}</span></div>
-          {names.length>1?<select aria-label={"Desfecho de "+g.name} value={endpoint[k]??names[0]} onChange={e=>setEndpoint({...endpoint,[k]:e.target.value})}
+          {names.length>1?<select aria-label={"Desfecho de "+g.name} value={labels(primary)?.label??""} onChange={e=>{setEndpoint({...endpoint,[k]:e.target.value});if(windows.find(w=>w.label===e.target.value)?.schematic)setViewMode("curvas");setManual(null);}}
             className="my-1 max-w-full rounded border bg-background">{names.map(s=><option key={s}>{s}</option>)}</select>:<p className="mt-1 font-medium">{names[0]??"Registro de administração"}</p>}
           <p>{clock(primary.at)} · {read(primary)}</p>
+          {discrepancy&&<p className="mt-1 text-sev-attention">{discrepancy}</p>}
           {active.length>1&&<p className="mt-1 font-semibold">{active.length} janelas de referência coincidem neste horário.</p>}
           <details className="mt-1.5"><summary className="cursor-pointer text-primary">Tomadas e referências</summary>
             {group.map(d=><p key={d.id} className="mt-1">{stamp(d.at)} · {d.amount} · {read(d)}</p>)}

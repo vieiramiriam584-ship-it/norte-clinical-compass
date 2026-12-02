@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectWindows, effectPhase, effectHeight, lastEffectMinute } from "./effect-window";
+import { durationDiscrepancy, effectWindows, effectPhase, effectHeight, lastEffectMinute } from "./effect-window";
 import { schematicHeight, schematicPeakMinute } from "./effect-schematic";
 import type { DoseLog, Substance } from "@/lib/pharma/types";
 import type { PdModel } from "./curves";
@@ -90,5 +90,22 @@ describe("curvas visuais normalizadas, separadas da evidência clínica",()=>{
       expect(schematicHeight(p,2161)).toBeNull();
       expect(schematicHeight(p,-1)).toBeNull();
     }
+  });
+});
+
+describe("apresentação e coerência da duração",()=>{
+  it("preserva a referência IR quando há um perfil PD com duração maior",()=>{
+    const m={kind:"perfil_pd",effect:"Atenção",source:"Ficha",onset:30,comeUpEnd:60,peakEnd:360,offsetEnd:480} as PdModel;
+    const windows=effectWindows({route:"oral",formulation:"Comprimido IR"} as DoseLog,{name:"Metilfenidato"} as Substance,[m]);
+    const reference=windows.find(w=>w.endRange);
+    expect(reference?.endRange).toEqual([180,240]);
+    expect(durationDiscrepancy(windows[0],reference)).toContain("480 min");
+    expect(effectPhase(reference!,150)).toContain("intensidade indeterminada");
+  });
+  it("respeita o produto oral e mantém a liberação modificada inespecífica em aberto",()=>{
+    expect(windowFor("Metilfenidato","oral","Concerta")[0]?.endRange).toEqual([720,720]);
+    expect(windowFor("Metilfenidato","oral","Ritalina LA")[0]?.endRange).toEqual([480,480]);
+    expect(windowFor("Metilfenidato","oral","XR")).toEqual([]);
+    expect(windowFor("Metilfenidato","intranasal","IR")).toEqual([]);
   });
 });

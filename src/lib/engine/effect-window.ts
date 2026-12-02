@@ -23,7 +23,7 @@ export interface EffectWindow {
   schematic?: { points: ReadonlyArray<readonly [number,number]>; provenance: "exemplo_visual" | "perfil_cadastrado"; explanation: string };
 }
 
-function baseEffectWindows(log: DoseLog, sub: Substance, models: PdModel[]): EffectWindow[] {
+function documentedEffects(sub: Substance, models: PdModel[]): EffectWindow[] {
   // A PK citation on its own does not document the duration of a clinical effect.
   const clinicalSources = new Set((sub.curveProfiles??[]).map(p=>p.effectTimelineSource?.trim()).filter(Boolean));
   const eligible = models.filter(m=>m.source?.trim() && (m.kind==="perfil_pd" || clinicalSources.has(m.source.trim())));
@@ -32,16 +32,25 @@ function baseEffectWindows(log: DoseLog, sub: Substance, models: PdModel[]): Eff
       ? "Fases documentadas para este efeito na ficha." : "Cronologia qualitativa da apresentação registrada.",
     onset: m.onset, peak: m.comeUpEnd, plateauEnd: m.peakEnd, end: m.offsetEnd
   })).filter(w => [w.onset,w.peak,w.plateauEnd,w.end].every(Number.isFinite) && w.onset >= 0 && w.peak >= w.onset && w.plateauEnd >= w.peak && w.end >= w.plateauEnd);
-  if (documented.length) {
-    // Keep the evidence-backed effect models primary, and offer the purely visual drawing
-    // separately for the supported oral fallback profiles. Never replace real timelines.
-    const documentedUnique=[...new Map(documented.map(w=>[w.label,w])).values()];
-    const illustrations=baseEffectWindows(log,sub,[]).filter(w=>Boolean(w.schematic));
-    return [...documentedUnique,...illustrations];
-  }
+  return [...new Map(documented.map(w=>[w.label,w])).values()];
+}
+
+export function referenceWindows(log: DoseLog, sub: Substance): EffectWindow[] {
   if (!/^(oral|vo|per os)$/i.test(log.route.trim())) return [];
-  const name = [sub.name, sub.generic, log.formulation].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const profile = log.formulationId ? matchVisualCurveProfile(sub, log) : null;
+  const name = [sub.name, sub.generic, log.formulation, profile?.release].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const modified = /\b(xr|xl|er|la|sr|cr|dr|oros)\b|prolongad|estendid|extended|sustained|retard|modificad|concerta/.test(name);
+  const methylphenidate = /\b(?:metilfenidato|methylphenidate|concerta|ritalin[a]?)\b/.test(name);
+  if (methylphenidate && modified) {
+    const concerta = /\bconcerta\b/.test(name);
+    const ritalinLA = /\britalin[a]?\s+(?:la|xl)\b/.test(name);
+    if (!concerta && !ritalinLA) return [];
+    const duration = concerta ? 720 : 480;
+    return [{label: "Sintomas de TDAH · " + (concerta ? "Concerta" : "Ritalina LA/XL"),
+      source:"https://sps.nhs.uk/articles/prescribing-and-switching-between-modified-release-methylphenidate/",
+      detail:"Duração de ação aproximada da apresentação: " + duration / 60 + " h. Os picos de concentração da formulação têm cronologia própria. A duração individual pode variar.",
+      onset:90,onsetRange:[60,120],endRange:[duration,duration],peak:null,plateauEnd:null,end:null}];
+  }
   if (modified) return [];
   if (/\b(metadona|methadone)\b/.test(name)) return [{
     label: "Analgesia · dose única", source: "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8f4cf84e-165c-489d-a668-0f715053f196",
@@ -78,7 +87,7 @@ function baseEffectWindows(log: DoseLog, sub: Substance, models: PdModel[]): Eff
       points:[[0,0],[20,0.08],[50,0.4],[100,0.78],[165,1],[270,0.95],[540,0.87],[900,0.73],[1260,0.61],[1620,0.52],[2160,0.45]]
     }
   }];
-  if (/metilfenidat|methylphenidat/.test(name) && /\bir\b|imediat|immediat/.test(name)) return [{
+  if (methylphenidate && /\bir\b|imediat|immediat/.test(name)) return [{
     label:"Sintomas de TDAH · liberação imediata",source:"https://adhdlearn.caddra.ca/wp-content/uploads/2022/08/Canadian-ADHD-Practice-Guidelines-4.1-January-6-2021.pdf",
     otherSources:[{label:"NHS · início",url:"https://www.nhs.uk/medicines/methylphenidate-adults/about-methylphenidate-for-adults/"}],
     detail:"Início de referência em 30–60 min e duração típica de 3–4 h para o metilfenidato oral de liberação imediata. A resposta pode variar entre tomadas.",
@@ -124,13 +133,23 @@ export function configuredEffectWindow(profile:CurveProfile):EffectWindow|null {
 }
 
 export function effectWindows(log:DoseLog,sub:Substance,models:PdModel[]):EffectWindow[] {
-  const documented=baseEffectWindows(log,sub,models);
+  const references=referenceWindows(log,sub);
+  const documented=documentedEffects(sub,models);
   const profile=matchVisualCurveProfile(sub,log);
   const saved=profile?configuredEffectWindow(profile):null;
-  // Preserve all original clinical endpoints. When a profile is filled,
-  // its schematic takes priority over any hardcoded reference drawing.
-  const first=profile?[...documented.filter(w=>!w.schematic),...(saved?[saved]:[]),...documented.filter(w=>w.schematic)]:documented;
-  return first;
+  const clinical = references.filter(w=>!w.schematic);
+  const specific = documented.filter(w=>w.label !== "Cronologia geral da apresentação");
+  const general = documented.filter(w=>w.label === "Cronologia geral da apresentação");
+  return [...specific, ...clinical, ...general, ...(saved?[saved]:[]), ...references.filter(w=>w.schematic)];
+
+}
+
+export function durationDiscrepancy(configured:EffectWindow|null, reference?:EffectWindow) {
+  const limit = reference?.endRange?.[1];
+  if (limit == null || configured?.end == null || configured.end <= limit) return "";
+  return "O fim central das fases cadastradas (" + Math.round(configured.end) +
+    " min) ultrapassa a duração de referência de " + reference!.label + " (" + limit +
+    " min). Confira o desfecho, as unidades e se cada fase foi cadastrada como duração.";
 }
 
 export function lastEffectMinute(w:EffectWindow) {
@@ -143,6 +162,12 @@ export function effectPhase(w: EffectWindow, minutes: number) {
     const max=w.schematic.points.at(-1)?.[0]??0;
     const peak=w.schematic.points.reduce((best,p)=>p[1]>best[1]?p:best,w.schematic.points[0]!)[0];
     if (minutes>max) return "fora do desenho visual · efeito clínico indeterminado";
+    if (w.schematic.provenance === "perfil_cadastrado") {
+      if (minutes < w.onset) return "antes do início cadastrado";
+      if (w.peak !== null && minutes < w.peak) return "subida cadastrada";
+      if (w.plateauEnd !== null && minutes <= w.plateauEnd) return "fase de pico cadastrada";
+      return "declínio cadastrado";
+    }
     if (minutes<peak) return "subida ilustrativa · sem estimativa individual";
     return minutes===peak?"ápice ilustrativo · não Tmax":"declínio ilustrativo · sem previsão de abstinência";
   }
