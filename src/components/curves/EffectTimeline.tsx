@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Layers, Rows3 } from "lucide-react";
 import { effectPhase, lastEffectMinute, type EffectWindow } from "@/lib/engine/effect-window";
 import { schematicHeight, schematicPeakMinute } from "@/lib/engine/effect-schematic";
-import { fitTimes, fractionAt, type TimeRange } from "@/lib/engine/chart-navigation";
+import { fitTimes, type TimeRange } from "@/lib/engine/chart-navigation";
 import { PlotSurface, TimeAxis, TimeControls, TimeMarker, clock, stamp } from "./TimeNavigation";
 
 export type EffectDose = { id:string; substanceId?:string; name:string; at:number; color:string; amount?:string; windows:EffectWindow[] };
@@ -16,7 +16,12 @@ function WindowTrace({w,minutes,base,top,color}:{w:EffectWindow;minutes:(m:numbe
   const stroke={stroke:color,fill:"none",strokeWidth:2.6,vectorEffect:"non-scaling-stroke"} as const;
   if (w.schematic) {
     const anchors=w.schematic.points,last=anchors.at(-1)?.[0]??0;
-    const samples=Array.from({length:241},(_,i)=>last*i/240);
+    // Sample each documented phase, including short rises beside long residual tails.
+    const samples = anchors.flatMap(([start], index) => {
+      const next = anchors[index + 1];
+      if (!next) return [start];
+      return Array.from({length: 36}, (_, step) => start + (next[0] - start) * step / 36);
+    });
     const values=samples.map(m=>({m,y:base-(base-top)*(schematicHeight(anchors,m)??0)}));
     const line=values.map((p,i)=>(i===0?"M ":"L ")+minutes(p.m)+" "+p.y).join(" ");
     const area=line+" L "+minutes(last)+" "+base+" L "+minutes(0)+" "+base+" Z";
@@ -81,7 +86,7 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
   const cursor=hover??pinned??anchor;
   const n=shownKeys.length;
   const height=separate?Math.max(170,60*n+40):Math.max(192,Math.min(320,156+n*12));
-  const x=(t:number)=>fractionAt(range,t)*1000;
+  const x=(t:number)=>1000*(t-range.start)/(range.end-range.start);
   const onView=(r:TimeRange)=>{setHover(null);setManual(r);};
   const pick=(t:number)=>{setPinned(t);setHover(null);select(t);};
   return <section aria-label="Linha do tempo dos efeitos" className="mt-4 min-w-0 space-y-3 rounded-xl border bg-card p-3 sm:p-5">
@@ -101,7 +106,7 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
     })}</div>
     {doses.length>0&&<><TimeControls range={range} fit={fit} now={now} onView={onView} dayAnchor={anchor}/>
       <PlotSurface label="Horário da janela clínica" range={range} fit={fit} onView={onView} cursor={cursor} onHover={setHover} onPick={pick}
-        className="overflow-hidden rounded-lg border bg-muted/25">
+        className="curve-plot overflow-hidden rounded-xl border">
         <svg width="100%" height={height} viewBox={"0 0 1000 "+height} preserveAspectRatio="none" role="img" aria-label="Janelas de efeito por administração">
           {[0,.25,.5,.75,1].map(f=><line key={f} x1={1000*f} x2={1000*f} y2={height} stroke="var(--border)" strokeDasharray="2 4" vectorEffect="non-scaling-stroke"/>)}
           {shownKeys.map((k,i)=>{

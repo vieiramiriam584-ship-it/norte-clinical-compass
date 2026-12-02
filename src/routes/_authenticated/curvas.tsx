@@ -165,8 +165,15 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
     return [{id:d.id, key:"proxy:"+d.id, est}];
   });
   const peakTimes = [
-    ...pk.series.map(s=>s.startMs + modeledPeakMinutes(s.profile)*60_000),
-    ...approximations.map(a=>a.est.startMs + modeledPeakMinutes(a.est.profile)*60_000),
+    ...[...pk.series, ...approximations.map(a=>a.est)].flatMap(series => {
+      const peak = modeledPeakMinutes(series.profile);
+      const lag = ((series.profile.absorptionLagMin ?? 0) + (series.profile.absorptionLagMax ?? series.profile.absorptionLagMin ?? 0)) / 2;
+      const halfLife = ((series.profile.halfLifeMin ?? 0) + (series.profile.halfLifeMax ?? 0)) / 2;
+      // Preserve model detail when a short absorption phase shares a viewport with a long tail.
+      const rise = Array.from({length: 17}, (_, i) => lag + (peak - lag) * i / 16);
+      const tail = [0.0625, 0.125, 0.25, 0.5, 1, 2, 3, 4].map(n => peak + n * halfLife);
+      return [...rise, ...tail].map(minutes => series.startMs + minutes * 60_000);
+    }),
     ...pd.models.flatMap(m=>[m.comeUpEnd,m.peakEnd,m.offsetEnd].map(minutes=>m.startMs + minutes*60_000)),
   ];
   const sampled=Math.min(860,Math.max(320,Math.ceil((endMs-startMs)/120_000)));
@@ -215,7 +222,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
   const visibleDoses = doses.filter((d) => Date.parse(d.at) >= startMs && Date.parse(d.at) <= endMs);
   const keyOf = (d: typeof doses[number]) => (data.logs.find(l=>l.id===d.id)?.substanceId ?? d.substance_name);
   const keysBySubstance = [...new Set(doses.map(keyOf))];
-  const vivid = ["#2796ff","#f97316","#a855f7","#ef4444","#16a34a","#eab308","#14b8a6","#ec4899"];
+  const vivid = ["#60b5ff","#ffab6b","#c49aff","#ff8291","#6bdd9a","#f3cf62","#57dcd4","#f592ce"];
   const allKeys = [...new Set(ws.doses.map(keyOf))].sort();
   const colorBySubstance = (key:string) => {
     const i = Math.max(0,allKeys.indexOf(key));
@@ -329,7 +336,7 @@ export function CurvesPage({ sessionId }: { sessionId?: string } = {}) {
           </div>
           {!overlay ? <MedicationLanes lanes={lanes} rows={rows} start={startMs} end={endMs} now={now} cursor={cursorMs} onView={navigatePk} fit={fullPkFit} onSelect={setCursorValue}/> :
           <PlotSurface label="Horário da exposição sobreposta" range={range} fit={fullPkFit} onView={navigatePk} cursor={cursorMs}
-            onPick={setCursorValue} insetLeft={58} insetRight={16} className={(expanded?"h-[55vh]":"h-64 sm:h-80")+" w-full"}>
+            onPick={setCursorValue} insetLeft={58} insetRight={16} className={(expanded?"h-[55vh]":"h-72 sm:h-96")+" curve-plot w-full rounded-xl border"}>
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={rows} margin={{left:14,right:16,top:14,bottom:16}}>
                 <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />

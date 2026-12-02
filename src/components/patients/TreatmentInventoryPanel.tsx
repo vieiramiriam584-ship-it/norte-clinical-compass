@@ -9,7 +9,7 @@ import {Badge} from "@/components/ui/badge";
 import {PatientTargets} from "./PatientTargets";
 import {MedicationOrderEditor} from "./MedicationOrderEditor";
 import {DoseDialog} from "@/components/doses/DoseDialog";
-import {recentTreatmentDays,totalForDay} from "@/lib/patients/regimen";
+import {recentTreatmentDays,totalForDay,treatmentStreak} from "@/lib/patients/regimen";
 import {Section} from "@/components/kit";
 import type {Workspace} from "@/lib/db/workspace";
 import {createInventoryLot,medicationStockTotal,moveInventory,stockBalance,
@@ -74,6 +74,9 @@ export function TreatmentInventoryPanel({patientId,ws,diagnoses}:{patientId:stri
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Medicamentos e saldo</h3><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={showInactive} onChange={e=>setShowInactive(e.target.checked)}/>Mostrar encerrados</label></div>
     {meds.length===0?<p className="text-sm text-muted-foreground">Nenhum medicamento associado a este paciente. As fichas da biblioteca não constituem prescrições.</p>:meds.map(m=>{
      const balances=medicationStockTotal(m.id,lots,movements);
+     const ambiguous = meds.some(other => other.id !== m.id && other.status === "ativo" &&
+       other.substance_id === m.substance_id && other.route === m.route && other.formulation === m.formulation);
+     const streak = !ambiguous && m.status === "ativo" ? treatmentStreak(ws.doses, m, m.regimen ?? {}) : null;
      return <article className="rounded-xl border border-border bg-card p-3" key={m.id}>
       <div className="flex flex-wrap items-center justify-between gap-2">
        <div><h4 className="font-semibold">{m.medication_name}</h4><p className="text-xs text-muted-foreground">{m.formulation||"Formulação não informada"} · {m.route||"via não informada"}</p>{m.substance_id&&<Link to="/substancias/$id" params={{id:m.substance_id}} className="mt-1 inline-block text-xs underline">Abrir farmacologia integrada →</Link>}</div>
@@ -88,6 +91,11 @@ export function TreatmentInventoryPanel({patientId,ws,diagnoses}:{patientId:stri
         </select>
        </div>
       </div>
+      {m.status === "ativo" && !streak && <p className="mt-2 text-xs text-muted-foreground">{ambiguous ? "Sequência indisponível enquanto houver prescrições iguais ativas." : "Para acompanhar dias seguidos, confirme a dose e o número de tomadas diárias no tratamento."}</p>}
+      {streak && <div className="my-3 flex flex-wrap items-baseline gap-x-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2" aria-live="polite">
+        <strong className="text-sm text-primary">{streak.daysInRow === 1 ? "1 dia seguido" : streak.daysInRow + " dias seguidos"}</strong>
+        <span className="text-xs text-muted-foreground">{streak.todayComplete ? "Registros de hoje completos" : streak.daysInRow ? "Sequência até ontem" : "Aguardando um dia completo"} · conforme dose e frequência do esquema atual</span>
+      </div>}
       {editing!==m.id&&<MedicationGoals m={m} ws={ws} diagnoses={diagnoses}/>}
       {editing===m.id && <MedicationOrderEditor key={m.id} medication={m} patientId={patientId} ws={ws} diagnoses={diagnoses} close={()=>setEditing(null)}/>}
       {m.regimen?.amount && <div className="my-2 space-y-1 text-sm">
@@ -96,7 +104,7 @@ export function TreatmentInventoryPanel({patientId,ws,diagnoses}:{patientId:stri
         <p>Tolerância clínica · {m.regimen.tolerance}</p>
         {m.regimen.reviews?.map(v=><p className="text-xs" key={v.at}>{new Date(v.at).toLocaleDateString("pt-BR")} · {v.level}</p>)}
         {m.status==="ativo" && (()=>{const unit=m.regimen.unit??"",day=totalForDay(ws.doses,m,unit);
-          const overlapping=meds.some(other=>other.id!==m.id && other.status==="ativo" && other.substance_id===m.substance_id && other.route===m.route && other.formulation===m.formulation);
+          const overlapping=ambiguous;
           const limit=overlapping?0:Number(m.regimen.amount)*Number(m.regimen.dailyFrequency);
           return <p>Hoje · {day.count} registro(s) · {day.total} {unit} comparáveis{day.unknown?" · "+day.unknown+" registro(s) com dose ou apresentação a conferir":""}
           {overlapping?" · prescrições simultâneas: reconciliação necessária":""}

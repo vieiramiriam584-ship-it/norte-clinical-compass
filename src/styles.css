@@ -282,3 +282,16 @@
 .course th,.course td{padding:.5rem .4rem}
 .course summary{cursor:pointer}
 main h1,main h2,main h3,.chart-heading h1{font-family:var(--font-sans),sans-serif;letter-spacing:-.015em}
+
+/* Dark plotting surface, including when the surrounding workspace uses light mode. */
+.curve-plot {
+  color-scheme: dark;
+  --background: #0d1522;
+  --foreground: #ecf4ff;
+  --muted-foreground: #acbbcd;
+  --border: #39475a;
+  --primary: #75e5d7;
+  color: var(--foreground);
+  background: linear-gradient(175deg, #162334 0%, #101a29 52%, #0c1420 100%);
+}
+.curve-plot .recharts-cartesian-axis text { fill: var(--muted-foreground); }
