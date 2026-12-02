@@ -36,3 +36,51 @@ export function recentTreatmentDays(doses: Parameters<typeof totalForDay>[0], me
     return {date:day.toLocaleDateString("pt-BR"), ...totalForDay(doses,medication,unit,day)};
   }).filter(day=>day.count && day.validDate);
 }
+
+/** Sequência documental calculada pelo esquema atual e pelos dias civis locais. */
+export function treatmentStreak(
+  doses: (Parameters<typeof totalForDay>[0][number] & {demo?: boolean})[],
+  medication: Parameters<typeof totalForDay>[1],
+  regimen: Partial<Regimen>,
+  now = new Date(),
+) {
+  const expected = Number(regimen.amount?.replace(",", "."));
+  const frequency = Number(regimen.dailyFrequency);
+  if (!medication.substance_id || !regimen.unit || !(expected > 0) ||
+      !Number.isFinite(expected) || !Number.isInteger(frequency) || frequency < 1) return null;
+
+  const key = (date: Date) => date.toLocaleDateString("sv-SE");
+  const massInMg: Record<string, number> = { g: 1000, mg: 1, mcg: 0.001, "µg": 0.001, "μg": 0.001 };
+  const days = new Map<string, {times: Set<number>; review: boolean}>();
+  for (const dose of doses) {
+    const time = Date.parse(dose.at);
+    if (dose.archived || dose.demo || !Number.isFinite(time) || time > +now ||
+        dose.substance_id !== medication.substance_id || dose.route !== medication.route ||
+        dose.formulation !== medication.formulation) continue;
+    const day = key(new Date(time));
+    if ((medication.start_date && day < medication.start_date) ||
+        (medication.end_date && day > medication.end_date)) continue;
+    const entry = days.get(day) ?? {times: new Set<number>(), review: false};
+    const parsed = Number(dose.amount.replace(",", "."));
+    const actual = dose.unit === regimen.unit ? parsed :
+      parsed * (massInMg[dose.unit] ?? NaN) / (massInMg[regimen.unit] ?? NaN);
+    if (dose.is_unknown_dose || dose.is_dose_estimate || !Number.isFinite(actual) ||
+        Math.abs(actual - expected) > expected * 1e-9 || entry.times.has(time)) entry.review = true;
+    entry.times.add(time);
+    days.set(day, entry);
+  }
+  const complete = (date: Date) => {
+    const entry = days.get(key(date));
+    return !!entry && !entry.review && entry.times.size === frequency;
+  };
+  const cursor = new Date(now);
+  cursor.setHours(12, 0, 0, 0);
+  const todayComplete = complete(cursor);
+  if (!todayComplete) cursor.setDate(cursor.getDate() - 1);
+  let daysInRow = 0;
+  while (complete(cursor)) {
+    daysInRow++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return {daysInRow, todayComplete};
+}

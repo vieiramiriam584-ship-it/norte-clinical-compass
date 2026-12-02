@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { fractionAt, type TimeRange } from "@/lib/engine/chart-navigation";
 import { PlotSurface, TimeAxis, TimeMarker, clock, stamp } from "./TimeNavigation";
 
@@ -17,6 +17,7 @@ interface Props {
 }
 
 export function MedicationLanes({lanes,rows,start,end,now,cursor,onSelect,onView,fit}:Props) {
+  const gradientId = useId();
   const [hover,setHover]=useState<number|null>(null);
   const [isolated,setIsolated]=useState<Record<string,string>>({});
   const range={start,end}, time=hover??cursor, current=now>=start&&now<=end;
@@ -43,7 +44,7 @@ export function MedicationLanes({lanes,rows,start,end,now,cursor,onSelect,onView
     <div className="relative mb-1 h-5 text-xs text-muted-foreground">{current?
       <span className="absolute whitespace-nowrap font-semibold text-foreground" style={{left:fractionAt(range,now)*100+"%",transform:"translateX(-"+fractionAt(range,now)*100+"%)"}}>Agora {clock(now)}</span>:
       <span>Agora {stamp(now)} · fora da janela</span>}</div>
-    <div className="space-y-2">{lanes.map(lane=>{
+    <div className="space-y-2">{lanes.map((lane,index)=>{
       const selected=isolated[lane.id]??"", events=lane.events??[];
       const lines=lane.lines.filter(l=>!selected||l.doseId===selected);
       const present=lines.filter(l=>(l.at??-Infinity)<=end);
@@ -56,13 +57,18 @@ export function MedicationLanes({lanes,rows,start,end,now,cursor,onSelect,onView
             className="max-w-full rounded border bg-background px-1 text-[11px]"><option value="">Todas as tomadas</option>{events.map(d=><option key={d.id} value={d.id}>{d.label} · {stamp(d.at)}</option>)}</select>}
         </div>
         <PlotSurface label={"Explorar exposição de "+lane.name} range={range} fit={fit??range} cursor={time} onView={onView??(()=>{})} onHover={setHover} onPick={onSelect}
-          className="h-[62px] overflow-hidden rounded border bg-muted/20 sm:h-[78px]">
+          className="curve-plot h-24 overflow-hidden rounded-xl border sm:h-32">
           <svg aria-label={lane.name} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
+            <defs><linearGradient id={gradientId + index} x2="0%" y2="100%">
+              <stop offset="0%" stopColor={lane.color} stopOpacity=".34"/>
+              <stop offset="100%" stopColor={lane.color} stopOpacity=".015"/>
+            </linearGradient></defs>
             <g stroke="var(--border)">{[25,50,75].map(v=><line key={v} x1={v} x2={v} y2="100" vectorEffect="non-scaling-stroke"/>)}
+              <line x2="100" y1="50.5" y2="50.5" strokeDasharray="2 5" vectorEffect="non-scaling-stroke"/>
               <line x2="100" y1="91" y2="91" strokeDasharray="2 4" vectorEffect="non-scaling-stroke"/></g>
             {(selected?lane.peaks?.filter(w=>w.doseId===selected):[])?.map((w,i)=><rect key={i} x={fractionAt(range,w.start)*100}
               width={Math.max(.12,100*(w.end-w.start)/(end-start))} height="100" fill={lane.color} opacity=".1"><title>{w.label}</title></rect>)}
-            {emphasized&&<path d={paths.get(emphasized.key)?.fill} fill={lane.color} opacity=".12"/>}
+            {emphasized&&<path d={paths.get(emphasized.key)?.fill} fill={"url(#" + gradientId + index + ")"}/>}
             {present.map(l=><path key={l.key} d={paths.get(l.key)?.line} fill="none" stroke={lane.color} vectorEffect="non-scaling-stroke"
               strokeWidth={l===emphasized?2.5:1.25} opacity={l===emphasized?1:.62} strokeDasharray={l.dashed?"5 3":undefined}><title>{lane.name} {l.at!=null?stamp(l.at):""}</title></path>)}
             {(events.length?events:lane.administrations.map((at,i)=>({id:String(i),at,label:lane.name}))).filter(d=>(!selected||d.id===selected)&&d.at>=start&&d.at<=end).map(d=>
@@ -75,7 +81,7 @@ export function MedicationLanes({lanes,rows,start,end,now,cursor,onSelect,onView
       </div>;
     })}</div>
     <TimeAxis range={range}/>
-    <div className="my-2 rounded-md border p-3"><strong className="text-sm">Leitura em {stamp(time)}</strong>
+    <div className="my-3 rounded-xl border bg-card p-4"><strong className="text-sm">Leitura em {stamp(time)}</strong>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">{lanes.map(l=>{
         const descriptions=l.describe(time,isolated[l.id]||undefined);
         return <div key={l.id} className="text-xs"><strong>{l.name}</strong>{descriptions.slice(0,2).map((s,i)=><p key={i}>{s}</p>)}
