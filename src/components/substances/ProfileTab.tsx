@@ -39,7 +39,7 @@ const SAFETY_SPECS: FieldSpec[] = [
 ];
 
 function useDraft(s: SubstanceRow, keys: string[]) {
-  const initial = useMemo(() => Object.fromEntries(keys.map((k) => [k, (s as unknown as Record<string, unknown>)[k]])), [s.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
+  const initial = useMemo(() => Object.fromEntries(keys.map((k) => [k, (s as unknown as Record<string, unknown>)[k]])), [s.id,s.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
   const [value, setValue] = useState<Record<string, unknown>>(initial);
   useEffect(() => setValue(initial), [initial]);
   const dirty = JSON.stringify(value) !== JSON.stringify(initial);
@@ -57,15 +57,17 @@ function SaveBar({ dirty, onSave }: { dirty: boolean; onSave: (reason: string) =
   );
 }
 
-export function ProfileTab({ s }: { s: SubstanceRow }) {
+export function ProfileTab({ s,simple=false }: { s: SubstanceRow;simple?:boolean }) {
   const mutate = useMutate();
   const { value, setValue, dirty } = useDraft(s, PROFILE_SPECS.map((x) => x.key));
   const save = async (reason: string) => {
     if (!String(value["name"] ?? "").trim()) { toast.error("O nome é obrigatório."); return; }
-    try { await mutate(() => updateRow("substances", s.id, { ...value, change_reason: reason || "Edição do perfil" } as never)); toast.success("Perfil salvo."); }
+    const original=s as unknown as Record<string,unknown>;
+    const changes=Object.fromEntries(Object.entries(value).filter(([key,next])=>JSON.stringify(next)!==JSON.stringify(original[key])));
+    try { await mutate(() => updateRow("substances", s.id, { ...changes, change_reason: reason || "Edição do perfil" } as never,s.updated_at)); toast.success("Perfil salvo."); }
     catch (e) { toast.error((e as Error).message); }
   };
-  return <Section title="Perfil"><FormGrid specs={PROFILE_SPECS} value={value} onChange={setValue} /><SaveBar dirty={dirty} onSave={save} /></Section>;
+  return <Section title="Perfil"><FormGrid specs={simple?PROFILE_SPECS.filter(f=>["name","generic","brands","drug_class","indications","mechanism","source_links"].includes(f.key)):PROFILE_SPECS} value={value} onChange={setValue} /><SaveBar dirty={dirty} onSave={save} /></Section>;
 }
 
 export function PdProfileFields({ s }: { s: SubstanceRow }) {

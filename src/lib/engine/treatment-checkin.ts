@@ -66,8 +66,24 @@ export function treatmentQuestions(meds:PatientMedication[],personal:Target[],ef
    for(const m of meds)add(lookup(k),m.id,"monitor");
  }
  for(const [key,f] of Object.entries(CLINICAL_SCORE_FIELDS))if(!map.has(key))add(spec(key,f.label,f.improvedWhen,"Como avaliaria "+f.label.toLowerCase()+"?"),"","monitor");
- const questions=[...map.values()].map(q=>mode==="basal"&&q.key==="sonolencia"?{...q,question:"Ao despertar, quanta sonolência persistiu depois de se levantar?"}:q);
- return questions;
+ const prompts:Record<string,string>=mode==="basal"?{
+   sonolencia:"Ao despertar, quanta sonolência persistiu depois de se levantar?",
+   energia:"Com quanta disposição você acordou?",
+   humor:"Como estava seu humor logo ao despertar?",
+   ansiedade:"Quanta ansiedade você percebeu ao acordar?",
+   tontura:"Quanta tontura sentiu ao se levantar?",
+   funcionamento:"Quanto conseguiu realizar da sua rotina ao levantar?"
+ }:{
+   humor:"Como está seu humor neste momento?",
+   funcionamento:"Quanto conseguiu fazer do que pretendia nesta parte do dia?"
+ };
+ return [...map.values()].map(q=>prompts[q.key]?{...q,question:prompts[q.key]}:q);
+}
+
+export function initialCheckinQuestions(mode:string,questions:Question[],targetKeys:Set<string>){
+ if(mode==="livre")return questions.filter(q=>q.key==="funcionamento"||q.key==="humor");
+ return questions.filter(q=>targetKeys.has(q.key)||q.targets.length||q.adverse.length||q.monitor.length||["humor","funcionamento","energia","sonolencia"].includes(q.key));
+
 }
 export function readFrame(sleep:unknown):CheckinFrame|null{
  const f=object(object(object(sleep).clinical).unified);

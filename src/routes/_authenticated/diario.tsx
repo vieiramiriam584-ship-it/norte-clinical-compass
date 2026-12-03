@@ -95,7 +95,7 @@ function JournalPage() {
   return (
     <div>
       <PageHeader eyebrow="Registro narrativo" title="Diário do humor" description="Escreva livremente e avalie como se sentiu e como isso afetou suas atividades."
-        actions={<div className="flex flex-wrap gap-2"><MoodCheckinDialog includeSleep={false} initialMode="basal" trigger={<Button variant="secondary">+ Check-in basal</Button>}/><MoodCheckinDialog includeSleep={false} initialMode="livre" trigger={<Button variant="outline">+ Check-in livre</Button>}/><JournalDialog trigger={<Button><Plus />Nova entrada</Button>} /></div>} />
+        actions={<div className="flex flex-wrap gap-2"><MoodCheckinDialog initialMode="basal" trigger={<Button variant="secondary">+ Check-in basal</Button>}/><MoodCheckinDialog initialMode="livre" trigger={<Button variant="outline">+ Check-in livre</Button>}/><JournalDialog trigger={<Button><Plus />Nova entrada</Button>} /></div>} />
       <div className="mb-4 flex flex-wrap gap-2">
         <div className="relative min-w-64 flex-1"><Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="Buscar no diário" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <Button variant={fav ? "secondary" : "ghost"} onClick={() => setFav(!fav)}><Star />Favoritas</Button>
@@ -107,11 +107,14 @@ function JournalPage() {
           <div className="grid gap-2 md:grid-cols-2">{[...moodChecks].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,20).map(c=>{
             const scores=(c.scores&&typeof c.scores==="object"&&!Array.isArray(c.scores))?c.scores as Record<string,unknown>:{};
             const sleep=(c.sleep&&typeof c.sleep==="object"&&!Array.isArray(c.sleep))?c.sleep as Record<string,unknown>:{};
+            const clinical=sleep.clinical&&typeof sleep.clinical==="object"&&!Array.isArray(sleep.clinical)?sleep.clinical as Record<string,unknown>:{};
             return <article key={c.id} className="rounded border border-border p-3 text-sm">
               <p className="font-data text-xs text-muted-foreground">{fmtDateTime(c.at)} · {c.kind}</p>
               <p className="mt-1 font-semibold">{c.kind==="basal"?"Basal ao despertar":c.kind==="livre"?"Check-in livre":"Check-in legado"} · {c.overall||"estado não informado"}</p>
               <p className="text-xs text-muted-foreground">{Object.entries(scores).filter(([,v])=>typeof v==="number").map(([k,v])=>k+": "+String(v)+"/100").join(" · ")}</p>
-              {Boolean(sleep.clinical)&&typeof sleep.clinical==="object"&&!Array.isArray(sleep.clinical)&&<p className="mt-1 text-xs text-muted-foreground">Nota médica: {String((sleep.clinical as Record<string,unknown>).note||"ver avaliações individuais no painel clínico")}</p>}
+              {c.kind==="basal"&&typeof clinical.morning_dose_context==="string"&&clinical.morning_dose_context&&<p className="text-xs">{clinical.morning_dose_context}</p>}
+              {typeof clinical.note==="string"&&clinical.note.trim()&&<p className="mt-1 text-xs">Observação clínica · {clinical.note}</p>}
+              {typeof clinical.effect_summary==="string"&&clinical.effect_summary.trim()&&<p className="mt-1 text-xs">Resumo dos efeitos · {clinical.effect_summary}</p>}
               {c.notes&&<p className="mt-1 whitespace-pre-wrap text-xs">{c.notes}</p>}
             </article>;
           })}</div>}
