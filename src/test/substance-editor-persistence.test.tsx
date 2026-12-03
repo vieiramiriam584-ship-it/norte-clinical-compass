@@ -22,7 +22,7 @@ it("permite salvar uma intensidade desconhecida como nulo, sem transformá-la em
   render(<RowDialog table="pd_effect_profiles" title="Novo efeito" trigger={<button>Abrir</button>} specs={specs} defaults={{ substance_id: "s" }} />);
   fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
   expect(screen.getByLabelText("Intensidade (0–100)")).toHaveValue(null);
-  fireEvent.click(screen.getByRole("button", { name: "Salvar", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: /^Salvar$/ }));
   await waitFor(() => expect(insert).toHaveBeenCalledWith("pd_effect_profiles", { substance_id: "s", peak_intensity: null }));
 });
 
@@ -33,7 +33,7 @@ it("preserva zero e usa a revisão da abertura mesmo após atualizar as propried
   fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
   view.rerender(<RowDialog table="pd_effect_profiles" title="Efeito" trigger={<button>Abrir</button>} specs={specs} row={{ ...row, updated_at: "revision-2", peak_intensity: 70 }} />);
   fireEvent.change(screen.getByLabelText("Intensidade (0–100)"), { target: { value: "0" } });
-  fireEvent.click(screen.getByRole("button", { name: "Salvar", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: /^Salvar$/ }));
   await waitFor(() => expect(update).toHaveBeenCalledWith("pd_effect_profiles", "effect", { peak_intensity: 0 }, "revision-1"));
 });
 
@@ -42,7 +42,7 @@ it("bloqueia duas submissões no mesmo evento antes de atualizar a interface", a
   insert.mockImplementation(() => new Promise<object>(done => { resolve = done; }));
   render(<RowDialog table="pd_effect_profiles" title="Novo efeito" trigger={<button>Abrir</button>} specs={specs} />);
   fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
-  const save=screen.getByRole("button", { name: "Salvar", exact: true });
+  const save=screen.getByRole("button", { name: /^Salvar$/ });
   act(() => { save.click();save.click(); });
   expect(insert).toHaveBeenCalledTimes(1);
   await act(async () => { resolve({ id: "e", peak_intensity: null }); });
@@ -55,7 +55,7 @@ it("mantém o rascunho de perfil em refresh e grava apenas os campos modificados
   fireEvent.change(screen.getByDisplayValue("Nome original"), { target: { value: "Meu rascunho" } });
   view.rerender(<ProfileTab s={{ ...row, updated_at: "revision-2", name: "Outra edição" }} simple />);
   expect(screen.getByDisplayValue("Meu rascunho")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Salvar", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: /^Salvar$/ }));
   await waitFor(() => expect(update).toHaveBeenCalledWith("substances", "s", { name: "Meu rascunho", change_reason: "Edição do perfil" }, "revision-1"));
   expect(screen.getByDisplayValue("Meu rascunho")).toBeInTheDocument();
 });
@@ -70,7 +70,7 @@ it.each(["pd", "seguranca"] as const)("preserva rascunhos de %s e a versão ante
   fireEvent.change(screen.getByDisplayValue("Texto original"),{target:{value:"Texto em edição"}});
   view.rerender(<Component s={{...row,updated_at:"revision-2",[property]:{[key]:"Outra versão"}}}/>);
   expect(screen.getByDisplayValue("Texto em edição")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button",{name:"Salvar",exact:true}));
+  fireEvent.click(screen.getByRole("button",{name:/^Salvar$/}));
   await waitFor(()=>expect(update).toHaveBeenCalledWith("substances","s",expect.objectContaining({[property]:{[key]:"Texto em edição",campo_legado:"Preservar"}}),"revision-1"));
 });
 
@@ -83,8 +83,8 @@ it("mantém ADME ao alternar modo e receber uma nova revisão, sem sobrescrever 
   view.rerender(<FormulationProfilePanel form={form} curves={[]} mode="pk" ws={{...ws,pkParams:[{...parameter,range_min:55,updated_at:"revision-2"}]}} simple={false}/>);
   expect(screen.getByLabelText("Biodisponibilidade mínimo")).toHaveValue(60);
   const card=screen.getByLabelText("Biodisponibilidade mínimo").closest("fieldset")!;
-  fireEvent.click(within(card).getByRole("button",{name:"Salvar",exact:true}));
-  await waitFor(()=>expect(within(card).getByRole("button",{name:"Salvar",exact:true})).toBeEnabled());
+  fireEvent.click(within(card).getByRole("button",{name:/^Salvar$/}));
+  await waitFor(()=>expect(within(card).getByRole("button",{name:/^Salvar$/})).toBeEnabled());
   expect(update).not.toHaveBeenCalled();
   expect(insert).not.toHaveBeenCalled();
 });
