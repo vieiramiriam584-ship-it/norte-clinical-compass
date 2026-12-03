@@ -165,7 +165,9 @@ describe("interações por administração e corte retrospectivo", () => {
     ws.curves.push({ ...curve, id: "extended-test", formulation: "Comprimido XR", release: "prolongada (XR)" });
     const id = dose(ws, "clonidina", at(0), { formulation: "Comprimido XR", route: curve.route });
     const result = assessCombination(ws, toAppData(ws), { doseIds: [id], referenceTime: time(90) });
-    expect(result.participants[0]!.modeledEffects.find(e => e.effect === "Sedação")).toBe(undefined);
+    expect(result.participants[0]!.modeledEffects.find(e => e.effect === "Sedação" && !e.qualitativeOnly)).toBe(undefined);
+    expect(result.participants[0]!.modeledEffects.filter(e => e.effect === "Sedação").every(e => e.valueAtReference === null && e.referenceIntensity === null)).toBe(true);
+    expect(result.participants[0]!.timing.effectPhases.find(e => e.label === "Sedação")).toBeUndefined();
     expect(result.participants[0]!.doseFlags.join(" ")).toMatch(/vínculo inequívoco/);
   });
 

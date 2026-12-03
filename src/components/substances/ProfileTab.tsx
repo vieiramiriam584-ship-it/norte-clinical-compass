@@ -9,6 +9,7 @@ import { FormGrid, type FieldSpec } from "@/components/forms";
 import { updateRow, useMutate, type SubstanceRow } from "@/lib/db/workspace";
 import { PD_PROFILE_FIELDS, QUALITY_STATUS, ROUTES, SAFETY_FIELDS, SUBSTANCE_CATEGORIES } from "@/lib/domain";
 import { useVersionedDraft } from "./use-versioned-draft";
+import { QualitativeEffectsEditor } from "./QualitativeEffectsEditor";
 
 const PROFILE_SPECS: FieldSpec[] = [
   { key: "name", label: "Nome" },
@@ -82,6 +83,7 @@ export function PdProfileFields({ s }: { s: SubstanceRow }) {
   const v=(draft.pd_profile??{}) as Record<string,string>;
   const setV=(value:Record<string,string>)=>setDraft(old=>({...old,pd_profile:value}));
   return (
+    <><QualitativeEffectsEditor s={s}/>
     <Section title="Farmacodinâmica qualitativa" description="Neuroadaptação, tolerância, dependência e reações paradoxais — texto com fonte, sem conversão em números.">
       <fieldset disabled={saving}>
       {stale&&<p role="status" className="mb-3 text-xs">A ficha mudou enquanto você editava. Seu rascunho foi mantido. <Button type="button" variant="outline" size="sm" onClick={reload}>Descartar rascunho e carregar versão atual</Button></p>}
@@ -95,6 +97,7 @@ export function PdProfileFields({ s }: { s: SubstanceRow }) {
       }} />
       </fieldset>
     </Section>
+    </>
   );
 }
 

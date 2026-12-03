@@ -31,6 +31,18 @@ jobs:
         with:
           name: clinical-chart-views
           path: ${{ runner.temp }}/clinical-curves/*.png
+      - name: Check mobile journal, sleep and check-ins in Chromium
+        env:
+          JOURNAL_TEST_BUNDLE: ${{ runner.temp }}/clinical-journal.js
+          JOURNAL_TEST_ARTIFACTS: ${{ runner.temp }}/clinical-journal
+        run: |
+          bun scripts/journal-browser/build.mjs
+          python scripts/journal-browser/check.py
+      - name: Keep journal screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: clinical-journal-views
+          path: ${{ runner.temp }}/clinical-journal/*.png
   product-storage:
     runs-on: ubuntu-latest
     services:

@@ -1,4 +1,4 @@
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, Error
 from pathlib import Path
 import os
 import shutil
@@ -7,12 +7,22 @@ output=Path(os.environ["CURVE_TEST_ARTIFACTS"])
 output.mkdir(parents=True,exist_ok=True)
 styles=next(Path(".output/public/assets").glob("styles-*.css"))
 with sync_playwright() as pw:
-    browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),headless=True,args=["--no-sandbox","--disable-dev-shm-usage"])
+    launch={"headless":True,"args":["--no-sandbox","--disable-dev-shm-usage"]}
+    executable=os.environ.get("CHART_BROWSER_EXECUTABLE") or shutil.which("google-chrome") or shutil.which("chromium")
+    try:
+        browser=pw.chromium.launch(executable_path=executable,**launch)
+    except Error:
+        # Some local environments expose an OS wrapper without its browser binary.
+        # CI normally uses its installed Chrome; an installed Playwright browser is a fallback.
+        if not Path(pw.chromium.executable_path).is_file():
+            raise
+        browser=pw.chromium.launch(executable_path=pw.chromium.executable_path,**launch)
     def ready(page):
         page.set_content('<!doctype html><html lang="pt-BR" class="light"><head><meta name="viewport" content="width=device-width,initial-scale=1"/></head><body><div id="root"></div></body></html>')
         page.add_style_tag(path=str(styles))
         page.add_script_tag(path=str(bundle))
         page.get_by_role("slider",name="Horário da janela clínica").wait_for()
+        page.get_by_role("slider",name="Explorar a linha do tempo diária").wait_for()
     def bounds(plot):
         return [float(plot.get_attribute(a)) for a in ["aria-valuemin","aria-valuemax"]]
     def span(r):
@@ -25,12 +35,22 @@ with sync_playwright() as pw:
         assert page.locator("g[data-dose]").count()==6
         assert page.locator("g[data-medication]").count()==5
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        for title in ["Horário da janela clínica","Explorar exposição de Metadona"]:
+        assert page.locator("g[data-series]").count()==6
+        assert page.locator('path[data-timeline-part="past"]').count()==6
+        assert page.locator('path[data-timeline-part="projection"]').count()==6
+        for title in ["Explorar a linha do tempo diária","Horário da janela clínica","Explorar exposição de Metadona"]:
             plot=page.get_by_role("slider",name=title,exact=True)
+            container=plot.locator("xpath=ancestor::section[1]")
+            # The new daily landing opens at 24 h, while "Ver tudo" is the complete
+            # temporal extent. Use that extent as the reset baseline for gestures.
+            if title=="Explorar a linha do tempo diária":
+                container.get_by_role("button",name="Ver tudo").click()
             plot.scroll_into_view_if_needed()
             page.wait_for_timeout(80)
             b=plot.bounding_box()
-            l,r=b['x']+0.25*b['width'],b['x']+0.75*b['width']
+            content=plot.locator("[data-timeline-content]")
+            inner=content.bounding_box() if content.count() else b
+            l,r=inner['x']+0.25*inner['width'],inner['x']+0.75*inner['width']
             cx=(r+l)/2
             cy=b['y']+0.51*b['height']
             original=bounds(plot)
@@ -57,7 +77,6 @@ with sync_playwright() as pw:
             panned=bounds(plot)
             assert panned[0]<zoomed[0] and abs(span(panned)-span(zoomed))<20,(title,zoomed,panned)
             assert selected==page.get_by_test_id("selected").inner_text(),("arraste fixou um horário",title)
-            container=plot.locator("xpath=ancestor::section[1]")
             container.get_by_role("button",name="Ver tudo").click();page.wait_for_timeout(80)
             assert bounds(plot)==original,(title,original,bounds(plot))
             if mobile:
@@ -73,9 +92,41 @@ with sync_playwright() as pw:
         page.get_by_role("button",name="Sobrepor medicamentos").click()
         assert page.locator("g[data-dose]").count()==6
         page.get_by_role("button",name="Separar medicamentos").click()
+        daily=page.locator('section[aria-label="Linha do tempo diária"]')
+        daily.get_by_role("button",name="24 h",exact=True).click()
+        daily.get_by_role("button",name="Exposição PK",exact=True).click()
+        daily.get_by_text("Comparação, referências e modelos",exact=True).click()
+        assert daily.get_by_role("checkbox",name="Soma PK estimada · hipótese linear").is_checked()
+        assert page.locator("g[data-series]").count()==6
+        daily.get_by_role("checkbox",name="Comparar com ontem no mesmo horário").check()
+        assert page.locator('path[data-timeline-part="yesterday"]').count()==6
+        # Yesterday's larger reference doses must fit the same axis, not be clipped.
+        comparison_y=page.locator('path[data-timeline-part="yesterday"]').evaluate_all("nodes => nodes.map(n => n.getBBox().y)")
+        assert all(y>=17.9 for y in comparison_y),comparison_y
+        daily.get_by_role("combobox",name="Escala PK",exact=True).select_option("window")
+        assert daily.get_by_role("checkbox",name="Comparar com ontem no mesmo horário").is_disabled()
+        assert page.locator('path[data-timeline-part="yesterday"]').count()==0
+        daily.get_by_role("combobox",name="Escala PK",exact=True).select_option("fixed")
+        daily.get_by_text("Comparação, referências e modelos",exact=True).click()
+        page.evaluate("window.scrollTo(0,0)")
+        page.wait_for_timeout(200)
+        page.screenshot(path=str(output / ("pk-mobile.png" if mobile else "pk-desktop.png")))
+        daily.get_by_role("button",name="Observações",exact=True).click()
+        assert daily.get_by_role("slider").count()==0
+        assert daily.get_by_text("Foco relatado",exact=True).count()==1
+        daily.get_by_role("button",name="Efeitos",exact=True).click()
+        assert page.locator("g[data-series]").count()==6
         assert not errors,errors
         page.evaluate("window.scrollTo(0,0)")
+        page.wait_for_timeout(200)
         page.screenshot(path=str(output / ("mobile.png" if mobile else "desktop.png")))
+        page.evaluate("document.documentElement.classList.remove('light')")
+        page.wait_for_timeout(200)
+        page.screenshot(path=str(output / ("mobile-dark.png" if mobile else "desktop-dark.png")))
+        daily.get_by_role("button",name="Exposição PK",exact=True).click()
+        page.evaluate("window.scrollTo(0,0)")
+        page.wait_for_timeout(200)
+        page.screenshot(path=str(output / ("pk-mobile-dark.png" if mobile else "pk-desktop-dark.png")))
         return results
     for mobile in [False,True]:
         ctx=browser.new_context(viewport={"width":390 if mobile else 1060,"height":860},has_touch=mobile,is_mobile=mobile,device_scale_factor=1,timezone_id="America/Sao_Paulo")

@@ -361,6 +361,9 @@ export interface Substance {
   exposureResponse?: ExposureResponseProfile[];
   curveProfiles?: CurveProfile[];
   populationNotes?: PopulationConsideration[];
+  /** Qualitative reference knowledge; null intensity is never converted to a measured zero. */
+  qualitativeEffects?: import("./qualitative-effects").QualitativeEffect[];
+  qualitativeEffectOrigin?: "referencia_embutida" | "ficha_pessoal";
   pk: PKEvent[];
   pkProps: Record<string, { text: string; ref: string }>;
   benefits: Effect[];

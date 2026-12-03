@@ -11,6 +11,7 @@ import { substanceChildren } from "@/lib/migration/mapping";
 import { aliasResolver } from "@/lib/engine/canonical";
 import { normalize } from "@/lib/domain";
 import type { Substance } from "@/lib/pharma/types";
+import { supplementCuratedEffects } from "@/lib/pharma/curated-pharmacology";
 
 export type LibrarySubstanceRow = Row<"library_substances">;
 export type LibraryInteractionRow = Row<"library_interactions">;
@@ -44,7 +45,10 @@ export async function fetchLibrary(): Promise<Library> {
 export const libraryQuery = queryOptions({ queryKey: ["library"], queryFn: fetchLibrary, staleTime: 10 * 60_000 });
 export function useLibrary() { return useQuery(libraryQuery); }
 
-export const payloadOf = (lib: LibrarySubstanceRow) => lib.payload as unknown as Substance;
+export const payloadOf = (lib: LibrarySubstanceRow): Substance => {
+  const payload = lib.payload as unknown as Substance;
+  return payload && typeof payload === "object" ? supplementCuratedEffects(payload) : payload;
+};
 
 export function reviewFor(ws: Workspace, libraryId: string): LibraryReviewRow | undefined {
   return ws.libraryReviews.find((r) => r.library_id === libraryId);

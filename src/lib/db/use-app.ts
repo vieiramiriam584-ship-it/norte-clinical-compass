@@ -6,6 +6,7 @@ import { usePatientWorkspace } from "./patients";
 import { resolveAccountPatient, scopePatientWorkspace } from "./patient-scope";
 import { useLibrary, payloadOf } from "@/lib/library/service";
 import { supplementLibraryProfiles } from "@/lib/pharma/library-curve-bridge";
+import { supplementCuratedEffects } from "@/lib/pharma/curated-pharmacology";
 
 /** Workspace normalizado + visão para os motores herdados, compartilhados por todas as telas. */
 export function useApp() {
@@ -19,10 +20,11 @@ export function useApp() {
     const local=toAppData(ws);
     const globalBySlug=new Map((library.data?.substances??[]).map(l=>[l.slug,l]));
     const links=new Map(ws.substances.map(s=>[s.id,s.library_slug]));
-    return resolveExposureData({...local,substances:local.substances.map(s=>{
+    const resolved=resolveExposureData({...local,substances:local.substances.map(s=>{
       const slug=links.get(s.id), ref=slug?globalBySlug.get(slug):undefined;
       return ref && !s.archived ? supplementLibraryProfiles(s,payloadOf(ref)) : s;
     })}).data;
+    return {...resolved,substances:resolved.substances.map(supplementCuratedEffects)};
   }, [ws,library.data]);
   return { ws, accountWs, patient, data, isLoading: q.isLoading || p.isLoading, error: (q.error ?? p.error) as Error | null,
     refetch: async () => { await Promise.all([q.refetch(), p.refetch(),library.refetch()]); }, ready: Boolean(q.data && p.data) };

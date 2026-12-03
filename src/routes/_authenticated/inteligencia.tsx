@@ -20,6 +20,7 @@ import { ClinicalIntegrationPanel } from "@/components/ai/ClinicalIntegrationPan
 import { patientSettings } from "@/lib/db/patient-scope";
 import { insertRow, useMutate, type Workspace } from "@/lib/db/workspace";
 import { extractStructured, groundingIssues, type ExtractedItem } from "@/lib/engine/nlp";
+import { clinicalEventIntent, documentEventIntent, INTENT_EXPLANATIONS, INTENT_LABELS, potentialDoseDuplicates, potentialBatchDuplicates } from "@/lib/engine/clinical-event-intent";
 import { interpretWithAI, type AiExtractedItem } from "@/lib/ai/interpret.functions";
 import { DATA_NATURES, EMERGENCY_SYMPTOMS, normalize, POSITIONS } from "@/lib/domain";
 import { fromLocalInput, localTimeZone, toLocalInput } from "@/lib/format";
@@ -52,6 +53,8 @@ function fromAI(ai: AiExtractedItem, ws: Workspace, text: string, now: Date): Ex
   if (ai.kind === "dose" && !sub) it.issues.push("Substância não encontrada no cadastro.");
   if (ai.kind === "dose" && !ai.amount) it.issues.push("Quantidade não mencionada (fica em branco, sem sugestão).");
   it.issues.push(...groundingIssues(text, it).map((x) => `Verificação: ${x}`));
+  it.eventIntent = documentEventIntent(text) === "simulation" ? "simulation" : clinicalEventIntent(it.span);
+  if (it.eventIntent !== "administration") { it.include = false; it.issues.push(INTENT_EXPLANATIONS[it.eventIntent]); }
   return it;
 }
 
@@ -68,11 +71,14 @@ function IntelligencePage() {
   const [busy, setBusy] = useState<"" | "ai" | "save">("");
   const [mode, setMode] = useState<"regras" | "ia" | "">("");
   const [saved, setSaved] = useState<string[]>([]);
+  const [previewPatientId, setPreviewPatientId] = useState<string | null>(null);
+  const [duplicateReviewed, setDuplicateReviewed] = useState<string[]>([]);
 
-  const runLocal = () => { const r = extractStructured(text, ws.substances, ws.aliases); requests.current.clear();setFormIds({});setItems(r.items); setIssues(r.issues); setMode("regras"); setSaved([]); };
+  const runLocal = () => { if(busy)return;const r = extractStructured(text, ws.substances, ws.aliases); setPreviewPatientId(patient?.id ?? null);setDuplicateReviewed([]);requests.current.clear();setFormIds({});setItems(r.items); setIssues(r.issues); setMode("regras"); setSaved([]); };
   const runAI = async () => {
-    if (!text.trim()) return;
+    if (busy || !text.trim()) return;
     setBusy("ai");
+    setPreviewPatientId(patient?.id ?? null);setDuplicateReviewed([]);
     try {
       const r = await ai({ data: { text, knownSubstances: ws.substances.filter((s) => !s.archived).map((s) => s.name) } });
       if (!r.ok) { toast.error(r.error ?? "Falha na IA."); return; }
@@ -82,11 +88,13 @@ function IntelligencePage() {
       requests.current.clear();setFormIds({});setItems([...conv, ...(note ? [{ ...note, include: conv.length === 0 }] : [])]); setIssues(conv.length ? [] : ["A IA não identificou dados estruturados."]); setMode("ia"); setSaved([]);
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(""); }
   };
-  const set = (id: string, p: Partial<ExtractedItem>) => setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...p } : x)));
+  const set = (id: string, p: Partial<ExtractedItem>) => {setDuplicateReviewed([]);setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...p } : x)));};
   const emergency = items.filter((i) => i.include && i.kind === "symptom" && !i.negated && EMERGENCY_SYMPTOMS.some((e) => normalize(i.symptom).includes(normalize(e))));
 
   const save = async () => {
     const chosen = items.filter((i) => i.include);
+    if(previewPatientId!==patient?.id){toast.error("O prontuário mudou desde a interpretação. Gere uma nova prévia no paciente correto.");return;}
+    if(chosen.some(i=>i.eventIntent&&i.eventIntent!=="administration"&&(i.kind!=="note"||i.eventIntent==="simulation"))){toast.error("Propostas, correções e exemplos não são novas administrações. Confira o registro na seção correspondente.");return;}
     const missing = chosen.filter((i) => i.kind !== "note" && !i.at);
     if (missing.length) { toast.error("Há itens sem horário. Preencha ou desmarque antes de salvar."); return; }
     const badDose = chosen.find((i) => i.kind === "dose" && !i.substanceName.trim());
@@ -97,6 +105,8 @@ function IntelligencePage() {
     if(chosen.some(i=>i.kind!=="dose")&&patientSettings(accountWs.profile?.settings).account_history_patient_id!==patient?.id){toast.error("Para sinais, sintomas e notas, use o check-in/diário do prontuário. O histórico geral não foi confirmado para este paciente. Desmarque esses itens para salvar somente exposições.");return;}
     for(const i of chosen.filter(i=>i.kind==="dose")){
       if(i.negated){toast.error("Desmarque exposições negadas.");return;}
+      if(i.at&&Date.parse(i.at)>Date.now()){toast.error("Uma administração efetiva não pode estar no futuro. Confira data e horário.");return;}
+      if((potentialDoseDuplicates(i,ws.doses).length||potentialBatchDuplicates(i,chosen).length)&&!duplicateReviewed.includes(i.id)){toast.error("Há uma possível duplicação no histórico ou nesta prévia. Confira se são administrações diferentes.");return;}
       const errors=validateExposure({substanceName:i.substanceName,at:i.at!,amount:i.amount,unit:i.unit} as Parameters<typeof validateExposure>[0]);
       if(errors.length){toast.error(errors[0]);return;}
       if(formIds[i.id]&&!resolveRecordedFormulation(ws,{...i,formulationId:formIds[i.id]})){toast.error("Apresentação incompatível. Confira a seleção.");return;}
@@ -141,11 +151,11 @@ function IntelligencePage() {
       <ClinicalIntegrationPanel />
       <ClinicalWorkspaceEditor />
       <Section className="mt-4" title="Relato e extração de dados">
-        <Textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder={EXAMPLE} />
+        <Textarea rows={5} value={text} disabled={!!busy} onChange={(e) => {setText(e.target.value);setItems([]);setDuplicateReviewed([]);setPreviewPatientId(null);}} placeholder={EXAMPLE} />
         <div className="mt-2 flex flex-wrap gap-2">
-          <Button onClick={runLocal} disabled={!text.trim()}><Wand2 />Interpretar</Button>
-          <Button variant="outline" onClick={runAI} disabled={!text.trim() || busy === "ai"}>{busy === "ai" ? <Loader2 className="animate-spin" /> : <Bot />}Interpretar com IA</Button>
-          <Button variant="ghost" onClick={() => setText(EXAMPLE)}>Usar exemplo</Button>
+          <Button onClick={runLocal} disabled={!text.trim() || !!busy}><Wand2 />Interpretar</Button>
+          <Button variant="outline" onClick={runAI} disabled={!text.trim() || !!busy}>{busy === "ai" ? <Loader2 className="animate-spin" /> : <Bot />}Interpretar com IA</Button>
+          <Button variant="ghost" disabled={!!busy} onClick={() => {setText("Exemplo: "+EXAMPLE);setItems([]);setDuplicateReviewed([]);setPreviewPatientId(null);}}>Usar exemplo</Button>
         </div>
       </Section>
       {issues.length > 0 && <ul className="mt-3 list-disc pl-5 text-sm text-sev-moderate">{issues.map((x) => <li key={x}>{x}</li>)}</ul>}
@@ -156,8 +166,9 @@ function IntelligencePage() {
             {items.map((i) => (
               <div key={i.id} className={`rounded-md border p-3 ${i.include ? "border-border" : "border-dashed border-border opacity-60"}`}>
                 <div className="flex flex-wrap items-center gap-2">
-                  <input type="checkbox" checked={i.include} onChange={(e) => set(i.id, { include: e.target.checked })} aria-label="Incluir" />
+                  <input type="checkbox" checked={i.include} disabled={!!i.eventIntent&&i.eventIntent!=="administration"&&(i.kind!=="note"||i.eventIntent==="simulation")} onChange={(e) => set(i.id, { include: e.target.checked })} aria-label="Incluir" />
                   <Badge>{KIND[i.kind]}</Badge>
+                  {i.eventIntent&&i.eventIntent!=="administration"&&<Badge variant="outline">{INTENT_LABELS[i.eventIntent]}</Badge>}
                   <select className="h-7 rounded border border-input bg-card px-1 text-xs" value={i.nature} onChange={(e) => set(i.id, { nature: e.target.value as ExtractedItem["nature"] })}>{DATA_NATURES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}</select>
                   {i.certainty === "incerto" && <Badge variant="outline" className="border-sev-attention">incerto</Badge>}
                   {i.negated && <Badge variant="outline">negado</Badge>}
@@ -165,6 +176,9 @@ function IntelligencePage() {
                   {i.kind !== "note" && <span className="text-[11px] text-muted-foreground">hora: {i.timeNature} · data: {i.dateNature}</span>}
                 </div>
                 <p className="mt-1 text-xs italic text-muted-foreground">“{i.span.length > 220 ? i.span.slice(0, 220) + "…" : i.span}”</p>
+                {i.eventIntent==="correction"&&<p className="mt-2 text-xs"><Link to="/exposicoes" className="underline">Abrir exposições para corrigir o evento existente</Link></p>}
+                {i.eventIntent==="proposal"&&<p className="mt-2 text-xs"><Link to="/interpretacao-clinica" className="underline">Registrar proposta na mesa clínica</Link></p>}
+                {i.kind==="dose"&&(potentialDoseDuplicates(i,ws.doses).length>0||potentialBatchDuplicates(i,items).length>0)&&<div className="mt-2 rounded border border-primary/30 p-3 text-xs"><p>Há um evento compatível no histórico ou outro item desta prévia, com mesma substância, quantidade e horário próximo. Confira se são tomadas diferentes.</p><label className="mt-2 flex items-start gap-2"><input type="checkbox" checked={duplicateReviewed.includes(i.id)} onChange={e=>setDuplicateReviewed(old=>e.target.checked?[...old,i.id]:old.filter(id=>id!==i.id))}/>Conferi os itens e este relato descreve outra administração.</label><Link to="/exposicoes" className="mt-2 inline-block underline">Conferir exposições</Link></div>}
                 {i.kind === "dose" && (
                   <div className="mt-2 grid gap-1.5 sm:grid-cols-6">
                     <div className="sm:col-span-2"><Input list="nlp-subs" className="h-8 text-xs" value={i.substanceName} onChange={(e) => { const matches=ws.substances.filter(x=>!x.archived&&normalize(x.name)===normalize(e.target.value));const s=matches.length===1?matches[0]:undefined;setFormIds(old=>({...old,[i.id]:""})); set(i.id, { substanceName: s?.name ?? e.target.value, substanceId: s?.id ?? null }); }} />
@@ -191,7 +205,7 @@ function IntelligencePage() {
               </div>
             ))}
           </div>
-          <div className="mt-3 flex gap-2"><Button onClick={save} disabled={busy === "save"}>{busy === "save" ? <Loader2 className="animate-spin" /> : <Check />}Confirmar e salvar ({items.filter((i) => i.include).length})</Button><Button variant="ghost" onClick={() => setItems([])}>Descartar</Button></div>
+          <div className="mt-3 flex gap-2"><Button onClick={save} disabled={!!busy}>{busy === "save" ? <Loader2 className="animate-spin" /> : <Check />}Confirmar e salvar ({items.filter((i) => i.include).length})</Button><Button variant="ghost" disabled={!!busy} onClick={() => setItems([])}>Descartar</Button></div>
         </Section>
       )}
       {saved.length > 0 && (
