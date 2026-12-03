@@ -48,7 +48,9 @@ const sourceSpecs: FieldSpec[] = [
 function SubstancePage() {
   const { id } = Route.useParams();
   const [formId,setFormId]=useState("");
-  const [activeTab,setActiveTab]=useState("integrado");
+  const [simple,setSimple]=useState(true);
+  const [activeTab,setActiveTab]=useState("pd");
+  const simpleTabs=["doses","pk","pd","curvas"];
   const { ws, isLoading } = useApp();
   const mutate = useMutate();
   const navigate = useNavigate();
@@ -61,7 +63,7 @@ function SubstancePage() {
   const formulations = ws.formulations.filter((x) => x.substance_id === id);
   const selectedForm=formulations.find(f=>f.id===formId)??formulations[0];
   const formSelector=<FormulationSelector forms={formulations} value={selectedForm?.id??""} onChange={setFormId}/>;
-  const formPanel=(mode:"pk"|"pd"|"curvas")=>selectedForm?<FormulationProfilePanel key={id+":"+selectedForm.id+":"+mode} form={selectedForm} curves={ws.curves.filter(c=>c.substance_id===id)} mode={mode} ws={ws}/>:<Section title="Cadastre uma apresentação primeiro"><Button onClick={()=>setActiveTab("formulacoes")}>Abrir formulações</Button></Section>;
+  const formPanel=(mode:"pk"|"pd"|"curvas")=>selectedForm?<FormulationProfilePanel key={id+":"+selectedForm.id+":"+mode} form={selectedForm} curves={ws.curves.filter(c=>c.substance_id===id)} mode={mode} ws={ws} simple={simple}/>:<Section title="Cadastre uma apresentação primeiro"><Button onClick={()=>{setSimple(false);setActiveTab("formulacoes");}}>Abrir formulações</Button></Section>;
   const srcOpts = sources.map((x) => ({ value: x.id, label: x.title.slice(0, 60) }));
   const fOpts = formulations.map((x) => ({ value: x.id, label: x.label || x.presentation }));
   const refEffects = ws.effects.filter((e) => e.substance_id === id && !e.dose_entry_id);
@@ -114,7 +116,11 @@ function SubstancePage() {
           <ConfirmButton title="Excluir esta ficha?" description="Os filhos (efeitos, curvas, parâmetros) serão excluídos. Doses registradas mantêm o nome digitado, mas perdem o vínculo com a ficha. Prefira arquivar."
             onConfirm={async () => { try { await mutate(() => deleteRow("substances", id)); navigate({ to: "/substancias" }); } catch (e) { toast.error((e as Error).message); } }}><Trash2 />Excluir</ConfirmButton>
         </>} />
-      <Section className="mb-4" title="Revisão científica pessoal" description="Os estados da ficha, da fonte e da biblioteca são separados. Marcar uma fonte como verificada não valida automaticamente todos os parâmetros PK/PD.">
+      <div className="mb-4 flex gap-2" role="group" aria-label="Modo de edição">
+        <Button size="sm" variant={simple?"default":"outline"} aria-pressed={simple} onClick={()=>{setSimple(true);if(!simpleTabs.includes(activeTab))setActiveTab("pd");}}>Modo simples</Button>
+        <Button size="sm" variant={simple?"outline":"default"} aria-pressed={!simple} onClick={()=>setSimple(false)}>Modo completo</Button>
+      </div>
+      {!simple&&<Section className="mb-4" title="Revisão científica pessoal" description="Os estados da ficha, da fonte e da biblioteca são separados. Marcar uma fonte como verificada não valida automaticamente todos os parâmetros PK/PD.">
         <div className="flex flex-wrap items-center gap-2 text-sm"><Badge variant="outline">Fonte: {s.source_status.replace(/_/g," ")}</Badge><Badge variant="outline">Ficha: {s.review_status.replace(/_/g," ")}</Badge><span className="text-xs text-muted-foreground">{sourceCount} referências vinculadas/links informados</span></div>
         <p className="my-2 text-xs text-muted-foreground">Confira mecanismo, via/formulação, PK, PD, interações e links em suas respectivas abas. Corrija os dados, salve, ajuste o status de fontes no Perfil e então conclua sua revisão.</p>
         {approved?<p className="text-xs text-success">Ficha aprovada manualmente. Alterações futuras precisam de nova revisão se modificarem a evidência.</p>:<ConfirmButton title="Concluir revisão pessoal desta ficha?" confirmLabel="Confirmar revisão" description="Confirmo que conferi os campos, as referências e as limitações. A aprovação não modifica a biblioteca global nem outros prontuários."
@@ -123,10 +129,10 @@ function SubstancePage() {
             catch(e){toast.error((e as Error).message);}
           }}>Aprovar ficha após revisão</ConfirmButton>}
         {!canApprove&&!approved&&<p className="mt-2 text-xs text-sev-moderate">Antes de aprovar, inclua referências e ajuste o status de fontes para 'verificado' no Perfil.</p>}
-      </Section>
+      </Section>}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <div className="-mx-1 mb-4 overflow-x-auto px-1"><TabsList className="w-max">
-          {[["integrado", "Visão farmacológica"], ["perfil", "Perfil"], ["doses", "Doses"], ["formulacoes", "Formulações"], ["pk", "Farmacocinética"], ["pd", "Farmacodinâmica e potenciais"], ["curvas", "Curvas"], ["seguranca", "Segurança"], ["interacoes", "Interações"], ["fontes", "Fontes"], ["avancado", "Avançado"], ["historico", "Histórico"]].map(([v, l]) => <TabsTrigger key={v} value={v!}>{l}</TabsTrigger>)}
+          {[["integrado", "Visão farmacológica"], ["perfil", "Perfil"], ["doses", "Doses"], ["formulacoes", "Formulações"], ["pk", "Farmacocinética"], ["pd", "Farmacodinâmica e potenciais"], ["curvas", "Curvas"], ["seguranca", "Segurança"], ["interacoes", "Interações"], ["fontes", "Fontes"], ["avancado", "Avançado"], ["historico", "Histórico"]].filter(([v])=>!simple||simpleTabs.includes(v!)).map(([v, l]) => <TabsTrigger key={v} value={v!}>{simple&&v==="pd"?"Efeitos PD":l}</TabsTrigger>)}
         </TabsList></div>
         <TabsContent value="integrado"><PharmacologyOverview s={s} ws={ws}/></TabsContent>
         <TabsContent value="perfil" className="space-y-4">
@@ -135,7 +141,7 @@ function SubstancePage() {
             defaults={{ substance_id: id, kind: "sinonimo" }} validate={(v) => { v["normalized"] = normalize(String(v["alias"] ?? "")); return v["alias"] ? [] : ["Informe o alias."]; }}
             columns={[{ key: "alias", label: "Alias" }, { key: "kind", label: "Tipo" }]} /></Section>
         </TabsContent>
-        <TabsContent value="doses"><DosesTab s={s} formulations={formulations} /></TabsContent>
+        <TabsContent value="doses"><DosesTab s={s} formulations={formulations} simple={simple} /></TabsContent>
         <TabsContent value="formulacoes"><FormulationsTab s={s} rows={formulations} onConfigure={fid=>{setFormId(fid);setActiveTab("pk");}}/></TabsContent>
         <TabsContent value="pk" className="space-y-4">
           {formSelector}

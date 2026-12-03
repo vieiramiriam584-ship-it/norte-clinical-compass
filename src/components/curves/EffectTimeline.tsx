@@ -165,12 +165,15 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
         const active=group.filter(d=>{const w=labels(d),m=(cursor-d.at)/MIN;return w&&!w.observedAt&&m>=(w.onsetRange?.[0]??w.onset)&&m<=(w.endRange?.[1]??w.end??-1);});
         const primary=active[0]??group.find(d=>d.at<=cursor)??group[group.length-1];
         const discrepancy=durationDiscrepancy(primary.windows.find(w=>w.schematic?.provenance==="perfil_cadastrado")??null,primary.windows.find(w=>w.endRange));
+        const window=labels(primary);
+        const timeRange=(range:readonly number[])=>range.map(m=>clock(primary.at+m*MIN)).join("–");
         const read=(d:EffectDose)=>{const w=labels(d);return w?effectPhase(w,(cursor-d.at)/MIN):noWindow(d);};
         return <div key={k} className="min-w-0 rounded-md border px-3 py-2 text-xs" style={{borderLeft:"3px solid "+g.color}}>
           <div className="flex items-baseline justify-between gap-1"><strong>{g.name}</strong><span className="text-muted-foreground">{group.length} {group.length===1?"tomada":"tomadas"}</span></div>
           {names.length>1?<select aria-label={"Desfecho de "+g.name} value={labels(primary)?.label??""} onChange={e=>{setEndpoint({...endpoint,[k]:e.target.value});if(windows.find(w=>w.label===e.target.value)?.schematic)setViewMode("curvas");setManual(null);}}
             className="my-1 max-w-full rounded border bg-background">{names.map(s=><option key={s}>{s}</option>)}</select>:<p className="mt-1 font-medium">{names[0]??"Registro de administração"}</p>}
           <p>{clock(primary.at)} · {read(primary)}</p>
+          {window?.onsetRange&&window.endRange&&<p className="mt-1 text-muted-foreground">Início {timeRange(window.onsetRange)} · término {timeRange(window.endRange)}</p>}
           
           {active.length>1&&<p className="mt-1 font-semibold">{active.length} janelas de referência coincidem neste horário.</p>}
           <details className="mt-1.5"><summary className="cursor-pointer text-primary">Tomadas e referências</summary>

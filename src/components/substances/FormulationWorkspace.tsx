@@ -30,7 +30,7 @@ export function FormulationSelector({forms,value,onChange}:{forms:FormulationRow
  </div>;
 }
 
-export function FormulationProfilePanel({form,curves,mode,ws}:{form:FormulationRow;curves:CurveRow[];mode:"pk"|"pd"|"curvas";ws:Workspace}){
+export function FormulationProfilePanel({form,curves,mode,ws,simple=false}:{simple?:boolean;form:FormulationRow;curves:CurveRow[];mode:"pk"|"pd"|"curvas";ws:Workspace}){
  const mutate=useMutate();
  const {bound,candidates}=profilesForFormulation(form,curves);
  const [choice,setChoice]=useState("");
@@ -54,10 +54,10 @@ export function FormulationProfilePanel({form,curves,mode,ws}:{form:FormulationR
    <Button className={candidates.length?"ml-2":""} variant={candidates.length?"outline":"default"} disabled={busy} onClick={()=>void configure()}>{candidates.length?"Criar perfil independente":"Configurar perfil desta apresentação"}</Button>
   </Section>}
   {bound.length>1&&<div className="rounded border p-3 text-sm"><p>Há múltiplos perfis vinculados. Escolha um para editar; o motor não fará uma seleção clínica arbitrária.</p><select className="mt-2 h-9 w-full rounded border bg-background" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Selecione</option>{bound.map(c=><option key={c.id} value={c.id}>{c.label||c.id}</option>)}</select></div>}
-  {profile&&mode==="pk"&&<TemporalRangeEditor key={profile.id} row={profile} expanded/>}
-  {mode==="pk"&&<AdmeEditor form={form} ws={ws}/>}
-  {mode==="pd"&&<><TargetSelection form={form} ws={ws}/>{profile&&<PotentialProfiles form={form} profile={profile} ws={ws}/>}</>}
-  {profile&&mode==="curvas"&&<><ProfilePreview profile={profile} form={form} ws={ws} ambiguous={bound.length>1}/><details className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Editar intervalos compartilhados</summary><TemporalRangeEditor row={profile} expanded/></details></>}
+  {profile&&mode==="pk"&&<TemporalRangeEditor key={profile.id} row={profile} expanded simple={simple}/>}
+  {!simple&&mode==="pk"&&<AdmeEditor form={form} ws={ws}/>}
+  {mode==="pd"&&<>{!simple&&<TargetSelection form={form} ws={ws}/>}{profile&&<PotentialProfiles key={profile.id} form={form} profile={profile} ws={ws} simple={simple}/>}</>}
+  {profile&&mode==="curvas"&&<><ProfilePreview profile={profile} form={form} ws={ws} ambiguous={bound.length>1}/><details className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Editar intervalos compartilhados</summary><TemporalRangeEditor row={profile} expanded simple={simple}/></details></>}
  </div>;
 }
 
@@ -133,25 +133,51 @@ function TargetSelection({form,ws}:{form:FormulationRow;ws:Workspace}){
 
 function PotentialSlider({row}:{row:PdProfileRow}){
  const mutate=useMutate();
- const [value,setValue]=useState(row.peak_intensity);
+ const [draft,setDraft]=useState(row.peak_intensity?.toString()??"");
+ const value=draft===""?null:Number(draft);
+ const valid=value===null||(Number.isInteger(value)&&value>=0&&value<=100);
  const [busy,setBusy]=useState(false);
  async function save(){setBusy(true);try{await mutate(()=>updateRow("pd_effect_profiles",row.id,{peak_intensity:value},row.updated_at));toast.success("Potencial salvo.");}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
- return <div className="rounded border p-2"><div className="flex justify-between text-sm"><strong>{row.effect_name}</strong><span>{value??"Não informado"}</span></div><input aria-label={"Intensidade de "+row.effect_name} className="my-2 w-full accent-primary" type="range" min={0} max={100} value={value??0} onChange={e=>setValue(Number(e.target.value))}/><div className="flex items-center justify-between gap-1"><Button size="sm" variant="ghost" onClick={()=>setValue(null)}>Não informado</Button><Button size="sm" variant="outline" disabled={busy||value===row.peak_intensity} onClick={()=>void save()}>Salvar</Button></div></div>;
+ return <div className="rounded border p-2"><div className="flex justify-between text-sm"><strong>{row.effect_name}</strong><label className="flex items-center gap-1"><Input aria-label={"Valor numérico de "+row.effect_name} className="w-20" type="number" min={0} max={100} step={1} placeholder="—" value={draft} onChange={e=>setDraft(e.target.value)} aria-invalid={!valid}/> / 100</label></div><input aria-label={"Intensidade de "+row.effect_name} className="my-2 w-full accent-primary" type="range" min={0} max={100} value={value??0} onChange={e=>setDraft(e.target.value)}/><div className="flex items-center justify-between gap-1"><Button size="sm" variant="ghost" onClick={()=>setDraft("")}>Não informado</Button><Button size="sm" variant="outline" disabled={busy||!valid||value===row.peak_intensity} onClick={()=>void save()}>Salvar</Button></div></div>;
 }
-function PotentialProfiles({form,profile,ws}:{form:FormulationRow;profile:CurveRow;ws:Workspace}){
+function PotentialProfiles({form,profile,ws,simple}:{simple:boolean;form:FormulationRow;profile:CurveRow;ws:Workspace}){
  const rows=ws.pdProfiles.filter(p=>p.substance_id===form.substance_id&&p.curve_profile_id===profile.id);
  const names=[...new Set(ws.effects.filter(e=>e.substance_id===form.substance_id&&!e.dose_entry_id).map(e=>e.effect_name))];
+ const mutate=useMutate();
+ const [name,setName]=useState("");
+ const [rating,setRating]=useState("");
+ const [source,setSource]=useState("");
+ const [busy,setBusy]=useState(false);
+ const intensity=rating===""?null:Number(rating);
+ const duplicate=rows.some(r=>normalize(r.effect_name)===normalize(name.trim()));
+ const canAdd=Boolean(name.trim())&&!duplicate&&(intensity===null||(Number.isInteger(intensity)&&intensity>=0&&intensity<=100));
+ async function addEffect(){
+   if(!canAdd||busy)return;
+   setBusy(true);
+   try {
+     await mutate(()=>insertRow("pd_effect_profiles",{substance_id:form.substance_id,curve_profile_id:profile.id,effect_name:name.trim(),peak_intensity:intensity,source_text:source.trim(),confidence:"desconhecida"}));
+     setName("");setRating("");setSource("");toast.success("Efeito adicionado à apresentação.");
+   } catch(error){toast.error((error as Error).message);} finally {setBusy(false);}
+ }
  const specs:FieldSpec[]=[{key:"effect_name",label:"Efeito",type:"text",hint:names.length?"Efeitos já cadastrados: "+names.join(", "):"Nome do efeito documentado"},{key:"category",label:"Categoria"},{key:"peak_intensity",label:"Intensidade relativa 0–100",type:"slider"},{key:"source_text",label:"Fonte / contexto"},{key:"confidence",label:"Confiança",type:"select",options:[...CONFIDENCE]},
  {key:"onset_min",label:"Início específico (min, opcional)",type:"number"},{key:"peak_start_min",label:"Início do pico (min)",type:"number"},{key:"peak_end_min",label:"Fim do pico (min)",type:"number"},{key:"offset_end_min",label:"Fim do declínio (min)",type:"number"},{key:"residual_end_min",label:"Fim residual (min)",type:"number"},{key:"limitations",label:"Limitações",type:"textarea"}];
  return <Section title="Potenciais específicos da apresentação" description="Ajuste 0–100 por efeito. Se os tempos específicos ficarem vazios, o motor usa a cronologia geral deste perfil, sem assumir resposta individual.">
  <div className="grid gap-2 md:grid-cols-2">{rows.map(r=><PotentialSlider key={r.id+":"+r.updated_at} row={r}/>)}</div>
- <ChildTable table="pd_effect_profiles" title="Efeito" rows={rows as never} specs={specs} defaults={{substance_id:form.substance_id,curve_profile_id:profile.id,confidence:"desconhecida"}}
+ {simple?<form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();void addEffect();}}>
+   <label>Efeito<Input value={name} onChange={e=>setName(e.target.value)} list={"effects-"+profile.id}/></label>
+   <datalist id={"effects-"+profile.id}>{names.map(n=><option key={n} value={n}/>)}</datalist>
+   <label>Intensidade (0–100)<Input type="number" min={0} max={100} step={1} value={rating} placeholder="Desconhecida" onChange={e=>setRating(e.target.value)}/></label>
+   <label>Fonte ou contexto<Input value={source} onChange={e=>setSource(e.target.value)}/></label>
+   <Button type="submit" disabled={!canAdd||busy}>Adicionar efeito</Button>
+   {duplicate&&<p className="w-full text-xs">Este efeito já está na lista acima.</p>}
+ </form>:<ChildTable table="pd_effect_profiles" title="Efeito" rows={rows as never} specs={specs} defaults={{substance_id:form.substance_id,curve_profile_id:profile.id,confidence:"desconhecida"}}
  validate={v=>[...(!String(v.effect_name??"").trim()?["Informe o efeito."]:[]),...pdRangeErrors(v),...(rows.some(r=>r.id!==v.id&&normalize(r.effect_name)===normalize(String(v.effect_name??"")))?["Já existe um perfil para este efeito. Edite o existente."]:[])]}
- columns={[{key:"effect_name",label:"Efeito"},{key:"peak_intensity",label:"0–100"},{key:"source_text",label:"Fonte"}]}/>
+ columns={[{key:"effect_name",label:"Efeito"},{key:"peak_intensity",label:"0–100"},{key:"source_text",label:"Fonte"}]}/>}
  </Section>;
 }
 
 function ProfilePreview({profile,form,ws,ambiguous}:{profile:CurveRow;form:FormulationRow;ws:Workspace;ambiguous:boolean}){
+ const [focus,setFocus]=useState<"all"|"pk"|"pd">("all");
  const p={...curveRowToProfile(profile),model:"temporal_proxy" as const,superpositionValidated:false};
  const problems=validateCurveProfile(p);
  const row=ws.substances.find(s=>s.id===form.substance_id);
@@ -165,8 +191,9 @@ function ProfilePreview({profile,form,ws,ambiguous}:{profile:CurveRow;form:Formu
  const pd=matched?.id===profile.id&&!problems.length?configuredEffectWindow(matched):null;
  const pkEnd=pk?p.tmaxMax!+4*p.halfLifeMax!:0;
  const pdEnd=pd?.end??0;
- const end=Math.max(pkEnd,pdEnd);
- const points=end>0?[...new Set([...Array.from({length:161},(_,i)=>end*i/160),...(pk?[(p.tmaxMin!+p.tmaxMax!)/2]:[]),...(pd?.schematic?.points.map(x=>x[0])??[])])].sort((a,b)=>a-b).map(t=>({t,pk:pk?relativeCurveAt(proxy!.profile,t):undefined,pd:pd?.schematic?schematicHeight(pd.schematic.points,t)??0:undefined})):[];
+ const showPk=pk&&(!pd||focus!=="pd"),showPd=Boolean(pd)&&(!pk||focus!=="pk");
+ const end=Math.max(showPk?pkEnd:0,showPd?pdEnd:0);
+ const points=end>0?[...new Set([...Array.from({length:161},(_,i)=>end*i/160),...(pk?[(p.tmaxMin!+p.tmaxMax!)/2]:[]),...(pd?.schematic?.points.map(x=>x[0])??[])])].filter(t=>t<=end).sort((a,b)=>a-b).map(t=>({t,pk:showPk?relativeCurveAt(proxy!.profile,t):undefined,pd:showPd&&pd?.schematic?schematicHeight(pd.schematic.points,t)??undefined:undefined})):[];
  const unit=end>=180?"h":"min";
  return <Section title="Prévia da apresentação selecionada" description="Forma relativa dos parâmetros salvos, sem criar uma exposição fictícia. Não é concentração individual nem intensidade clínica prevista.">
   <div className="mb-3 flex flex-wrap gap-2"><Badge variant="outline">Vínculo: {profile.formulation_id===form.id?"confirmado":"ausente"}</Badge><Badge variant="outline">{pk?"Proxy PK disponível":"PK incompleta / não aplicável"}</Badge><Badge variant="outline">{pd?"Cronologia configurada":"Cronologia incompleta"}</Badge></div>
@@ -175,7 +202,8 @@ function ProfilePreview({profile,form,ws,ambiguous}:{profile:CurveRow;form:Formu
   {problems.map(x=><p key={x} className="text-sm text-destructive">{x}</p>)}
   {!pk&&<p className="text-xs text-muted-foreground">PK: confira Tmax e meia-vida com os dois limites e fonte apropriada à via. IV não usa Tmax de absorção.</p>}
   {!pd&&<p className="text-xs text-muted-foreground">Cronologia: confira onset, come-up, pico e declínio, com mínimo e máximo de cada fase.</p>}
-  {!!points.length&&<div className="mt-3 h-64"><ResponsiveContainer width="100%" height="100%"><LineChart data={points}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="t" type="number" domain={[0,end]} tickFormatter={n=>Number((n/(unit==="h"?60:1)).toPrecision(3))+" "+unit}/><YAxis domain={[0,1]} tickFormatter={n=>Math.round(n*100)+"%"}/><Tooltip labelFormatter={n=>Number(n).toFixed(2)+" min"}/>{pk&&<Line dataKey="pk" name="Proxy PK" stroke="var(--pk)" dot={false} isAnimationActive={false}/>} {pd&&<Line dataKey="pd" name="Cronologia PD ilustrativa" stroke="var(--pd)" strokeDasharray="5 3" dot={false} isAnimationActive={false}/>}</LineChart></ResponsiveContainer></div>}
+  {pk&&pd&&<div role="group" aria-label="Escala temporal da prévia" className="mt-3 flex gap-2">{(["all","pk","pd"] as const).map(k=><Button key={k} size="sm" variant={focus===k?"default":"outline"} aria-pressed={focus===k} onClick={()=>setFocus(k)}>{{all:"Comparar",pk:"Somente PK",pd:"Somente efeitos"}[k]}</Button>)}</div>}
+  {!!points.length&&<div className="mt-3 h-64"><ResponsiveContainer width="100%" height="100%"><LineChart data={points}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="t" type="number" domain={[0,end]} tickFormatter={n=>Number((n/(unit==="h"?60:1)).toPrecision(3))+" "+unit}/><YAxis domain={[0,1]} tickFormatter={n=>Math.round(n*100)+"%"}/><Tooltip labelFormatter={n=>Number(n).toFixed(2)+" min"}/>{showPk&&<Line dataKey="pk" name="Proxy PK" stroke="var(--pk)" dot={false} isAnimationActive={false}/>} {showPd&&<Line dataKey="pd" name="Cronologia PD ilustrativa" stroke="var(--pd)" strokeDasharray="5 3" dot={false} isAnimationActive={false}/>}</LineChart></ResponsiveContainer></div>}
   <p className="mt-2 text-xs text-muted-foreground">A presença de uma prévia não confirma validade quantitativa. Fonte, modelo, formulação e contexto ainda precisam ser avaliados.</p>
  </Section>;
 }

@@ -62,7 +62,7 @@ function IntervalField({field,row,enabled,onToggle,onRange,onUnitChange}:{
  </div>;
 }
 
-export function TemporalRangeEditor({row,expanded=false}:{row:CurveRow;expanded?:boolean}){
+export function TemporalRangeEditor({row,expanded=false,simple=false}:{row:CurveRow;expanded?:boolean;simple?:boolean}){
  const mutate=useMutate();
  const [draft,setDraft]=useState<CurveRow>(row);
  const [enabled,setEnabled]=useState<Record<string,boolean>>(()=>initialVisibility(row));
@@ -128,19 +128,19 @@ export function TemporalRangeEditor({row,expanded=false}:{row:CurveRow;expanded?
      <h3 className="mb-1 text-sm font-semibold">1. Linha do tempo de efeitos</h3>
      <p className="mb-3 text-xs text-muted-foreground">Preencha mínimo, máximo e unidade. Onset é tempo desde a administração; subida, pico e declínio são durações de fases. Campos desconhecidos permanecem vazios.</p>
      <div className="grid gap-2 lg:grid-cols-2">{CORE_EFFECT.map(renderField)}</div>
-     <div className="mt-2 grid gap-2 lg:grid-cols-2">{EXTRA_EFFECT.map(renderField)}</div>
+     <div className="mt-2 grid gap-2 lg:grid-cols-2">{(simple?["effect_duration"]:EXTRA_EFFECT).map(renderField)}</div>
    </section>
    <section>
      <h3 className="mb-1 text-sm font-semibold">2. Eliminação e uso repetido</h3>
-     <div className="grid gap-2 lg:grid-cols-2">{["half_life","steady_state"].map(renderField)}</div>
-     {enabled.steady_state&&<label className="mt-3 block text-xs">Fonte do estado de equilíbrio
+     <div className="grid gap-2 lg:grid-cols-2">{(simple?["half_life"]:["half_life","steady_state"]).map(renderField)}</div>
+     {!simple&&enabled.steady_state&&<label className="mt-3 block text-xs">Fonte do estado de equilíbrio
        <Input className="mt-1" value={draft.steady_state_source} onChange={e=>set({steady_state_source:e.target.value})} placeholder="Referência específica"/>
      </label>}
    </section>
    <section>
      <h3 className="mb-1 text-sm font-semibold">3. Farmacocinética plasmática</h3>
      <p className="mb-3 text-xs text-muted-foreground">Tmax não é pico subjetivo. Na via IV não há Tmax de absorção extravascular; não preencha um valor artificial.</p>
-     <div className="grid gap-2 lg:grid-cols-2">{CORE_PK.map(renderField)}</div>
+     <div className="grid gap-2 lg:grid-cols-2">{(simple?["tmax"]:CORE_PK).map(renderField)}</div>
    </section>
    <details className="rounded-lg border border-border/70 p-3">
      <summary className="cursor-pointer text-sm font-semibold">Fontes, limitações e notas técnicas</summary>
