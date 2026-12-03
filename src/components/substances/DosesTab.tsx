@@ -27,7 +27,7 @@ function Numeric({ label, value, onChange }: { label: string; value: number | nu
 }
 
 /** Editor de faixas por indicação, via e formulação, com fontes e sem inferências de dose. */
-export function DosesTab({ s, formulations }: { s: SubstanceRow; formulations: FormulationRow[] }) {
+export function DosesTab({ s, formulations, simple=false }: { simple?:boolean; s: SubstanceRow; formulations: FormulationRow[] }) {
   const mutate = useMutate();
   const initial = useMemo(() => doseProfilesOf(s.advanced), [s.id, s.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
   const [profiles, setProfiles] = useState<DoseProfile[]>(initial);
@@ -129,7 +129,7 @@ export function DosesTab({ s, formulations }: { s: SubstanceRow; formulations: F
           </div>
           {p.mode === "clinico" ? (
             <div className="mt-4 space-y-2"><div className="grid gap-3 sm:grid-cols-2">
-            {([["starting","Dose inicial"],["maintenance","Manutenção ou alvo"],["frequency","Frequência"],["titration","Titulação"],["maximum","Dose máxima e contexto"],["adjustments","Ajustes especiais"]] as const).map(([k,label])=><div className="rounded border p-2" key={k}><label>{label}<Input value={p[k]??""} onChange={e=>update(p.id,{[k]:e.target.value,schema_version:2,origins:{...p.origins,[k]:"Personalizado"}})}/></label>
+            {([["starting","Dose inicial"],["maintenance","Manutenção ou alvo"],["frequency","Frequência"],["titration","Titulação"],["maximum","Dose máxima e contexto"],["adjustments","Ajustes especiais"]] as const).filter(([k])=>!simple||["starting","maintenance","frequency","maximum"].includes(k)).map(([k,label])=><div className="rounded border p-2" key={k}><label>{label}<Input value={p[k]??""} onChange={e=>update(p.id,{[k]:e.target.value,schema_version:2,origins:{...p.origins,[k]:"Personalizado"}})}/></label>
             {!!p[k]&&<label>Origem<select value={p.origins?.[k]??"Não documentado"} onChange={e=>update(p.id,{origins:{...p.origins,[k]:e.target.value}})}>{["Documentado","Inferido","Personalizado","Não documentado"].map(v=><option key={v}>{v}</option>)}</select></label>}
             {p.origins?.[k]==="Inferido"&&<Input aria-label="Regra de inferência" value={p.rules?.[k]??""} onChange={e=>update(p.id,{rules:{...p.rules,[k]:e.target.value}})}/>}</div>)}</div>
             {[p.clinical_min,p.clinical_usual,p.clinical_max].some(v=>v!=null)&&<details><summary>Valores legados · origem não validada</summary><p>Mínima {p.clinical_min??"—"} · usual {p.clinical_usual??"—"} · máxima {p.clinical_max??"—"} {p.dose_unit}</p></details>}</div>

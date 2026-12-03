@@ -268,7 +268,7 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
         }
         if(mode!=="pk")for(const m of effects.filter(m=>m.doseId===d.id)){
           const phase=minutes<m.onset?"pré-início":minutes<m.comeUpEnd?"subida":minutes<=m.peakEnd?"pico / platô":minutes<=m.offsetEnd?"declínio":m.residualEnd!=null&&minutes<=m.residualEnd?"residual":"após o efeito";
-          result.push(label+m.effect+" · "+phase+(m.intensity>0?" · "+Math.round(pdValueAt(m,time)*100/m.intensity)+"% do pico modelado":""));
+          result.push(label+m.effect+" · "+phase+(m.key.startsWith("phase:")?" · cronologia ilustrativa":" · índice modelado "+Math.round(pdValueAt(m,time))+"/100 · potencial cadastrado "+m.intensity+"/100"));
         }
         return result.length?result:[label+"fase e intensidade sem estimativa"];
       })
@@ -447,7 +447,7 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
               <p className="mt-1 text-xs text-muted-foreground">{d.is_unknown_dose?"Dose desconhecida":(d.amount+" "+d.unit).trim()} · {fmtDateTime(d.at)} · {d.route||"via não informada"}</p>
               {(d.meal_context?.state || d.stomach_fullness) && <p className="text-xs">{[d.meal_context?.state,d.meal_context?.type,d.meal_context?.minutes_before && d.meal_context.minutes_before+" min antes",d.stomach_fullness && "Estômago: "+d.stomach_fullness].filter(Boolean).join(" · ")}</p>}
               <p className="mt-1 text-xs">Fase: <strong>{phase}</strong> · {relative==null?"sem % estimável":(relative>0 && relative<0.01 ? "<1" : String(Math.round(relative*100)))+"% do pico · "+(approx?"aproximação temporal":"modelo PK")}</p>
-              {effects.map(m=><p key={m.key} className="text-xs">{m.effect} · {elapsed<m.onset?"pré-início":elapsed<m.comeUpEnd?"subida":elapsed<=m.peakEnd?"pico / platô":elapsed<=m.offsetEnd?"declínio":"após o efeito"} · {Math.round(100*pdValueAt(m,cursorMs)/m.intensity)}% do índice temporal ilustrativo</p>)}
+              {effects.map(m=><p key={m.key} className="text-xs">{m.effect} · {elapsed<m.onset?"pré-início":elapsed<m.comeUpEnd?"subida":elapsed<=m.peakEnd?"pico / platô":elapsed<=m.offsetEnd?"declínio":"após o efeito"} · {m.key.startsWith("phase:")?"cronologia ilustrativa":"índice modelado "+Math.round(pdValueAt(m,cursorMs))+"/100 · potencial cadastrado "+m.intensity+"/100"}</p>)}
               {profile&&<details className="my-2 text-xs"><summary>Inspecionar cálculo relativo</summary>
               <p>{approx?"Aproximação temporal ilustrativa":"Primeira ordem normalizada"} · {profile.label} · {profile.route} · {profile.formulation}</p>
               <p>Tmax {profile.tmaxMin}–{profile.tmaxMax} min · meia-vida {profile.halfLifeMin}–{profile.halfLifeMax} min · Ka {profile.absorptionRatePerMinute??"não parametrizado"} min⁻¹.</p>

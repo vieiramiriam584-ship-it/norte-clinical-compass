@@ -151,8 +151,8 @@ export function buildPdModels(ws: Workspace, data: AppData, doseIds: string[], e
       const pd = (profile && pdProfiles.find(p=>p.effect_name===effect&&p.curve_profile_id===profile.id))
         ?? pdProfiles.find(p=>p.effect_name===effect&&!p.curve_profile_id);
       const ref = refEffects.find((e) => e.effect_name === effect);
-      const intensity = pd?.peak_intensity ?? ref?.intensity ?? 0;
-      if (!intensity) { unavailable.push({ doseId: id, effect, substanceName: substance.name, reason: "Intensidade de referência não documentada (0)." }); continue; }
+      const intensity = pd?.peak_intensity ?? ref?.intensity;
+      if (!intensity) { unavailable.push({ doseId: id, effect, substanceName: substance.name, reason: pd?.peak_intensity===0 ? "Potencial da apresentação registrado como 0/100." : "Intensidade de referência não documentada ou sem magnitude positiva." }); continue; }
       let phases: ReturnType<typeof phasesFromCurve> = null;
       let kind: PdModel["kind"] = "modelo_de_fases";
       let source = "";
