@@ -1,5 +1,5 @@
 import {PairStudy} from "./PairStudy";
-import { PairReview } from "./PairReview";
+import { ConfirmedInterpretation, PairReview } from "./PairReview";
 import type { AssessmentRow } from "@/lib/db/workspace";
 import { Badge } from "@/components/ui/badge";
 import { EmergencyBanner, Section, SeverityBadge } from "@/components/kit";
@@ -66,7 +66,7 @@ export function AssessmentView({ res, review }: { res: AssessmentResult; review?
           const b=res.participants.filter(x=>x.substance.id===pair.b);
           return <article key={pair.canonicalKey} className="rounded-md border border-border p-3">
             <h3 className="text-sm font-semibold">{pair.labelA} + {pair.labelB}</h3>
-            <PairStudy a={pair.labelA} b={pair.labelB}/>
+            {review && <ConfirmedInterpretation {...review} findingKey={pair.canonicalKey} exposures={[...pair.exposuresA,...pair.exposuresB]}/>}<PairStudy a={pair.labelA} b={pair.labelB}/>
             {review && <PairReview key={[review.patientId,...pair.exposuresA,...pair.exposuresB].join(":")} findingKey={pair.canonicalKey} title={pair.labelA+" + "+pair.labelB} exposures={[...pair.exposuresA,...pair.exposuresB]} original={pair} context={[pair.evidence,pair.temporal.status,"menor intervalo "+pair.temporal.intervalMin+" min",...pair.rules.map(r=>r.type+" · "+r.evidenceQuality),...pair.mechanisms,...pair.opposing].join(" · ")} {...review} time={res.referenceTime} version={res.engineVersion}/> }
             <p className="mt-1 text-xs text-muted-foreground">Menor intervalo entre administrações registrado: {Math.round(pair.temporal.intervalMin)} min · {pair.temporal.status}. A coincidência temporal não estima exposição sistêmica nem risco absoluto.</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">{[a,b].map((group,i)=><div key={i} className="rounded border border-border/50 p-2">

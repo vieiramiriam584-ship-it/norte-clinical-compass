@@ -12,6 +12,24 @@ export function splitExplanation(text: string) {
     : { conclusion:text.trim(), reason:"" };
 }
 
+export function pairReviewHistory(assessments:AssessmentRow[],patientId:string,findingKey:string,exposures:string[]) {
+  const doseIds=[...new Set(exposures)].sort();
+  return assessments.filter(a=>{
+    const s=a.snapshot;
+    return s && typeof s==="object" && !Array.isArray(s) && s.patient_id===patientId &&
+      s.review_pair===findingKey && [...a.dose_entry_ids].sort().join(",")===doseIds.join(",");
+  }).sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id));
+}
+
+export function ConfirmedInterpretation({assessments,patientId,findingKey,exposures}:{assessments:AssessmentRow[];patientId:string;findingKey:string;exposures:string[]}) {
+  const last=pairReviewHistory(assessments,patientId,findingKey,exposures)[0];
+  if(!last)return null;
+  const details=last.findings;
+  if(details && typeof details==="object" && !Array.isArray(details) && details.restored===true)return null;
+  return <div className="my-2 rounded-md border-l-2 border-primary bg-muted p-2"><strong>Interpretação clínica confirmada</strong><p>{last.note}</p>
+    <small>Para estas administrações · {fmtDateTime(last.reference_time??last.created_at)}</small></div>;
+}
+
 export function PairReview({findingKey, title, exposures, original, context, patientId, assessments, time, version}:{
   findingKey:string; title:string; exposures:string[]; original:unknown; context?:string; patientId:string; assessments:AssessmentRow[]; time:number; version:string;
 }) {
@@ -24,11 +42,7 @@ export function PairReview({findingKey, title, exposures, original, context, pat
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const doseIds = [...new Set(exposures)].sort();
-  const history = assessments.filter(a=>{
-    const s=a.snapshot;
-    return s && typeof s==="object" && !Array.isArray(s) && s.patient_id===patientId &&
-      s.review_pair===findingKey && [...a.dose_entry_ids].sort().join(",")===doseIds.join(",");
-  }).sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id));
+  const history = pairReviewHistory(assessments, patientId, findingKey, doseIds);
   const last=history[0];
   async function interpret() {
     setBusy(true);setError("");

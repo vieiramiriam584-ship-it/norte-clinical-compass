@@ -2,7 +2,7 @@ import {PairStudy} from "./PairStudy";
 import type {AssessmentResult} from "@/lib/engine/interactions";
 import type {AssessmentRow} from "@/lib/db/workspace";
 import {fmtDateTime} from "@/lib/format";
-import {PairReview} from "./PairReview";
+import {ConfirmedInterpretation,PairReview} from "./PairReview";
 
 export function InteractionOverview({result,patientId,assessments}:{result:AssessmentResult;patientId?:string;assessments:AssessmentRow[]}) {
   const ordered=[...result.pairs].sort((a,b)=>Number(!!b.rules.length)-Number(!!a.rules.length));
@@ -14,7 +14,7 @@ export function InteractionOverview({result,patientId,assessments}:{result:Asses
     {result.emergency.map(message=><p key={message} className="rounded border border-destructive p-2">{message}</p>)}
     {!ordered.length&&<p className="text-sm">Ainda não há duas substâncias identificadas para comparar neste horário.</p>}
     {ordered.map(pair=><article key={pair.canonicalKey} className="rounded-lg border p-3 text-sm">
-      <strong>{pair.labelA} + {pair.labelB}</strong><PairStudy a={pair.labelA} b={pair.labelB}/>
+      <strong>{pair.labelA} + {pair.labelB}</strong>{patientId && <ConfirmedInterpretation patientId={patientId} assessments={assessments} findingKey={pair.canonicalKey} exposures={[...pair.exposuresA,...pair.exposuresB]}/>}<PairStudy a={pair.labelA} b={pair.labelB}/>
       <p className="my-1 text-xs text-muted-foreground">{pair.rules.length?"Regra farmacológica":pair.evidence==="mecanistica"?"Hipótese mecanística":"Evidência insuficiente"} · Sobreposição temporal: {pair.temporal.status}</p>
       {pair.rules.map(rule=><div key={rule.id} className="mt-2"><strong>{rule.type} · {rule.severityLabel}</strong><p>{rule.possibleHarms||rule.mechanism}</p>{rule.source&&<details><summary>Fonte e evidência</summary><p>{rule.source} · {rule.evidenceQuality||rule.evidence}</p></details>}</div>)}
       {!pair.rules.length&&<p>{[...pair.mechanisms,...pair.additive,...pair.opposing].join(" · ")||"Sem regra específica para este par no catálogo consultado."}</p>}
