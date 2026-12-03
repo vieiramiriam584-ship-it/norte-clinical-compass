@@ -48,7 +48,7 @@ export function readTreatmentSelection(value:unknown):TreatmentSelection|null{
  if(selected.medicationId!==null&&selected.medicationId!==undefined&&typeof selected.medicationId!=="string")return null;
  return {version:1,patientId:selected.patientId,mode:selected.mode as TreatmentSelection["mode"],medicationId:typeof selected.medicationId==="string"?selected.medicationId:null,note:typeof selected.note==="string"?selected.note:""};
 }
-export function withTreatmentSelection(value:unknown,selection:TreatmentSelection){return {...record(value),treatment:{...selection}};}
+export function withTreatmentSelection(value:unknown,selection:TreatmentSelection):Record<string,unknown>&{treatment:TreatmentSelection}{return {...record(value),treatment:{...selection}};}
 function identity(dose:TreatmentDose,m:TreatmentMedication){
  if(dose.substance_id&&m.substance_id)return dose.substance_id===m.substance_id;
  return Boolean(norm(dose.substance_name))&&norm(dose.substance_name)===norm(m.medication_name);
