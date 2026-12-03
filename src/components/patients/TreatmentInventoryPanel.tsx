@@ -1,25 +1,21 @@
-import {MedicationGoals} from "./MedicationGoals";
-import {Link} from "@tanstack/react-router";
 import {useState} from "react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
-import {Textarea} from "@/components/ui/textarea";
-import {Badge} from "@/components/ui/badge";
 import {PatientTargets} from "./PatientTargets";
 import {MedicationOrderEditor} from "./MedicationOrderEditor";
-import {DoseDialog} from "@/components/doses/DoseDialog";
-import {recentTreatmentDays,totalForDay,treatmentStreak} from "@/lib/patients/regimen";
+import {TreatmentMedicationCard} from "./TreatmentMedicationCard";
 import {Section} from "@/components/kit";
 import type {Workspace} from "@/lib/db/workspace";
-import {createInventoryLot,medicationStockTotal,moveInventory,stockBalance,
-  setMedicationStatus,useMedicationInventory,useMedicationInventoryMutate} from "@/lib/db/medication-inventory";
+import {createInventoryLot,moveInventory,stockBalance,
+  useMedicationInventory,useMedicationInventoryMutate} from "@/lib/db/medication-inventory";
 import {STOCK_UNITS,stockQuantityError} from "@/lib/patients/treatment-inputs";
 
 const fmt=(n:number)=>n.toLocaleString("pt-BR",{maximumFractionDigits:3});
 export function TreatmentInventoryPanel({patientId,ws,diagnoses}:{patientId:string;ws:Workspace;diagnoses:string[]}){
  const q=useMedicationInventory(patientId),run=useMedicationInventoryMutate(patientId);
  const [editing,setEditing]=useState<string|null>(null);
+ const [goalEditing,setGoalEditing]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
  const [lotFor,setLotFor]=useState("");
  const [lotCode,setLotCode]=useState("");
@@ -32,6 +28,7 @@ export function TreatmentInventoryPanel({patientId,ws,diagnoses}:{patientId:stri
  const [moveKind,setMoveKind]=useState("entrada");
  const [moveNote,setMoveNote]=useState("");
  const [showInactive,setShowInactive]=useState(false);
+ const [search,setSearch]=useState("");
  const data=q.data;
  const makeLot=async()=>{
   const qty=Number(opening.replace(",", ".")),limit=threshold?Number(threshold.replace(",",".")):0;
@@ -62,78 +59,32 @@ export function TreatmentInventoryPanel({patientId,ws,diagnoses}:{patientId:stri
    setMoveQty("");setMoveNote("");toast.success("Movimentação salva no histórico de estoque.");
   }catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
  };
- const meds=(data?.medications??[]).filter(m=>showInactive||m.status!=="encerrado");
+ const allMedications=data?.medications??[];
+ const meds=allMedications.filter(m=>(showInactive||m.status==="ativo")&&[m.medication_name,m.formulation,m.indication].join(" ").toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR")));
  const lots=data?.lots??[],movements=data?.movements??[];
- return <Section title="Tratamento e estoque" description="Tratamentos por paciente, vinculados a uma ficha farmacológica. Estoque por lote com entradas e saídas explícitas e histórico auditável.">
+ return <Section title="Tratamentos e medicamentos" description="Edite o esquema planejado e confira as doses efetivamente registradas. As exposições são relacionadas ao tratamento pela identidade, apresentação, via e vigência; diferenças ficam disponíveis para revisão.">
   {q.isLoading?<p className="text-sm text-muted-foreground">Carregando medicamentos do paciente…</p>:
   q.error?<p role="alert" className="text-sm text-destructive">{String(q.error)}</p>:
   <>
    <PatientTargets key={patientId} ws={ws} id={patientId}/>
-   {editing==="new" ? <MedicationOrderEditor patientId={patientId} ws={ws} diagnoses={diagnoses} close={()=>setEditing(null)}/> : <Button onClick={()=>setEditing("new")}>Adicionar medicamento</Button>}
+   <div className="my-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
+    <span>{allMedications.filter(m=>m.status==="ativo").length} ativo(s)</span>
+    <span>· {allMedications.filter(m=>m.status==="pausado").length} pausado(s)</span>
+    <span>· {allMedications.filter(m=>m.status==="encerrado").length} encerrado(s)</span>
+   </div>
+   {editing==="new" ? <MedicationOrderEditor key={"new:"+patientId} patientId={patientId} ws={ws} diagnoses={diagnoses} close={()=>setEditing(null)}/>
+    : <Button disabled={Boolean(editing||goalEditing)} onClick={()=>setEditing("new")}>Adicionar medicamento</Button>}
    <div className="mt-4 space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Medicamentos e saldo</h3><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={showInactive} onChange={e=>setShowInactive(e.target.checked)}/>Mostrar encerrados</label></div>
-    {meds.length===0?<p className="text-sm text-muted-foreground">Nenhum medicamento associado a este paciente. As fichas da biblioteca não constituem prescrições.</p>:meds.map(m=>{
-     const balances=medicationStockTotal(m.id,lots,movements);
-     const ambiguous = meds.some(other => other.id !== m.id && other.status === "ativo" &&
-       other.substance_id === m.substance_id && other.route === m.route && other.formulation === m.formulation);
-     const streak = !ambiguous && m.status === "ativo" ? treatmentStreak(ws.doses, m, m.regimen ?? {}) : null;
-     return <article className="rounded-xl border border-border bg-card p-3" key={m.id}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-       <div><h4 className="font-semibold">{m.medication_name}</h4><p className="text-xs text-muted-foreground">{m.formulation||"Formulação não informada"} · {m.route||"via não informada"}</p>{m.substance_id&&<Link to="/substancias/$id" params={{id:m.substance_id}} className="mt-1 inline-block text-xs underline">Abrir farmacologia integrada →</Link>}</div>
-       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" onClick={()=>setEditing(m.id)}>Editar tratamento</Button>
-        <Badge variant="outline">{m.status}</Badge>
-        <select aria-label={"Status do tratamento para "+m.medication_name} value={m.status}
-         className="h-8 rounded border border-input bg-background px-1 text-xs" onChange={async e=>{
-          try{await run(()=>setMedicationStatus(m.id,e.target.value as "ativo"|"pausado"|"encerrado"));toast.success("Status atualizado.");}catch(err){toast.error((err as Error).message)}
-         }}>
-         <option value="ativo">Ativo</option><option value="pausado">Pausado</option><option value="encerrado">Encerrado</option>
-        </select>
-       </div>
-      </div>
-      {m.status === "ativo" && !streak && <p className="mt-2 text-xs text-muted-foreground">{ambiguous ? "Sequência indisponível enquanto houver prescrições iguais ativas." : "Para acompanhar dias seguidos, confirme a dose e o número de tomadas diárias no tratamento."}</p>}
-      {streak && <div className="my-3 flex flex-wrap items-baseline gap-x-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2" aria-live="polite">
-        <strong className="text-sm text-primary">{streak.daysInRow === 1 ? "1 dia seguido" : streak.daysInRow + " dias seguidos"}</strong>
-        <span className="text-xs text-muted-foreground">{streak.todayComplete ? "Registros de hoje completos" : streak.daysInRow ? "Sequência até ontem" : "Aguardando um dia completo"} · conforme dose e frequência do esquema atual</span>
-      </div>}
-      {editing!==m.id&&<MedicationGoals m={m} ws={ws} diagnoses={diagnoses}/>}
-      {editing===m.id && <MedicationOrderEditor key={m.id} medication={m} patientId={patientId} ws={ws} diagnoses={diagnoses} close={()=>setEditing(null)}/>}
-      {m.regimen?.amount && <div className="my-2 space-y-1 text-sm">
-        <p>{m.regimen.strength} {m.regimen.unit} por unidade · {m.regimen.amount} {m.regimen.unit} por tomada · {m.regimen.time || "horário livre de registro"}</p>
-        <p>{m.start_date} — {m.regimen.continuous?"uso contínuo":m.end_date} · {m.regimen.diagnoses?.join(", ")}</p>
-        <p>Tolerância clínica · {m.regimen.tolerance}</p>
-        {m.regimen.reviews?.map(v=><p className="text-xs" key={v.at}>{new Date(v.at).toLocaleDateString("pt-BR")} · {v.level}</p>)}
-        {m.status==="ativo" && (()=>{const unit=m.regimen.unit??"",day=totalForDay(ws.doses,m,unit);
-          const overlapping=ambiguous;
-          const limit=overlapping?0:Number(m.regimen.amount)*Number(m.regimen.dailyFrequency);
-          return <p>Hoje · {day.count} registro(s) · {day.total} {unit} comparáveis{day.unknown?" · "+day.unknown+" registro(s) com dose ou apresentação a conferir":""}
-          {overlapping?" · prescrições simultâneas: reconciliação necessária":""}
-          {day.validDate && limit>0 ? " · prescrito "+limit+" "+unit+"/dia":""}
-          {day.validDate && limit>0 && day.total>limit && <strong> · Acima do prescrito. Revisar exposições e tolerância.</strong>}</p>;})()}
-      </div>}
-      {m.regimen?.amount && <details className="my-2 text-sm"><summary>Exposição nos últimos sete dias</summary>
-        {recentTreatmentDays(ws.doses,m,m.regimen.unit??"").map(d=><p key={d.date}>{d.date} · {d.count} tomada(s) registrada(s) · {d.total} {m.regimen?.unit} comparáveis{d.unknown?" · registros incompletos: "+d.unknown:""}</p>)}
-        <small>A graduação da tolerância pode ser revista em Editar tratamento. Dias sem registro não comprovam interrupção.</small>
-      </details>}
-      {m.status==="ativo" && m.regimen?.amount && <DoseDialog ws={ws} preset={{substance_id:m.substance_id,substance_name:m.medication_name,amount:m.regimen.amount,unit:m.regimen.unit,route:m.route,formulation:m.formulation,formulation_id:ws.formulations.find(f=>f.substance_id===m.substance_id&&f.label===m.formulation&&f.route===m.route)?.id??null,is_background_med:m.regimen.continuous}} trigger={<Button variant="outline" size="sm">Registrar tomada desta prescrição</Button>}/>}
-      {m.indication&&<p className="mt-1 text-sm">Indicação informada: {m.indication}</p>}
-      {(m.prescribed_dose||m.frequency)&&<p className="mt-1 text-xs text-muted-foreground">Prescrição registrada: {[m.prescribed_dose,m.frequency].filter(Boolean).join(" · ")}</p>}
-      {m.prescriber&&<p className="mt-1 text-xs text-muted-foreground">Fonte: {m.prescriber}</p>}
-      {m.notes&&<p className="mt-1 text-xs text-muted-foreground">{m.notes}</p>}
-      {balances.length===0?<p className="mt-2 text-xs text-muted-foreground">Estoque ainda não registrado.</p>:
-      <div className="mt-2 space-y-1">{balances.map(({lot,balance})=>{
-       const expired=lot.expiry_date&&lot.expiry_date<new Date().toISOString().slice(0,10);
-       const low=balance<=Number(lot.low_stock_threshold);
-       return <div key={lot.id} className="flex flex-wrap justify-between gap-2 rounded-md border border-border/60 p-2 text-xs">
-        <span>{lot.lot_code||"Lote sem código"}{lot.expiry_date?" · vence "+lot.expiry_date:""}</span>
-        <span className="font-semibold">{fmt(balance)} {lot.unit}</span>
-        {expired&&<Badge variant="destructive">Vencido</Badge>}
-        {low&&<Badge variant="outline">Estoque baixo</Badge>}
-       </div>;
-      })}</div>}
-      <Button className="mt-3" size="sm" variant="outline" onClick={()=>setLotFor(m.id)}>+ Adicionar lote</Button>
-     </article>;
-    })}
+    <div className="flex flex-wrap items-end justify-between gap-3">
+     <label className="text-sm">Buscar tratamento<Input disabled={Boolean(editing||goalEditing)} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Medicamento, apresentação ou finalidade"/></label>
+     <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={Boolean(editing||goalEditing)} checked={showInactive} onChange={e=>setShowInactive(e.target.checked)}/>Mostrar pausados e encerrados</label>
+    </div>
+    {meds.length===0?<p className="text-sm text-muted-foreground">{allMedications.length ? "Nenhum tratamento corresponde aos filtros atuais." : "Nenhum medicamento associado a este paciente. Adicione o tratamento para organizar o planejado e os registros."}</p>
+     : meds.map(m=><TreatmentMedicationCard key={patientId+":"+m.id} medication={m} medications={allMedications}
+       patientId={patientId} ws={ws} diagnoses={diagnoses} lots={lots} movements={movements}
+       editing={editing===m.id} anotherEditing={Boolean((editing||goalEditing)&&(editing||goalEditing)!==m.id)}
+       onEdit={()=>setEditing(m.id)} closeEditor={()=>setEditing(null)} onAddLot={()=>setLotFor(m.id)}
+       onGoalsEditingChange={value=>setGoalEditing(value?m.id:null)}/>)}
    </div>
    {lotFor&&<div className="mt-4 rounded-xl border border-border bg-card p-4">
     <h3 className="font-semibold">Novo lote · {data?.medications.find(m=>m.id===lotFor)?.medication_name}</h3>
@@ -160,7 +111,7 @@ export function TreatmentInventoryPanel({patientId,ws,diagnoses}:{patientId:stri
     </div>
     <Button className="mt-3" disabled={busy||!moveLot||!moveQty} onClick={()=>void move()}>Confirmar movimentação</Button>
    </div>}
-   <p className="mt-3 text-xs text-muted-foreground">Em pacientes com risco de ingestão impulsiva ou suicidabilidade, documente a guarda em local trancado e o responsável pelo acesso no plano de segurança. Saldo de estoque não comprova adesão nem consumo.</p>
+   <p className="mt-3 text-xs text-muted-foreground">Saldo de estoque não comprova adesão nem consumo. Cada exposição pode ser conferida e corrigida no registro de origem.</p>
   </>}
  </Section>;
 }

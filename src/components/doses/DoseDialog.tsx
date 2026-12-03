@@ -1,7 +1,9 @@
 import { productSpecOf, convertProductDose } from "@/lib/pharma/product-spec";
 import { recordPatientDose } from "@/lib/db/record-patient-dose";
 import type { Json } from "@/integrations/supabase/types";
-import { requireAccountPatient } from "@/lib/db/account-patient";
+import { requireAccountPatient, useAccountPatient } from "@/lib/db/account-patient";
+import { useMedicationInventory } from "@/lib/db/medication-inventory";
+import { matchTreatmentExposure, readTreatmentSelection, withTreatmentSelection, type TreatmentSelection } from "@/lib/engine/treatment-exposure";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, ListInput } from "@/components/kit";
-import { updateRow, useMutate, type DoseRow, type Workspace } from "@/lib/db/workspace";
+import { updateRow, useMutate, type DoseRow, type MealContext, type Workspace } from "@/lib/db/workspace";
 import { DATA_NATURES, normalize, ROUTES, UNITS } from "@/lib/domain";
 import { fromLocalInput, localTimeZone, toLocalInput } from "@/lib/format";
 import { calculateAlcoholEthanol, isAlcoholSubstance } from "@/lib/pharma/alcohol";
@@ -19,13 +21,16 @@ import { doseRowToLog, substanceRowToLegacy } from "@/lib/db/adapter";
 import { matchVisualCurveProfile } from "@/lib/pharma/curve-engine";
 import { configuredEffectWindow } from "@/lib/engine/effect-window";
 import { visualPkProxyForDose } from "@/lib/engine/visual-pk-proxy";
-import { resolveSubstanceForExposure, preferredExposureUnit, routeFormulationChoice, canonicalExposureRoute, exposureFormulationLabel, isMethylphenidate } from "@/lib/pharma/dose-selection";
+import { resolveSubstanceForExposure, preferredExposureUnit, canonicalExposureRoute, exposureFormulationLabel, isMethylphenidate } from "@/lib/pharma/dose-selection";
 import { assignDose, usePatientWorkspace, usePatientMutate } from "@/lib/db/patients";
 import { withCocaineReference } from "@/lib/pharma/cocaine-reference";
 import { classifyDocumentaryDose } from "@/lib/pharma/dose-band";
 import { cocaineSampleMetadata, exposureMetadata, formatCocaineExposure, INTENSITY_OPTIONS, isCocaineName, parsePercent, type PurityStatus, type ReportedIntensity } from "@/lib/pharma/cocaine-exposure";
 
 type Draft = Partial<DoseRow>;
+const stableJson=(value:unknown)=>JSON.stringify(value,(_key,item)=>item&&typeof item==="object"&&!Array.isArray(item)?Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b))):item);
+const contextPersisted=(actual:MealContext|undefined,expected:MealContext)=>
+  stableJson(actual?.treatment)===stableJson(expected.treatment)&&stableJson(actual?.exposure_observations)===stableJson(expected.exposure_observations);
 const blank = (): Draft => ({
   substance_id: null, substance_name: "", amount: "", unit: "mg", formulation: "", route: "Oral", at: new Date().toISOString(),
   context: "", notes: "", effects: "", symptoms: "", tolerance_context: "", is_dose_estimate: false, is_unknown_dose: false,
@@ -36,6 +41,8 @@ const blank = (): Draft => ({
 /** Formulário de exposição. Nunca pré-preenche nem sugere quantidade. */
 export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId }: { ws: Workspace; dose?: DoseRow | null; trigger: ReactNode; onSaved?: (d: DoseRow, patientId?: string | null) => void; preset?: Draft; presetPatientId?: string }) {
   const requestId=useRef("");
+  const saveLock=useRef(false),draftPatientId=useRef<string|null>(null);
+  const originalDose=useRef<DoseRow|null>(null);
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<Draft>(blank());
@@ -44,26 +51,39 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const [purityStatus,setPurityStatus] = useState<PurityStatus>("unknown");
   const [purityInput,setPurityInput] = useState("");
   const [reportedIntensity,setReportedIntensity] = useState<ReportedIntensity>("");
+  const [treatmentMode,setTreatmentMode]=useState<TreatmentSelection["mode"]>("auto");
+  const [manualTreatment,setManualTreatment]=useState("");
+  const [treatmentNote,setTreatmentNote]=useState("");
+  const [pendingMetadata,setPendingMetadata]=useState<{doseId:string;patientId:string;mealContext:MealContext;updatedAt:string|null}|null>(null);
   const pq=usePatientWorkspace();
+  const account=useAccountPatient();
+  const inventory=useMedicationInventory(account.patient?.id??"");
   const patientMutate=usePatientMutate();
 
   const mutate = useMutate();
-  useEffect(() => { if (open) {
+  useEffect(() => { if (open&&!pendingMetadata) {
     requestId.current=crypto.randomUUID();
+    draftPatientId.current=account.patient?.id??presetPatientId??null;
+    originalDose.current=dose?{...dose}:null;
     setV(dose ? { ...dose } : { ...blank(), ...preset });
-    const prior=exposureMetadata(dose?.effective_dose ?? preset?.effective_dose);
+    const prior=exposureMetadata(dose?.effective_dose ?? preset?.effective_dose,dose?.meal_context??preset?.meal_context);
     setSampleGrade(prior.cocaine?.grade ?? "Composição não informada");
     setPurityStatus(prior.cocaine?.purityStatus ?? "unknown");
     setPurityInput(prior.cocaine?.purityPercent == null ? "" : String(prior.cocaine.purityPercent));
     setReportedIntensity(prior.perceivedIntensity ?? "");
+    const treatment=readTreatmentSelection(dose?.meal_context??preset?.meal_context)??readTreatmentSelection(dose?.effective_dose??preset?.effective_dose);
+    setTreatmentMode(treatment?.mode??"auto");
+    setManualTreatment(treatment?.mode==="manual"?treatment.medicationId??"":"");
+    setTreatmentNote(treatment?.note??"");
     setReason("");
   } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (p: Draft) => setV((x) => ({ ...x, ...p }));
   const sub = ws.substances.find((s) => s.id === v.substance_id);
   const forms = ws.formulations.filter((f) => f.substance_id === v.substance_id);
   const selectedProduct=forms.find(f=>f.id===v.formulation_id);
-  const historical=dose?.product_snapshot as {product_spec?:unknown}|null;
-  const product=productSpecOf(dose?historical?.product_spec:selectedProduct?.product_spec);
+  const historical=v.product_snapshot as {product_spec?:unknown}|null;
+  const identityLocked=Boolean(originalDose.current?.product_snapshot);
+  const product=productSpecOf(historical?.product_spec??(!originalDose.current?selectedProduct?.product_spec:undefined));
   const mass=Number(String(v.amount??"").replace(",","."));
   const unit=product.kind==="liquido"?"mL":"unidades";
   const conversion=v.unit&&mass>0?convertProductDose(product,mass,v.unit,["mg","g","µg","mcg"].includes(v.unit)?unit:"mg"):null;
@@ -79,6 +99,11 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const doseCategory = classifyDocumentaryDose(String(v.amount??""),String(v.unit??""),String(v.route??""),v.formulation_id??null,sub?.advanced);
   const alcohol = isAlcoholSubstance(sub?.name ?? v.substance_name);
   const ethanol = alcohol ? calculateAlcoholEthanol(v.alcohol_consumed_volume_ml ?? null, v.alcohol_abv_percent ?? null) : null;
+  const selection:TreatmentSelection={version:1,patientId:account.patient?.id??"",mode:treatmentMode,medicationId:treatmentMode==="manual"?manualTreatment||null:null,note:treatmentNote.trim()};
+  const treatmentMatch=matchTreatmentExposure({...v,meal_context:withTreatmentSelection(v.meal_context,selection)},inventory.data?.medications??[],{
+    patientId:account.patient?.id??"",formulations:ws.formulations,now:new Date(),timeZone:localTimeZone(),
+  });
+  const recognizedTreatment=inventory.data?.medications.find(m=>m.id===treatmentMatch.medicationId);
 
   const pickSubstance = (text: string) => {
     const resolved = resolveSubstanceForExposure(ws, text);
@@ -91,6 +116,25 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
     if(resolved.ambiguity)toast.error("Há múltiplas fichas ativas equivalentes. Selecione uma sem ambiguidade no cadastro.");
   };
   const save = async () => {
+    if(saveLock.current||saving)return;
+    if(pendingMetadata){
+      saveLock.current=true;setSaving(true);
+      try{
+        const active=await requireAccountPatient();
+        if(active.id!==pendingMetadata.patientId)throw new Error("Volte ao prontuário original para concluir este registro.");
+        if(!pendingMetadata.updatedAt)throw new Error("A exposição foi salva sem uma revisão verificável. Abra o registro salvo para revisar seu contexto.");
+        const confirmed=await mutate(()=>updateRow("dose_entries",pendingMetadata.doseId,{meal_context:pendingMetadata.mealContext},pendingMetadata.updatedAt!));
+        if(!contextPersisted((confirmed as DoseRow).meal_context,pendingMetadata.mealContext))throw new Error("O contexto não foi confirmado no registro salvo. Reabra a exposição para revisar.");
+        setPendingMetadata(null);setOpen(false);toast.success("Contexto do tratamento salvo na exposição existente.");onSaved?.(confirmed as DoseRow,active.id);
+      }catch(e){toast.error((e as Error).message);}finally{saveLock.current=false;setSaving(false);}
+      return;
+    }
+    if(!draftPatientId.current||draftPatientId.current!==account.patient?.id){toast.error("O prontuário mudou. Feche e reabra a exposição antes de salvar.");return;}
+    if(originalDose.current&&!originalDose.current.updated_at){toast.error("A revisão da exposição está indisponível. Reabra o registro antes de editar.");return;}
+    if(identityLocked&&(v.substance_id!==originalDose.current?.substance_id||v.formulation_id!==originalDose.current?.formulation_id||v.formulation!==originalDose.current?.formulation)){
+      toast.error("A identidade histórica do produto deve ser preservada. A via pode ser corrigida sem substituir o produto.");return;
+    }
+    if(treatmentMode==="manual"&&(inventory.isLoading||inventory.isError||!inventory.data?.medications.some(m=>m.id===manualTreatment&&m.patient_id===draftPatientId.current))){toast.error("Escolha um tratamento disponível neste prontuário ou use o reconhecimento automático.");return;}
     if (!String(v.substance_name ?? "").trim()) { toast.error("Informe a substância."); return; }
     if (!v.is_unknown_dose && !String(v.amount ?? "").trim()) { toast.error("Informe a quantidade ou marque 'quantidade desconhecida'."); return; }
     if ([v.meal_context?.caffeine_mg,v.meal_context?.caffeine_minutes].some(n=>n && (!Number.isFinite(Number(n)) || Number(n)<0))) {toast.error("Confira a dose e o intervalo da cafeína.");return;}
@@ -99,42 +143,53 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
     }
     const errs = validateExposure(doseRowToLog({ ...blank(), ...v } as DoseRow));
     if (errs.length) { toast.error(errs.join(" ")); return; }
-    const existingDoseMeta = v.effective_dose && typeof v.effective_dose==="object" && !Array.isArray(v.effective_dose)
-      ? {...v.effective_dose} : {};
-    if ("cocaine" in existingDoseMeta) delete existingDoseMeta.cocaine;
-    const hasNewMetadata = cocaine || Boolean(reportedIntensity);
-    const effectiveDose = hasNewMetadata
-      ? { ...existingDoseMeta, perceivedIntensity:reportedIntensity,
-          ...(cocaine ? { cocaine:cocaineSampleMetadata(
-            v.is_unknown_dose ? "" : String(v.amount??""), String(v.unit??""), sampleGrade, purityStatus, purityInput,
-          ) } : {}) }
-      : v.effective_dose ?? null;
+    const priorObservations=v.meal_context?.exposure_observations;
+    const observations:Record<string,Json|undefined>=priorObservations&&typeof priorObservations==="object"&&!Array.isArray(priorObservations)?{...priorObservations}:{};
+    delete observations.cocaine;
+    const mealContext:MealContext={...v.meal_context,
+      treatment:{...selection,medicationId:treatmentMode==="manual"?manualTreatment:treatmentMode==="auto"?treatmentMatch.medicationId:null},
+      exposure_observations:{...observations,version:1,perceivedIntensity:reportedIntensity,
+        ...(cocaine?{cocaine:cocaineSampleMetadata(v.is_unknown_dose?"":String(v.amount??""),String(v.unit??""),sampleGrade,purityStatus,purityInput)}:{})} as unknown as Json,
+    };
     const payload: Draft = {
       ...v, amount: v.is_unknown_dose ? "" : String(v.amount ?? "").trim(), timezone: localTimeZone(),
-      effective_dose:effectiveDose as unknown as Json,
+      meal_context:mealContext,
       alcohol_pure_ethanol_ml: ethanol?.ethanolML ?? null, alcohol_ethanol_grams: ethanol?.ethanolGrams ?? (alcohol ? null : v.alcohol_ethanol_grams ?? null),
     };
-    for (const k of ["id", "user_id", "created_at", "updated_at"] as const) delete payload[k];
-    if (dose) payload.change_reason = reason || null;
-    if (saving) return;
+    for (const k of ["id", "user_id", "created_at", "updated_at", "effective_dose", "product_snapshot"] as const) delete payload[k];
+    if (originalDose.current) payload.change_reason = reason || null;
+    saveLock.current=true;
     setSaving(true);
 
     try {
       const { id: patientChoice } = await requireAccountPatient();
+      if(draftPatientId.current!==patientChoice)throw new Error("O prontuário mudou. Reabra a exposição no perfil correto.");
       if (presetPatientId && presetPatientId !== patientChoice) throw new Error("Perfil indisponível.");
-      payload.session_id = dose?.session_id ?? preset?.session_id ?? null;
-      if (!dose) {
+      const priorLink=originalDose.current?pq.data?.exposures.find(link=>link.dose_entry_id===originalDose.current!.id):null;
+      if(priorLink&&priorLink.patient_id!==patientChoice)throw new Error("Esta exposição pertence a outro prontuário.");
+      payload.session_id = originalDose.current?.session_id ?? preset?.session_id ?? null;
+      if (!originalDose.current) {
         const saved = await mutate(()=>patientMutate(async()=>{
           return recordPatientDose(patientChoice,requestId.current,payload);
         }));
-        // A função RPC anterior ao upgrade ignora effective_dose na whitelist.
-        // Atualização idempotente sob RLS preserva pureza/grau sem quebrar o vínculo clínico.
-        const confirmed = hasNewMetadata ? await mutate(() => updateRow("dose_entries",saved.id,{
-          effective_dose:effectiveDose as unknown as Json,
-        })) : saved;
+        // The RPC persists meal_context atomically. effective_dose belongs to the server calculation.
+        // A legacy RPC that omits context is recoverable only against the returned row revision.
+        let confirmed=saved;
+        if(!contextPersisted(saved.meal_context,mealContext)){
+          setPendingMetadata({doseId:saved.id,patientId:patientChoice,mealContext,updatedAt:saved.updated_at||null});
+          if(!saved.updated_at)throw new Error("A exposição foi salva sem uma revisão verificável. Abra o registro salvo para revisar seu contexto.");
+          confirmed=await mutate(()=>updateRow("dose_entries",saved.id,{meal_context:mealContext},saved.updated_at)) as DoseRow;
+          if(!contextPersisted(confirmed.meal_context,mealContext))throw new Error("O contexto não foi confirmado no registro salvo. Reabra a exposição para revisar.");
+        }
+        setPendingMetadata(null);
         toast.success("Exposição registrada no prontuário.");setOpen(false);onSaved?.(confirmed as DoseRow,patientChoice);return;
       }
-      const saved = await mutate(() => updateRow("dose_entries", dose.id, payload));
+      const editing=originalDose.current;
+      const saved = await mutate(() => updateRow("dose_entries", editing.id, payload,editing.updated_at));
+      if(!contextPersisted((saved as DoseRow).meal_context,mealContext)){
+        setPendingMetadata({doseId:saved.id,patientId:patientChoice,mealContext,updatedAt:saved.updated_at||null});
+        throw new Error("A exposição foi atualizada, mas o contexto não foi confirmado. Revise antes de concluir.");
+      }
       if(patientChoice && !pq.data?.exposures.some(x=>x.dose_entry_id===saved.id)) {
         try {
           await patientMutate(()=>assignDose(patientChoice,saved.id));
@@ -149,19 +204,20 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
+      saveLock.current=false;
       setSaving(false);
     }
   };
   const compat = curves.filter((c) => (!v.route || normalize(c.route) === normalize(v.route)));
 
   return (
-    <Dialog open={open} onOpenChange={next => { if (!saving) setOpen(next); }}>
+    <Dialog open={open} onOpenChange={next => { if (!saving&&!saveLock.current) setOpen(next); }}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto">
         <DialogHeader><DialogTitle className="font-serif text-xl">{dose ? "Editar exposição" : "Registrar exposição"}</DialogTitle></DialogHeader>
-        <div className="grid gap-3 md:grid-cols-2">
+        {pendingMetadata?<div role="status" className="space-y-2 rounded-lg border p-3 text-sm"><p>A exposição já foi registrada. Conclua o salvamento do contexto; tentar novamente não cria outra dose. Uma edição posterior impede a substituição desse contexto.</p><Button variant="outline" disabled={saving} onClick={()=>{setPendingMetadata(null);setOpen(false);}}>Encerrar sem aplicar este contexto</Button></div>:<fieldset disabled={saving} className="grid min-w-0 gap-3 md:grid-cols-2">
           <Field label="Substância" hint={v.substance_id ? "Vinculada à ficha." : v.substance_name ? "Sem ficha correspondente — será salva como texto." : undefined}>
-            <Input list="dose-subs" value={v.substance_name ?? ""} onChange={(e) => pickSubstance(e.target.value)} placeholder="Digite ou escolha" />
+            <Input aria-label="Substância da exposição" disabled={identityLocked} list="dose-subs" value={v.substance_name ?? ""} onChange={(e) => pickSubstance(e.target.value)} placeholder="Digite ou escolha" />
             <datalist id="dose-subs">{ws.substances.filter((s) => !s.archived).map((s) => <option key={s.id} value={s.name} />)}</datalist>
           </Field>
           <Field label="Data e horário" hint={`Fuso: ${localTimeZone()}`}><Input type="datetime-local" value={toLocalInput(v.at)} onChange={(e) => e.target.value && set({ at: fromLocalInput(e.target.value) })} /></Field>
@@ -210,29 +266,42 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
             </div>
           </div>}
           <Field label="Via de administração" hint="Via e tipo de liberação (IR/XR) são dimensões independentes.">
-            {isMethylphenidate(sub) && !historical && <div className="mb-2 flex gap-2">{["Oral","Intranasal"].map(route=><Button type="button" key={route} size="sm"
+            {isMethylphenidate(sub) && <div className="mb-2 flex gap-2">{["Oral","Intranasal"].map(route=><Button type="button" key={route} size="sm"
               variant={canonicalExposureRoute(v.route||"")===canonicalExposureRoute(route)?"default":"outline"}
-              onClick={()=>{const form=v.substance_id?routeFormulationChoice(ws,v.substance_id,route):null;
-                set({route,formulation_id:form?.id??null,formulation:form?exposureFormulationLabel(sub,form):route==="Intranasal"?"Comprimido IR (intranasal)":""});}}>{route}</Button>)}</div>}
-            <Input list="dose-routes" value={v.route ?? ""} onChange={e=>{
-              const route=e.target.value;
-              const form=v.substance_id?routeFormulationChoice(ws,v.substance_id,route):null;
-              set({route,formulation:form?exposureFormulationLabel(sub,form):(cocaine
-                ? canonicalExposureRoute(route)==="intravenous"?"solução cocaína intravenosa"
-                  : canonicalExposureRoute(route)==="intranasal"?"cocaína pó intranasal":""
-                : ""),formulation_id:form?.id??null});
-            }}/>
+              onClick={()=>set({route})}>{route}</Button>)}</div>}
+            <Input aria-label="Via de administração" list="dose-routes" value={v.route ?? ""} onChange={e=>set({route:e.target.value})}/>
             <datalist id="dose-routes">{ROUTES.map(r=><option key={r} value={r}/>)}</datalist>
           </Field>
           <Field label="Apresentação e liberação" hint={isMethylphenidate(sub) ? "IR significa liberação imediata do comprimido, não via de uso." : undefined}>
-            <select aria-label="Apresentação cadastrada" className="h-10 w-full rounded border bg-background px-2" value={v.formulation_id??""} disabled={!!historical} onChange={e=>{
+            <select aria-label="Apresentação cadastrada" className="h-10 w-full rounded border bg-background px-2" value={v.formulation_id??""} disabled={identityLocked} onChange={e=>{
               const f=forms.find(x=>x.id===e.target.value);
-              set({formulation_id:f?.id??null,formulation:f?exposureFormulationLabel(sub,f):"",...(f?{route:f.route}:{})});
-            }}><option value="">Sem vínculo · informar descrição</option>{forms.filter(f=>f.id===v.formulation_id||canonicalExposureRoute(f.route)===canonicalExposureRoute(v.route||""))
-            .map(f=><option key={f.id} value={f.id}>{f.label} · {f.strength||f.presentation}</option>)}</select>
-            {!v.formulation_id&&<Input aria-label="Descrição da apresentação" value={v.formulation??""} onChange={e=>set({formulation:e.target.value})}/>}
+              set({formulation_id:f?.id??null,formulation:f?exposureFormulationLabel(sub,f):"",product_snapshot:null});
+            }}><option value="">Sem vínculo · informar descrição</option>{forms.map(f=><option key={f.id} value={f.id}>{f.label} · {f.strength||f.presentation} · via de referência: {f.route||"não informada"}</option>)}</select>
+            {!v.formulation_id&&<Input disabled={identityLocked} aria-label="Descrição da apresentação" value={v.formulation??""} onChange={e=>set({formulation:e.target.value})}/>}
+            {identityLocked&&<p className="mt-2 text-xs text-muted-foreground">Esta exposição preserva a versão histórica do produto. É possível corrigir a via real, data, quantidade e contexto. Se o produto estiver incorreto, arquive o registro e registre a exposição substituta, sem manter ambos como tomadas realizadas.</p>}
             {selectedProduct&&conversion?.value!=null&&!v.is_unknown_dose&&<p className="mt-2 text-xs">Conversão da quantidade registrada · {Number(conversion.value.toPrecision(5))} {["mg","g","µg","mcg"].includes(v.unit??"")?unit:"mg"}. {conversion.reason}</p>}
           </Field>
+          {v.substance_name&&<section className="space-y-3 rounded-lg border bg-muted/20 p-3 md:col-span-2" aria-label="Relação com o tratamento">
+            <h3 className="text-sm font-semibold">Relação com o tratamento</h3>
+            <p className="text-xs text-muted-foreground">O reconhecimento usa o tratamento cadastrado e esta exposição. Não é necessário marcar uso contínuo.</p>
+            <label className="block text-xs">Como relacionar esta exposição?
+              <select className="mt-1 h-10 w-full rounded border bg-background px-2" value={treatmentMode} onChange={e=>setTreatmentMode(e.target.value as TreatmentSelection["mode"])}>
+                <option value="auto">Reconhecer automaticamente</option><option value="manual">Escolher um tratamento</option><option value="unlinked">Manter sem vínculo com tratamento</option>
+              </select>
+            </label>
+            {treatmentMode==="manual"&&<label className="block text-xs">Tratamento deste prontuário
+              <select className="mt-1 h-10 w-full rounded border bg-background px-2" value={manualTreatment} onChange={e=>setManualTreatment(e.target.value)}>
+                <option value="">Selecione o tratamento</option>{(inventory.data?.medications??[]).map(m=><option key={m.id} value={m.id}>{m.medication_name} · {m.formulation} · {m.route} · {m.status}</option>)}
+              </select>
+            </label>}
+            {inventory.isLoading?<p className="text-xs" role="status">Consultando tratamentos…</p>:inventory.isError?<div className="text-xs"><p>Não foi possível consultar os tratamentos. No modo automático, a exposição pode ser registrada e conciliada quando o cadastro carregar.</p><Button type="button" size="sm" variant="outline" onClick={()=>void inventory.refetch()}>Tentar novamente</Button></div>:<div className="space-y-1 text-xs" role="status">
+              <p className="font-medium">{recognizedTreatment?"Tratamento reconhecido: "+recognizedTreatment.medication_name:treatmentMatch.status==="ambiguous"?"Mais de um tratamento possível; escolha o correspondente.":treatmentMatch.reasons[0]}</p>
+              {recognizedTreatment&&<p>{recognizedTreatment.prescribed_dose} · {recognizedTreatment.formulation} · {recognizedTreatment.route}</p>}
+              {treatmentMatch.findings.map((item,index)=><p key={item.code+index}><strong>{item.label}:</strong> {item.detail}</p>)}
+            </div>}
+            <label className="block text-xs">Contexto ou motivo da correção (opcional)<Input maxLength={1500} value={treatmentNote} onChange={e=>setTreatmentNote(e.target.value)} placeholder="Ex.: ajuste orientado, registro excepcional ou correção de vínculo"/></label>
+            <p className="text-xs text-muted-foreground">Diferenças de quantidade, apresentação ou via são informações para revisão. Não mudam a quantidade digitada nem estabelecem diagnóstico de uso problemático.</p>
+          </section>}
           {v.substance_id&&<div data-testid="dose-linked-profile" className="rounded-lg border bg-muted/25 p-2 text-xs md:col-span-2">
             <strong>Integração farmacológica desta administração</strong>
             <p className="mt-1">{linkedCurve
@@ -244,8 +313,8 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
           </div>}
           {isMethylphenidate(sub)&&canonicalExposureRoute(v.route||"")==="intranasal"&&
             <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-xs md:col-span-2">
-              <strong>Metilfenidato de comprimido IR por via intranasal (não aprovada).</strong> A via é apenas documental.
-              Não há curva quantitativa validada para esta apresentação/via; não reutilize o Tmax oral.
+              <strong>Metilfenidato por via intranasal (não aprovada).</strong> A via é apenas documental e não determina o tipo de liberação do produto.
+              Uma curva quantitativa exige evidência específica para a apresentação e a via; o Tmax oral não pode ser reutilizado.
               <a className="underline" href="https://pubmed.ncbi.nlm.nih.gov/12927656/" target="_blank" rel="noreferrer">Estudo humano por via intranasal</a>. Pode produzir lesão de mucosa e toxicidade sistêmica e elevar o risco de uso problemático.
             </p>}
           {v.substance_id && <p className="text-xs text-muted-foreground md:col-span-2">
@@ -277,12 +346,11 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
           <Field label="Notas"><Textarea rows={2} value={v.notes ?? ""} onChange={(e) => set({ notes: e.target.value })} /></Field>
           <Field label="Tags"><ListInput value={v.tags ?? []} onChange={(t) => set({ tags: t })} /></Field>
           <div className="flex flex-col justify-end gap-2 text-sm">
-            <label className="flex items-center gap-2"><Checkbox checked={!!v.is_background_med} onCheckedChange={(c) => set({ is_background_med: !!c })} />Medicação de uso contínuo</label>
             <label className="flex items-center gap-2"><Checkbox checked={!!v.hidden_in_timeline} onCheckedChange={(c) => set({ hidden_in_timeline: !!c })} />Ocultar das curvas</label>
           </div>
           {dose && <Field label="Motivo da correção (opcional)" className="md:col-span-2"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
-        </div>
-        <DialogFooter><Button variant="outline" disabled={saving} onClick={() => setOpen(false)}>Cancelar</Button><Button disabled={saving} onClick={save}>{saving ? "Salvando…" : "Salvar"}</Button></DialogFooter>
+        </fieldset>}
+        <DialogFooter><Button variant="outline" disabled={saving} onClick={() => setOpen(false)}>Cancelar</Button><Button disabled={saving} onClick={save}>{saving ? "Salvando…" : pendingMetadata?"Concluir contexto":"Salvar"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

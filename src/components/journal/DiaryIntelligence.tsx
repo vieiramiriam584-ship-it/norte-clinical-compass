@@ -8,16 +8,16 @@ import {reviewMoodJournal} from "@/lib/ai/interpret.functions";
 import {observedCheckinText} from "@/lib/engine/checkin-narrative";
 
 type Theme={topic:string;question:string;passages:{entry:number;quote:string}[]};
-export function DiaryIntelligence(){
+export function DiaryIntelligence({referenceTime=Date.now()}:{referenceTime?:number}={}){
  const {ws}=useApp();
- const nights=nightsFrom(ws.checkins).slice(0,14);
- const {rows,streak}=sleepEvidence(nights,ws.doses,ws.effects);
+ const nights=nightsFrom(ws.checkins.filter(c=>Date.parse(c.at)<=referenceTime)).slice(0,14);
+ const {rows,streak}=sleepEvidence(nights,ws.doses.filter(d=>!d.archived&&!d.demo&&Date.parse(d.at)<=referenceTime),ws.effects);
  const compared=rows.filter(r=>r.bedKnown&&(r.poor||["sim","Sim"].includes(String(r.s.restorative))));
  const poor=compared.filter(r=>r.poor),good=compared.filter(r=>!r.poor);
  const entries=[
    ...ws.journal.filter(j=>!j.archived&&j.body.trim()).map(j=>({at:j.at,source:"Diário",text:j.title+"\n"+j.body})),
    ...ws.checkins.filter(c=>c.kind==="basal"||c.kind==="livre").map(c=>({at:c.at,source:c.kind==="basal"?"Check-in basal":"Check-in livre",text:observedCheckinText(c)})),
- ].filter(entry=>entry.text.trim()&&Date.parse(entry.at)<=Date.now()).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,20)
+ ].filter(entry=>entry.text.trim()&&Date.parse(entry.at)<=referenceTime).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,20)
    .map(entry=>({day:localDay(new Date(entry.at)),source:entry.source,text:(entry.source+"\n"+entry.text).slice(0,2200)}));
  const ai=useServerFn(reviewMoodJournal);
  const [result,setResult]=useState<{key:string;themes:Theme[];message:string}|null>(null);

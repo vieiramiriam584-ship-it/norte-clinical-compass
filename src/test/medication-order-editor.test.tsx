@@ -3,6 +3,7 @@ import { it,expect,vi } from "vitest";
 import { MedicationOrderEditor } from "@/components/patients/MedicationOrderEditor";
 import { EMPTY_WORKSPACE,insertRow } from "@/lib/db/workspace";
 vi.mock("@/lib/db/medication-inventory",()=>({useMedicationInventoryMutate:()=> (f:()=>Promise<unknown>)=>f()}));
+vi.mock("@/lib/db/account-patient",()=>({requireAccountPatient:async()=>({id:"p"})}));
 vi.mock("@/lib/db/workspace",async(original)=>({...await original<typeof import("@/lib/db/workspace")>(),currentUser:async()=>({id:"owner"}),insertRow:vi.fn().mockResolvedValue({id:"order"})}));
 it("salva apresentação, posologia confirmada, diagnósticos e duração juntos",async()=>{
  const ws={...EMPTY_WORKSPACE,substances:[{id:"s",name:"Substância teste"}],formulations:[{id:"f",substance_id:"s",label:"Cápsula XR",route:"Oral"}]} as unknown as typeof EMPTY_WORKSPACE;

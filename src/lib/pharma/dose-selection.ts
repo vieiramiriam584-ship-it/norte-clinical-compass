@@ -21,7 +21,8 @@ export function preferredExposureUnit(s: {name:string;custom:unknown}|null|undef
 
 /**
  * Release (IR/XR) and route (oral/intranasal) are independent dimensions.
- * Never re-use an oral formulation when a different route is selected.
+ * Recording another administration route does not change the original product.
+ * An oral PK profile cannot be reused solely because the same product was recorded.
  * A formulation in the database is documentary, not an approval for that route.
  */
 export function canonicalExposureRoute(route:string):string{
@@ -45,11 +46,11 @@ export function exposureFormulationLabel(
 ):string{
  if(!form)return "";
  if(isMethylphenidate(sub)&&canonicalExposureRoute(form.route)==="intranasal")
-   return "Comprimido IR — uso intranasal (não aprovado)";
+   return (form.label.trim()||"Apresentação não informada")+" — uso intranasal (não aprovado)";
  return form.label;
 }
 export function exposureRouteLabel(sub:{name:string;generic:string}|null|undefined,route:string):string{
  if(isMethylphenidate(sub)&&canonicalExposureRoute(route)==="intranasal")
-  return "Intranasal · comprimido IR (não aprovado)";
+  return "Intranasal · uso não aprovado";
  return route;
 }

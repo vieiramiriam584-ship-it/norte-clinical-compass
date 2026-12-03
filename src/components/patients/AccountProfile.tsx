@@ -18,6 +18,29 @@ import { TreatmentInventoryPanel } from "./TreatmentInventoryPanel";
 import { patientSettings } from "@/lib/db/patient-scope";
 import { deleteArchivedPatient, createPatient, updatePatient, patientQueryKey } from "@/lib/db/patients";
 import { invalidateWorkspace } from "@/lib/db/workspace";
+import type { Workspace } from "@/lib/db/workspace";
+import { useMedicationInventory } from "@/lib/db/medication-inventory";
+import { Link } from "@tanstack/react-router";
+import { toLocalInput } from "@/lib/format";
+
+function TreatmentQuickActions({ patientId, ws, treatments, checkins }: { patientId: string; ws: Workspace; treatments: () => void; checkins: () => void }) {
+ const inventory=useMedicationInventory(patientId);
+ const now=new Date(),day=toLocalInput(now.toISOString()).slice(0,10);
+ const doses=ws.doses.filter(d=>!d.archived&&!d.demo&&Date.parse(d.at)<=+now&&toLocalInput(d.at).slice(0,10)===day);
+ const active=inventory.data?.medications.filter(m=>m.status==="ativo").length;
+ return <Section title="Tratamentos e acompanhamento" description="O esquema planejado e as exposições efetivamente registradas podem ser conferidos e editados em suas origens.">
+  <div className="grid gap-3 sm:grid-cols-3">
+   <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Tratamentos ativos</p><strong className="text-xl">{active??"—"}</strong><p className="text-xs">Dose, horários, vigência, objetivos e estoque</p></div>
+   <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Exposições registradas hoje</p><strong className="text-xl">{doses.length}</strong><p className="text-xs">Registros documentais, não meta de tomadas</p></div>
+   <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Sequência e diferenças</p><p className="text-sm">Dias completos, dias com registro, lacunas e doses a conferir ficam em cada tratamento.</p></div>
+  </div>
+  <div className="mt-3 flex flex-wrap gap-2">
+   <Button type="button" onClick={treatments}>Abrir tratamentos e medicamentos</Button>
+   <Button type="button" variant="outline" asChild><Link to="/exposicoes">Conferir exposições</Link></Button>
+   <Button type="button" variant="outline" onClick={checkins}>Abrir check-ins e diários</Button>
+  </div>
+ </Section>;
+}
 
 export function AccountProfile() {
  const {ws,ready,patient:scopedPatient}=useApp();
@@ -34,9 +57,10 @@ export function AccountProfile() {
   {p ? <div className="space-y-3" key={p.id}>
    <nav aria-label="Abas do prontuário" className="flex flex-wrap gap-1">{["Visão Geral","Anamnese","Exame Psicopatológico","Diagnósticos e Hipóteses","Sintomas-Alvo","Tratamentos e Medicamentos","Check-ins e Diários","Escalas Clínicas","Evolução Longitudinal","Plano Terapêutico","Exames e Monitorização","Consultas e Documentos","Inteligência Clínica"].map(t=><button className={t===tab?"rounded bg-primary px-3 py-2 text-sm text-primary-foreground":"rounded border px-3 py-2 text-sm"} key={t} aria-current={t===tab?"page":undefined} onClick={()=>setTab(t)}>{t}</button>)}</nav>
    {ready&&scopedPatient?.id===p.id&&<>
+    {tab==="Visão Geral"&&<TreatmentQuickActions patientId={p.id} ws={ws} treatments={()=>setTab("Tratamentos e Medicamentos")} checkins={()=>setTab("Check-ins e Diários")}/>}
     {["Visão Geral","Anamnese","Exame Psicopatológico","Escalas Clínicas","Evolução Longitudinal","Plano Terapêutico","Exames e Monitorização","Consultas e Documentos"].includes(tab)&&<ClinicalRecord key={tab} section={tab} ws={ws} id={p.id} conditions={diagnosisRows(p.confirmed_diagnoses).map(d=>[d.code,d.name].filter(Boolean).join(" · "))}/>}
     {tab==="Sintomas-Alvo"&&<PatientTargets ws={ws} id={p.id}/>}
-    {tab==="Inteligência Clínica"&&<><ClinicalIntegrationPanel/><TreatmentCoursePanel ws={ws}/></>}
+    {tab==="Inteligência Clínica"&&<><Section title="Integração clínica longitudinal" description="Reúna esquema, exposições, check-ins e evolução com acesso aos registros de origem."><Button variant="outline" asChild><Link to="/interpretacao-clinica">Abrir interpretação clínica completa</Link></Button></Section><ClinicalIntegrationPanel/><TreatmentCoursePanel ws={ws}/></>}
     {tab==="Check-ins e Diários"&&<Section title="Check-ins e diários"><div className="flex flex-wrap gap-3"><MoodCheckinDialog patientId={p.id} trigger={<Button>Novo check-in</Button>}/><a href="/diario">Diário do humor</a><a href="/diario-sono">Diário do sono</a></div></Section>}
    </>}
    {tab==="Evolução Longitudinal"&&(ready&&scopedPatient?.id===p.id?<PatientCourse ws={ws}/>:<LoadingBlock/>)}

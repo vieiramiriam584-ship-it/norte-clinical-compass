@@ -2,7 +2,7 @@ import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
 import type {Workspace} from "@/lib/db/workspace";
 import type {Substance,CurveProfile,DoseLog} from "@/lib/pharma/types";
-import {canonicalExposureRoute,routeFormulationChoice,exposureFormulationLabel,resolveSubstanceForExposure} from "@/lib/pharma/dose-selection";
+import {canonicalExposureRoute,routeFormulationChoice,exposureFormulationLabel,exposureRouteLabel,resolveSubstanceForExposure} from "@/lib/pharma/dose-selection";
 import {matchCurveProfile} from "@/lib/pharma/curve-engine";
 const sub={id:"m",name:"Metilfenidato IR",generic:"Cloridrato de metilfenidato",archived:false} as Workspace["substances"][number];
 const oral={id:"oral",substance_id:"m",route:"Oral",label:"Comprimido IR",release_type:"IR"} as Workspace["formulations"][number];
@@ -15,9 +15,12 @@ describe("methylphenidate: release formulation and route never conflated",()=>{
   expect(routeFormulationChoice(ws,"m","Intranasal")?.id).toBe("nasal");
   expect(canonicalExposureRoute("via intranasal")).toBe("intranasal");
  });
- it("labels non-approved intranasal tablet without creating a nasal marketed formulation",()=>{
+ it("preserves the product label without inferring tablet release from the route",()=>{
   expect(exposureFormulationLabel(sub,oral)).toBe("Comprimido IR");
-  expect(exposureFormulationLabel(sub,nasal)).toMatch(/comprimido IR.*intranasal.*não aprovado/i);
+  expect(exposureFormulationLabel(sub,nasal)).toBe(nasal.label+" — uso intranasal (não aprovado)");
+  expect(exposureFormulationLabel(sub,{...nasal,label:"Comprimido XR",release_type:"XR"})).toBe("Comprimido XR — uso intranasal (não aprovado)");
+  expect(exposureFormulationLabel(sub,{...nasal,label:"Produto não identificado",release_type:""})).not.toMatch(/\bIR\b/);
+  expect(exposureRouteLabel(sub,"Intranasal")).not.toMatch(/\bIR\b|\bXR\b/);
  });
  it("refuses to reuse oral PK for intranasal record even if tablet release is IR",()=>{
   const p={id:"oral-pk",route:"Oral",formulation:"Comprimido IR",release:"IR"} as CurveProfile;

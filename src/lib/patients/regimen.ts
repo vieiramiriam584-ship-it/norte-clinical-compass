@@ -3,6 +3,11 @@ export type Regimen = {
   targets?: import("@/lib/engine/treatment-checkin").Target[];
   strength: string; amount: string; unit: string; dailyFrequency: string; time: string;
   continuous: boolean; diagnoses: string[]; tolerance: string;
+  scheduleType?: "scheduled" | "as_needed";
+  scheduledTimes?: string[];
+  minIntervalHours?: string | null;
+  formulationId?: string;
+  variableDose?: boolean;
   reviews: {at: string; level: string}[];
 };
 export const emptyRegimen: Regimen = {strength:"",amount:"",unit:"mg",dailyFrequency:"",time:"",continuous:false,diagnoses:[],tolerance:toleranceLevels[0],reviews:[]};

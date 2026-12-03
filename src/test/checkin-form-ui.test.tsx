@@ -1,11 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MoodCheckinDialog } from "@/components/journal/MoodCheckinDialog";
-import { emptyCheckinDraft, hasCheckinResponse, summarizeCheckinForm, visibleCheckinQuestions } from "@/components/journal/checkin-form";
-import { treatmentQuestions } from "@/lib/engine/treatment-checkin";
+import { checkinSleepChanges, draftFromCheckin, eligibleCheckinDoses, emptyCheckinDraft, hasCheckinResponse, summarizeCheckinForm, visibleCheckinQuestions } from "@/components/journal/checkin-form";
+import { treatmentQuestions, type CheckinFrame } from "@/lib/engine/treatment-checkin";
+import type { CheckinRow } from "@/lib/db/workspace";
 
-const { insert, assign, errorToast, interpret, context, medication, workspace, account } = vi.hoisted(() => ({
-  insert: vi.fn(), assign: vi.fn(), errorToast: vi.fn(), interpret: vi.fn(),
+const { insert, update, assign, errorToast, interpret, context, medication, workspace, account } = vi.hoisted(() => ({
+  insert: vi.fn(), update: vi.fn(), assign: vi.fn(), errorToast: vi.fn(), interpret: vi.fn(),
   context: vi.fn(),
   account: { id: "p" },
   medication: {
@@ -14,7 +15,7 @@ const { insert, assign, errorToast, interpret, context, medication, workspace, a
     formulation: "Comprimido", prescribed_dose: "10 mg", regimen: {},
   },
   workspace: {
-    profile: null, effects: [],
+    profile: null, effects: [], checkins: [] as CheckinRow[],
     doses: [{
       id: "dose-1", substance_name: "Tratamento sintético", at: "2020-01-01T12:00:00.000Z",
       amount: "10", unit: "mg", demo: false, archived: false, is_unknown_dose: false,
@@ -29,7 +30,7 @@ vi.mock("@/lib/db/medication-inventory", () => ({
   useMedicationInventory: () => ({ data: { medications: [medication] }, isLoading: false, isError: false }),
 }));
 vi.mock("@/lib/db/workspace", () => ({
-  currentUser: async () => ({ id: "owner" }), insertRow: insert,
+  currentUser: async () => ({ id: "owner" }), insertRow: insert, updateRow: update,
   useMutate: () => (fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db/account-patient", () => ({ requireAccountPatient: async () => ({ id: account.id }) }));
@@ -43,7 +44,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   account.id = "p";
   medication.start_date = null;
+  workspace.checkins = [];
+  workspace.doses = [{ id: "dose-1", substance_name: "Tratamento sintético", at: "2020-01-01T12:00:00.000Z",
+    amount: "10", unit: "mg", demo: false, archived: false, is_unknown_dose: false }];
   insert.mockResolvedValue({ id: "saved" });
+  update.mockResolvedValue({ id: "check-1" });
   assign.mockResolvedValue(undefined);
   context.mockImplementation((_ws, _data, at, _meds, questions, attributions, readings, linked, options) => ({
     version: 1, context: { ...options, observedAt: at }, questions, meds: [],
@@ -55,6 +60,41 @@ afterEach(cleanup);
 function open(mode: "basal" | "livre" = "livre") {
   const view = render(<MoodCheckinDialog initialMode={mode} trigger={<button>Abrir check-in</button>}/>);
   fireEvent.click(screen.getByRole("button", { name: "Abrir check-in" }));
+  return view;
+}
+
+function originalFrame(): CheckinFrame {
+  return {
+    version: 1, context: { kind: "livre", purpose: "Rápido", observedAt: "2020-01-02T15:00:00.000Z" },
+    questions: [{ key: "humor", label: "Humor histórico", question: "Pergunta preservada da observação original?",
+      direction: "down", targets: [], monitor: [], adverse: [] }],
+    meds: [{ id: "med-1", name: "Tratamento sintético", regimen: "Esquema registrado", substanceId: "s1", targets: [], diagnoses: [] }],
+    exposures: [], interactions: [], limitations: ["Limitação registrada originalmente."],
+    attributions: { "med-1": "Percepção registrada originalmente." },
+    readings: [{ quote: "Relato original", meaning: "Tema registrado" }],
+  };
+}
+
+function historicalCheckin(overrides: Partial<CheckinRow> = {}): CheckinRow {
+  return {
+    id: "check-1", user_id: "owner", created_at: "2020-01-02T15:05:00.000Z", updated_at: "2020-01-02T15:05:00.000Z",
+    at: "2020-01-02T15:00:00.000Z", timezone: "America/Sao_Paulo", kind: "livre", overall: "nao_avaliado",
+    certainty: "autorrelato", notes: "Relato original", dose_entry_id: null, related_dose_ids: [], vital_sign_id: null, change_reason: null,
+    scores: { humor: 0, ansiedade: null, escala_antiga: 25, metadata: { origem: "legada", limite: null } },
+    sleep: {
+      hours: 0, latencyMinutes: null, awakenings: 0, bedtime: null, waking: "07:00", status: null,
+      restorative: "nao_avaliado", context: "Descanso registrado", extra_sleep: { origem: "legada", desconhecido: null },
+      clinical: { purpose: "Rápido", reference_dose_id: null, extra_clinical: { valor: 0, ausente: null },
+        unified: JSON.parse(JSON.stringify(originalFrame())) },
+    },
+    ...overrides,
+  };
+}
+
+function openEdit(row: CheckinRow, includeSleep = true) {
+  workspace.checkins = [row];
+  const view = render(<MoodCheckinDialog entry={row} includeSleep={includeSleep} trigger={<button>Editar registro</button>}/>);
+  fireEvent.click(screen.getByRole("button", { name: "Editar registro" }));
   return view;
 }
 
@@ -190,6 +230,137 @@ describe("check-ins basal e livre", () => {
   });
 });
 
+describe("correção de check-ins", () => {
+  it("atualiza o mesmo registro e preserva zero, nulos, campos extras e sono sem editor", async () => {
+    const row = historicalCheckin();
+    openEdit(row, false);
+    expect(screen.getByLabelText("Humor histórico", { exact: true })).toHaveValue(0);
+    expect(screen.getByText("Pergunta preservada da observação original?")).toBeVisible();
+    expect(screen.queryByLabelText("Horas dormidas")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("metadata", { exact: true })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Contexto capturado originalmente"));
+    expect(screen.getByText("Limitação registrada originalmente.")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Algo mais que queira registrar?"), { target: { value: "Relato corrigido" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar correção do check-in" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0][0]).toBe("checkins");
+    expect(update.mock.calls[0][1]).toBe(row.id);
+    expect(update.mock.calls[0][3]).toBe(row.updated_at);
+    const saved = update.mock.calls[0][2];
+    expect(saved).toMatchObject({ at: row.at, timezone: row.timezone, notes: "Relato corrigido", overall: "nao_avaliado", dose_entry_id: null });
+    expect(saved.scores).toEqual(row.scores);
+    expect(saved.sleep).toMatchObject({
+      hours: 0, latencyMinutes: null, awakenings: 0, bedtime: null, waking: "07:00", status: null,
+      restorative: "nao_avaliado", context: "Descanso registrado", extra_sleep: { origem: "legada", desconhecido: null },
+      clinical: { extra_clinical: { valor: 0, ausente: null }, context_at_creation: originalFrame() },
+    });
+    expect(saved.sleep.clinical.unified.context).toEqual({ kind: "livre", purpose: "Rápido", observedAt: row.at });
+    expect(saved.sleep.clinical.unified.questions.find((q: { key: string }) => q.key === "humor")).toEqual(originalFrame().questions[0]);
+    expect(insert).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("usa a revisão capturada na abertura e mantém o rascunho quando o CAS falha", async () => {
+    const row = historicalCheckin();
+    const revision = row.updated_at;
+    const view = openEdit(row);
+    fireEvent.change(screen.getByLabelText("Algo mais que queira registrar?"), { target: { value: "Correção ainda local" } });
+    row.updated_at = "2020-01-02T16:00:00.000Z";
+    row.notes = "Alteração concorrente";
+    view.rerender(<MoodCheckinDialog entry={row} trigger={<button>Editar registro</button>}/>);
+    update.mockRejectedValueOnce(new Error("O registro mudou em outra edição."));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar correção do check-in" }));
+    await waitFor(() => expect(errorToast).toHaveBeenCalledWith("O registro mudou em outra edição."));
+    expect(update.mock.calls[0][3]).toBe(revision);
+    expect(screen.getByLabelText("Algo mais que queira registrar?")).toHaveValue("Correção ainda local");
+    expect(screen.getByRole("button", { name: "Salvar correção do check-in" })).toBeEnabled();
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it.each([{ purpose: "Pós-dose", reference: "dose-2" }, { purpose: "Rápido", reference: null }])(
+    "corrige referência explícita para $reference sem reintroduzir o vínculo anterior", async ({ purpose, reference }) => {
+      const row = historicalCheckin({ dose_entry_id: "dose-1", related_dose_ids: ["dose-1", "fora-do-prontuario", "futura"],
+        sleep: { clinical: { purpose: "Pós-dose", reference_dose_id: "dose-1", unified: JSON.parse(JSON.stringify(originalFrame())) } } });
+      workspace.doses.push({ ...workspace.doses[0], id: "dose-2", at: "2020-01-02T13:00:00.000Z" });
+      workspace.doses.push({ ...workspace.doses[0], id: "futura", at: "2099-01-01T13:00:00.000Z" });
+      openEdit(row);
+      if (reference) fireEvent.change(screen.getByLabelText(/^Administração de referência/), { target: { value: reference } });
+      else fireEvent.change(screen.getByLabelText("O que você quer registrar?"), { target: { value: purpose } });
+      fireEvent.click(screen.getByRole("button", { name: "Salvar correção do check-in" }));
+      await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+      const saved = update.mock.calls[0][2];
+      expect(saved.dose_entry_id).toBe(reference);
+      expect(saved.sleep.clinical.reference_dose_id).toBe(reference);
+      expect(saved.related_dose_ids).toEqual(reference ? [reference] : []);
+      expect(context.mock.calls[0][7]).toEqual(reference ? [reference] : []);
+      expect(insert).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["depois-do-checkin", "fora-do-prontuario"])("exige corrigir a referência %s antes de salvar", async reference => {
+    const row = historicalCheckin({ dose_entry_id: reference, related_dose_ids: [reference],
+      sleep: { clinical: { purpose: "Pós-dose", reference_dose_id: reference } } });
+    if (reference === "depois-do-checkin") workspace.doses.push({ ...workspace.doses[0], id: reference, at: "2020-01-03T12:00:00.000Z" });
+    openEdit(row);
+    expect(screen.getByLabelText(/^Administração de referência/)).toHaveValue("");
+    expect(screen.getByRole("alert")).toHaveTextContent("A referência anterior está indisponível");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar correção do check-in" }));
+    expect(errorToast).toHaveBeenCalledWith("Vincule uma administração registrada antes deste check-in.");
+    expect(update).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("O que você quer registrar?"), { target: { value: "Rápido" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar correção do check-in" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0][2]).toMatchObject({ dose_entry_id: null, related_dose_ids: [] });
+  });
+
+  it("não herda questões ou pontuações históricas ao mudar o tipo do check-in", async () => {
+    openEdit(historicalCheckin());
+    expect(screen.getByLabelText("escala antiga", { exact: true })).toHaveValue(25);
+    fireEvent.click(screen.getByRole("button", { name: "Basal / despertar" }));
+    expect(screen.queryByLabelText("Humor histórico", { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("escala antiga", { exact: true })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Humor", { exact: true })).toHaveValue(null);
+    fireEvent.change(screen.getByLabelText("Energia", { exact: true }), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar correção do check-in" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    const saved = update.mock.calls[0][2];
+    expect(saved.kind).toBe("basal");
+    expect(saved.scores.energia).toBe(0);
+    expect(saved.scores).not.toHaveProperty("humor");
+    expect(saved.scores).not.toHaveProperty("escala_antiga");
+    expect(saved.sleep.clinical.context_at_creation).toEqual(originalFrame());
+  });
+
+  it("mantém a primeira captura em correções subsequentes", async () => {
+    const first = { ...originalFrame(), limitations: ["Primeira captura preservada."] };
+    const row = historicalCheckin({ sleep: { clinical: { purpose: "Rápido", unified: JSON.parse(JSON.stringify(originalFrame())), context_at_creation: JSON.parse(JSON.stringify(first)) } } });
+    openEdit(row);
+    fireEvent.click(screen.getByText("Contexto capturado originalmente"));
+    expect(screen.getByText("Primeira captura preservada.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar correção do check-in" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0][2].sleep.clinical.context_at_creation).toEqual(first);
+  });
+
+  it("bloqueia uma correção ao mudar de paciente e rejeita reabrir um registro fora do prontuário", () => {
+    const row = historicalCheckin();
+    const view = openEdit(row);
+    fireEvent.change(screen.getByLabelText("Algo mais que queira registrar?"), { target: { value: "Correção do prontuário anterior" } });
+    account.id = "outro";
+    workspace.checkins = [];
+    view.rerender(<MoodCheckinDialog entry={row} trigger={<button>Editar registro</button>}/>);
+    expect(screen.getByRole("alert")).toHaveTextContent("O prontuário ativo mudou");
+    expect(screen.queryByDisplayValue("Correção do prontuário anterior")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar correção do check-in" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Editar registro" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(errorToast).toHaveBeenCalledWith("Este check-in não pertence ao prontuário ativo.");
+    expect(update).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
+  });
+});
+
 describe("seleção e resumo do formulário", () => {
   const questions = treatmentQuestions([], [], [], "livre");
   it("mantém breve o livre e conserva respostas explícitas ao recolher a lista completa", () => {
@@ -202,5 +373,24 @@ describe("seleção e resumo do formulário", () => {
     const summary = summarizeCheckinForm(draft, questions, "livre", true, []);
     expect(summary).toBe("Ansiedade: 0/100.");
     expect(summary).not.toMatch(/regular|50\/100/);
+  });
+
+  it("preserva sono intacto e interpretações ao reabrir, e respeita referência explicitamente limpa", () => {
+    const row = historicalCheckin({ dose_entry_id: "referencia-legada" });
+    const draft = draftFromCheckin(row);
+    expect(draft).toMatchObject({ hours: "0", latency: "", wakeUps: "0", scores: { humor: "0" }, doseRef: "" });
+    expect(draft.readings).toEqual(originalFrame().readings);
+    expect(checkinSleepChanges(draft, true, row, "livre")).toEqual({});
+    expect(checkinSleepChanges({ ...draft, hours: "" }, true, row, "livre")).toEqual({ hours: null });
+    expect(checkinSleepChanges({ ...draft, hours: "8" }, false, row, "livre")).toEqual({});
+  });
+
+  it("exclui referências futuras, arquivadas e de demonstração mesmo quando o horário informado está adiante", () => {
+    const now = Date.parse("2020-01-02T12:00:00.000Z");
+    const doses = [workspace.doses[0],
+      { ...workspace.doses[0], id: "futura", at: "2020-01-03T12:00:00.000Z" },
+      { ...workspace.doses[0], id: "arquivada", archived: true },
+      { ...workspace.doses[0], id: "demo", demo: true }];
+    expect(eligibleCheckinDoses(doses, "2020-01-05T12:00:00.000Z", now).map(d => d.id)).toEqual(["dose-1"]);
   });
 });
