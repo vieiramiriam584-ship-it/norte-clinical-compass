@@ -108,7 +108,9 @@ with sync_playwright() as pw:
         daily.get_by_role("button",name="24 h",exact=True).click()
         daily.get_by_role("button",name="Exposição PK",exact=True).click()
         daily.get_by_text("Comparação, referências e modelos",exact=True).click()
-        assert daily.get_by_role("checkbox",name="Soma PK estimada · hipótese linear").is_checked()
+        exploratory=daily.get_by_role("checkbox",name="Soma PK estimada · hipótese linear")
+        assert not exploratory.is_checked()
+        exploratory.check()
         assert page.locator("g[data-series]").count()==6
         daily.get_by_role("checkbox",name="Comparar com ontem no mesmo horário").check()
         assert page.locator('path[data-timeline-part="yesterday"]').count()==6

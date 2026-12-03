@@ -2,10 +2,9 @@ import {useEffect,useId,useMemo,useState,type ReactNode} from "react";
 import {Activity,CalendarDays,Layers,SlidersHorizontal} from "lucide-react";
 import type {AppData} from "@/lib/pharma/types";
 import type {PdModel} from "@/lib/engine/curves";
-import {phaseAt} from "@/lib/pharma/curve-engine";
-import {effectPhase,lastEffectMinute} from "@/lib/engine/effect-window";
+import {lastEffectMinute} from "@/lib/engine/effect-window";
 import {fitTimes,type TimeRange} from "@/lib/engine/chart-navigation";
-import {buildDailyTimeline,dailyEffectEnvelope,dailyEffectValue,dailyPkSum,dailyPkValue,dailyRange,documentedEffectMarkers,hasEffectCurve,isCommunityEffectWindow,previousCivilDay,timelineSamples,windowProfileValue,type DailyDose,type DailyTimelineSeries,type FixedTimelineReference} from "@/lib/engine/daily-timeline";
+import {buildDailyTimeline,dailyDoseContext,dailyPkReading,dailyEffectEnvelope,dailyEffectValue,dailyPkSum,dailyPkValue,dailyRange,documentedEffectMarkers,hasEffectCurve,isCommunityEffectWindow,previousCivilDay,timelineSamples,windowProfileValue,type DailyDose,type DailyTimelineSeries,type FixedTimelineReference} from "@/lib/engine/daily-timeline";
 import {CLINICAL_ZONE,clinicalInput,parseClinicalInput} from "@/lib/engine/clinical-workbench";
 import {Button} from "@/components/ui/button";
 import {PlotSurface,TimeAxis,TimeControls,TimeMarker,clock,stamp} from "./TimeNavigation";
@@ -43,14 +42,7 @@ function segments(times:number[],values:Array<number|null>,range:TimeRange,top:n
    area:g.map(([x,y],i)=>(i?"L":"M")+x.toFixed(3)+","+y.toFixed(3)).join(" ")+` L${g.at(-1)![0]},${base} L${g[0][0]},${base} Z`,
  }));
 }
-function phaseSummary(series:DailyTimelineSeries,time:number,mode:Mode){
- if(mode==="pk"){
-   const trace=[...series.pk].reverse().find(p=>p.at<=time);
-   return trace?phaseAt(trace.profile,(time-trace.at)/MIN):"Sem fase PK estimável";
- }
- const active=series.effects.filter(e=>e.at<=time&&e.window&&(e.window.end===null||time<=e.at+lastEffectMinute(e.window)*MIN));
- return [...new Set(active.map(e=>effectPhase(e.window!,(time-e.at)/MIN)))].slice(0,2).join(" · ")||"Sem fase de efeito estimável neste instante";
-}
+const elapsedLabel=(minutes:number)=>minutes<1?"menos de 1 min":minutes<60?Math.floor(minutes)+" min":Math.floor(minutes/60)+" h "+Math.floor(minutes%60)+" min";
 
 /** Shared daily view. Curve style distinguishes past trajectory from future projection,
  * while scientific provenance is always stated separately. Nothing here calibrates risk. */
@@ -59,7 +51,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
  const [chosenMode,setChosenMode]=useState<Mode|null>(null);
  const [hours,setHours]=useState(24),[manual,setManual]=useState<TimeRange|null>(null);
  const [hidden,setHidden]=useState<string[]>([]),[hover,setHover]=useState<number|null>(null);
- const [illustrations,setIllustrations]=useState(false),[exploratoryPk,setExploratoryPk]=useState(true);
+ const [illustrations,setIllustrations]=useState(false),[exploratoryPk,setExploratoryPk]=useState(false);
  const [individual,setIndividual]=useState(false),[compareYesterday,setCompareYesterday]=useState(false);
  const [normalization,setNormalization]=useState<"fixed"|"window">("fixed");
  const [references,setReferences]=useState<Record<string,string|FixedTimelineReference>>({}),[endpoints,setEndpoints]=useState<Record<string,string>>({});
@@ -116,7 +108,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
  const events=visible.flatMap((s,index)=>s.doses.filter(d=>inRange(Date.parse(d.at))).map(d=>({dose:d,series:s,index})));
  const [inspectedId,setInspectedId]=useState("");
  const inspect=(dose:DailyDose)=>{setInspectedId(dose.id);setHover(null);onSelectTime(Date.parse(dose.at));};
- const inspected=events.find(event=>event.dose.id===inspectedId);
+ const inspected=visible.flatMap((s,index)=>s.doses.filter(d=>d.id===inspectedId).map(dose=>({dose,series:s,index}))).at(0);
  const effectTrace=inspected?.series.effects.find(trace=>trace.dose.id===inspectedId);
  const effect=effectTrace?.window;
  const exposure=inspected?.series.pk.find(trace=>trace.dose.id===inspectedId);
@@ -197,7 +189,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
          <TimeMarker range={range} t={now} label={"Agora "+clock(now)}/>
          {Math.abs(cursor-now)>30000&&<TimeMarker range={range} t={cursor}/>}
        </div>
-       {yTicks.map(value=><span key={value} aria-hidden="true" className="pointer-events-none absolute left-1 w-8 text-right text-[10px] tabular-nums text-muted-foreground" style={{top:base-(base-top)*value/ymax-7}}>{Math.round(value*100)}%</span>)}
+       {yTicks.map(value=><span key={value} aria-hidden="true" className="pointer-events-none absolute left-1 w-8 text-right text-[10px] tabular-nums text-muted-foreground" style={{top:base-(base-top)*value/ymax-7}}>{Math.round(value*100)}{mode==="pk"?"%":""}</span>)}
        {!plotted.length&&<div className="pointer-events-none absolute inset-x-14 top-16 rounded-xl bg-background/95 p-3 text-center text-sm text-muted-foreground">{visible.length?mode==="pk"?"Sem perfil PK compatível para estas exposições.":"Sem fases completas para uma curva. Confira abaixo as janelas documentadas e os registros.":series.length?"Selecione uma série acima.":"Nenhuma tomada disponível para esta linha do tempo."}</div>}
      </PlotSurface>
      <div className="pointer-events-none absolute inset-y-0 left-12 right-5 sm:left-14 sm:right-7">
@@ -209,17 +201,18 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
        </button>)}
      </div></div>
      <div className="ml-12 mr-5 sm:ml-14 sm:mr-7"><TimeAxis range={range}/></div>
-     <div className="flex flex-wrap justify-between gap-1 px-3 pb-2 pt-1 text-[10px] text-muted-foreground sm:px-5"><span>Índice relativo · ● tomada registrada · linha contínua até agora</span><span>– – Projeção a partir das tomadas registradas</span></div>
+     <div className="flex flex-wrap justify-between gap-1 px-3 pb-2 pt-1 text-[10px] text-muted-foreground sm:px-5"><span>{mode==="pk"?"Índice relativo PK":"Escala gráfica normalizada (100 = topo, não intensidade clínica)"} · ● tomada registrada · linha contínua até agora</span><span>– – Projeção a partir das tomadas registradas</span></div>
    </>}
 
    <div className="space-y-3 px-3 pb-4 sm:px-5">
      {mode!=="observations"&&events.length>0&&<label className="flex flex-wrap items-center gap-2 text-sm">Inspecionar tomada
        <select value={inspected?.dose.id??""} onChange={e=>{const hit=events.find(x=>x.dose.id===e.target.value);if(hit)inspect(hit.dose);else setInspectedId("");}} className="max-w-full rounded border bg-background p-2">
-         <option value="">Escolher na janela</option>{events.map(({dose,series:s})=><option key={dose.id} value={dose.id}>{stamp(Date.parse(dose.at))} · {s.name} · {quantity(dose)} · {dose.route} · {dose.formulation}</option>)}
+         <option value="">Escolher na janela</option>{inspected&&!events.some(e=>e.dose.id===inspectedId)&&<option value={inspectedId}>{stamp(Date.parse(inspected.dose.at))} · {inspected.series.name} · fora da janela</option>}{events.map(({dose,series:s})=><option key={dose.id} value={dose.id}>{stamp(Date.parse(dose.at))} · {s.name} · {quantity(dose)} · {dose.route} · {dose.formulation}</option>)}
        </select></label>}
      {inspected&&mode!=="observations"&&<section key={inspectedId} aria-label="Detalhes da tomada" className="space-y-2 rounded-xl border bg-card p-3 text-sm">
        <strong>{inspected.series.name} · {quantity(inspected.dose)} · {stamp(Date.parse(inspected.dose.at))}</strong>
        <p>{[inspected.dose.route,inspected.dose.formulation].filter(Boolean).join(" · ")}</p>
+       <p className="text-xs text-muted-foreground">Horário consultado: {stamp(cursor)} · {cursor<Date.parse(inspected.dose.at)?"anterior à administração":elapsedLabel((cursor-Date.parse(inspected.dose.at))/MIN)+" após esta administração"}</p>
        <p>{showEffect?(effect?.label??"Somente registro da administração"):(exposure?exposure.kind==="proxy"?"Aproximação temporal PK":"Modelo PK":"PK indisponível")}</p>
        {showEffect&&effect&&<p className="text-xs">{effect.detail}</p>}
        {source&&<p className="break-words text-xs">Origem · {/^https?:\/\/\S+$/.test(source)?<a href={source} target="_blank" rel="noreferrer" className="underline">{source}</a>:source}</p>}
@@ -254,16 +247,21 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
      </div>}
      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><h3 className="text-sm font-semibold">{Math.abs(cursor-now)<30000?"Agora":"No horário selecionado"} · {stamp(cursor)}</h3>{Math.abs(cursor-now)>=30000&&<button type="button" className="text-xs text-primary underline" onClick={goToNow}>Voltar a agora</button>}</div>
      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{visible.map(s=>{
-       const last=[...s.doses].reverse().find(d=>Date.parse(d.at)<=cursor),before=previousCivilDay(cursor),layer=layerForSeries(s,mode);
-       const previous=before===null?null:layer==="pk"?dailyPkSum(s,before):dailyEffectEnvelope(s,before);
-       const displayed=plotted.filter(p=>p.series.key===s.key&&!p.minor).map(p=>normalization==="window"&&p.kind==="pk"?windowProfileValue(p.value(cursor),p.maximum):p.value(cursor)).filter((v):v is number=>v!==null);
-       const reading=displayed.length?Math.max(...displayed):null;
+       const before=previousCivilDay(cursor),layer=layerForSeries(s,mode);
+       const context=layer==="observations"?null:dailyDoseContext(s,cursor,layer);
+       const last=context?.dose??[...s.doses].reverse().find(d=>Date.parse(d.at)<=cursor);
+       const previous=before===null||layer!=="pk"?null:dailyPkReading(s,before);
+       const fixedReading=layer==="pk"?dailyPkReading(s,cursor):null;
+       const pastKeys=new Set(s.pk.filter(p=>p.at<=cursor).map(p=>s.key+":"+p.dose.id));
+       const displayed=plotted.filter(p=>p.series.key===s.key&&!p.minor&&(s.summed||pastKeys.has(p.key))).map(p=>windowProfileValue(p.value(cursor),p.maximum)).filter((v):v is number=>v!==null&&Number.isFinite(v));
+       const reading=fixedReading===null?null:normalization==="window"?(displayed.length?Math.max(...displayed):null):fixedReading;
+       const partial=Boolean(context&&context.modeledCount<context.recordedCount);
        const effectCurve=s.effects.some(e=>hasEffectCurve(e.window)),partialEffect=s.effects.some(e=>e.window&&!hasEffectCurve(e.window));
        const community=s.effects.find(e=>isCommunityEffectWindow(e.window))?.window;
        const curveMissing=layer==="pk"?!s.pk.length:layer==="effects"&&!effectCurve;
        const profileLink=data.substances.some(sub=>sub.id===s.substanceId)?"/substancias/"+encodeURIComponent(s.substanceId):"/exposicoes";
        return <article key={s.key} className="min-w-0 rounded-xl border bg-background p-3" style={{borderTopColor:colorFor(s.substanceId),borderTopWidth:3}}>
-         <div className="flex items-start justify-between gap-2"><h4 className="text-sm font-semibold">{s.name}</h4><span className="shrink-0 text-lg font-semibold tabular-nums">{mode==="observations"?"":percent(reading)}</span></div>
+         <div className="flex items-start justify-between gap-2"><h4 className="text-sm font-semibold">{s.name}</h4>{layer==="pk"&&<div className="shrink-0 text-right"><span className="block text-lg font-semibold tabular-nums" data-testid="series-pk-reading">{percent(reading)}</span><span className="block text-[10px] text-muted-foreground">{normalization==="window"?"máx. na janela":s.summed?"soma da série":s.pk.length>1?"maior traço":"índice PK"}</span></div>}</div>
          <p className="text-[10px] text-muted-foreground">{[s.formulation,s.route].filter(Boolean).join(" · ")||"Apresentação e via não informadas"}</p>
          <p className="mt-1 text-[11px] text-muted-foreground">{layer==="pk"?!s.pk.length?"Tomada registrada · PK não calculada":s.summed?s.exploratory?"Soma PK estimada · hipótese linear":"Soma PK com superposição documentada":s.pk.length>1?"Maior contribuição individual · sem soma":"Índice PK da tomada":layer==="effects"?!effectCurve?partialEffect?"Referências temporais · intensidade indeterminada":"Tomada registrada · fases não calculadas":community?"Referência comunitária · índice temporal visual":"Envelope temporal de fases · não magnitude clínica":"Observações independentes do modelo"}{normalization==="window"&&layer==="pk"&&s.pk.length?" · % do máximo nesta janela":""}</p>
          {layer==="effects"&&community&&<div className="mt-2 space-y-1 text-[11px]">
@@ -278,10 +276,17 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
              <a className="font-medium text-primary underline" href={profileLink}>{profileLink==="/exposicoes"?"Revisar exposição":"Revisar perfil de curva"}</a>
            </div>
          </div>}
-         {layer!=="observations"&&<p className="mt-2 text-xs">{phaseSummary(s,cursor,layer)}</p>}
-         <p className="mt-2 text-[11px] text-muted-foreground">{last?"Última tomada · "+quantity(last)+" · "+stamp(Date.parse(last.at)):"Sem tomada registrada até este instante."}</p>
-         {layer!=="observations"&&compareYesterday&&normalization==="fixed"&&<p className="mt-1 text-[11px] text-muted-foreground">Ontem neste horário: {before!==null&&s.doses.some(d=>Date.parse(d.at)<=before)&&previous!==null?percent(previous):"sem índice comparável"}.</p>}
-         {s.pk.length>1&&!s.summed&&layer==="pk"&&<details className="mt-2 text-[11px]"><summary>Contribuições das tomadas</summary>{s.pk.filter(p=>p.at<=cursor).slice(-8).reverse().map(p=><p key={p.dose.id} className="mt-1">{stamp(p.at)} · {quantity(p.dose)} · {percent(dailyPkValue(p,cursor))}</p>)}</details>}
+         {layer==="pk"&&reading!==null&&<p className="mt-1 text-[11px] text-muted-foreground">{normalization==="window"?"Normalização de cada traço na janela; não é o pico desta administração.":s.reference?"100% = pico da referência gráfica: "+s.reference.label+".":"100% = pico do modelo individual; sem escala de dose."} Não mede efeito clínico.</p>}
+         {layer==="effects"&&<p className="mt-1 text-xs font-medium">Intensidade clínica não estimável pela altura da curva.</p>}
+         {partial&&context&&<p className="mt-2 rounded border bg-muted/25 p-1.5 text-[11px]">Cobertura parcial: {context.modeledCount} de {context.recordedCount} tomadas com {layer==="pk"?"perfil PK":"cronologia"} até o cursor. Ausência de modelo não significa ausência de efeito.</p>}
+         <div className="mt-3 border-t pt-2 text-[11px]" aria-label="Última tomada no horário consultado">
+           <p className="font-semibold">{last?"Última tomada · "+quantity(last)+" · "+stamp(Date.parse(last.at)):"Sem tomada registrada até este instante."}</p>
+           {context?.elapsed!=null&&<p className="mt-1 text-muted-foreground">{elapsedLabel(context.elapsed)} desde esta tomada · {stamp(cursor)}</p>}
+           {context?.dose&&<p className="mt-1">Fase desta tomada: {context.phase??"não estimável com os dados desta administração"}</p>}
+           {last&&doseActions&&<details className="mt-2"><summary className="cursor-pointer font-medium text-primary">Corrigir tomada e revisar parâmetros</summary><div className="mt-2">{doseActions(last)}</div></details>}
+         </div>
+         {layer==="pk"&&compareYesterday&&normalization==="fixed"&&<p className="mt-1 text-[11px] text-muted-foreground">Ontem neste horário: {previous!==null?percent(previous):"sem índice comparável"} · mesmo operador gráfico.</p>}
+         {s.pk.length>1&&!s.summed&&layer==="pk"&&<details className="mt-2 text-[11px]"><summary>Contribuições das tomadas</summary>{s.pk.filter(p=>p.at<=cursor).slice(-8).reverse().map(p=><p key={p.dose.id} className="mt-1">{stamp(p.at)} · {quantity(p.dose)} · {percent(dailyPkValue(p,cursor))} do índice PK {p.scaled?"de referência":"do próprio traço"}</p>)}</details>}
        </article>;
      })}</div>
 

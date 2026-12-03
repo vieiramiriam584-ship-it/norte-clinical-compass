@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useState,type ReactNode} from "react";
 import {Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis} from "recharts";
 import {relativeCurveAt} from "@/lib/pharma/curve-engine";
 import {modeledPeakMinutes} from "@/lib/pharma/pk-models";
@@ -22,7 +22,7 @@ function drawable(w:EffectWindow):boolean {
     w.onset>=0&&w.peak!>w.onset&&w.plateauEnd!>=w.peak!&&w.end!>w.plateauEnd!;
 }
 
-export function DoseCurveOverview({items}:{items:Item[]}) {
+export function DoseCurveOverview({items,doseActions}:{items:Item[];doseActions?:(id:string)=>ReactNode}) {
   const [id,setId]=useState("");
   const [choices,setChoices]=useState<Record<string,string>>({});
   const item=items.find(i=>i.id===id)??items[0];
@@ -73,14 +73,14 @@ export function DoseCurveOverview({items}:{items:Item[]}) {
       <ResponsiveContainer width="100%" height="100%"><AreaChart data={points} margin={{top:24,right:22,bottom:4,left:0}}>
         <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="2 6"/>
         <XAxis dataKey="t" type="number" domain={[at,at+end*60000]} tickFormatter={clock} minTickGap={30} tick={{fontSize:11}}/>
-        <YAxis domain={[0,100]} ticks={[0,50,100]} width={44} tickFormatter={v=>v+"%"} tick={{fontSize:11}}/>
-        <Tooltip labelFormatter={t=>stamp(Number(t))} formatter={v=>[Math.round(Number(v))+"%",phase?"Índice temporal visual":"Índice relativo de exposição"]} contentStyle={{background:"#101a29",borderColor:"#39475a",color:"#ecf4ff"}}/>
+        <YAxis domain={[0,100]} ticks={[0,50,100]} width={44} tickFormatter={v=>String(v)+(phase?"":"%")} tick={{fontSize:11}}/>
+        <Tooltip labelFormatter={t=>stamp(Number(t))} formatter={v=>[Math.round(Number(v))+(phase?" pontos gráficos":"%"),phase?"Índice temporal visual (não intensidade)":"Índice relativo de exposição"]} contentStyle={{background:"#101a29",borderColor:"#39475a",color:"#ecf4ff"}}/>
         <Area type="linear" dataKey="value" stroke={color} strokeWidth={3} strokeDasharray={phase?.schematic?"6 3":undefined} fill={color} fillOpacity={0.13} isAnimationActive={false}/>
         {peak!=null&&<ReferenceLine x={at+peak*60000} stroke={color} strokeDasharray="3 5" label={{value:phase?"Topo do desenho":"Pico do modelo",position:"insideTopRight",fill:"#ecf4ff",fontSize:11}}/>}
       </AreaChart></ResponsiveContainer></div>:
       <p className="rounded-md bg-muted p-3 text-sm">Os dados desta apresentação ainda não permitem estimar o formato da curva.</p>}
     {phase&&<div className="space-y-2 break-words text-xs text-muted-foreground">
-      {isCommunity(phase)&&<p>Referência comunitária editorial, sem validação PK/PD individual. O topo de 100% é apenas a referência do desenho; não representa eficácia, ocupação, dose absorvida ou segurança.</p>}
+      {isCommunity(phase)&&<p>Referência comunitária editorial, sem validação PK/PD individual. O topo de 100 pontos é apenas a referência do desenho; não representa eficácia, ocupação, dose absorvida ou segurança.</p>}
       <p>Fonte: {/^https?:\/\/\S+$/.test(phase.source)?<a className="underline" href={phase.source} target="_blank" rel="noreferrer">{isCommunity(phase)?/psychonautwiki/i.test(phase.source)?"PsychonautWiki · cronologia editorial":"Fonte comunitária da cronologia":"Fonte da cronologia"}</a>:phase.source||"Não informada na ficha."}</p>
       {phase.otherSources?.map(source=><a className="mr-3 inline-block underline" key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label}</a>)}
       <details><summary className="cursor-pointer text-primary">Parâmetros e limites desta curva</summary><p className="mt-2">{phase.detail}</p></details>
@@ -89,6 +89,7 @@ export function DoseCurveOverview({items}:{items:Item[]}) {
     {reference&&<div className="text-sm"><strong>{reference.label}</strong>
       <p className="text-muted-foreground">{reference.endRange?"Término de referência após a tomada · "+[...new Set(reference.endRange)].map(duration).join(" a "):reference.detail}</p></div>}
     {profile&&<p className="text-xs text-muted-foreground">O gráfico aproxima a subida e o início do declínio. A cauda completa está na análise avançada.</p>}
+    {doseActions&&<details key={item.id} className="rounded border p-3 text-sm"><summary className="cursor-pointer font-medium text-primary">Corrigir tomada e revisar parâmetros</summary><div className="mt-3">{doseActions(item.id)}</div></details>}
     <p className="text-xs text-muted-foreground">Horários em America/Sao_Paulo.</p>
   </section>;
 }

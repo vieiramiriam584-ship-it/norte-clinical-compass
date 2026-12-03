@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {buildDailyTimeline,dailyEffectEnvelope,dailyEffectValue,dailyPkSum,dailyPkValue,dailyRange,dailySeriesKey,documentedEffectMarkers,hasEffectCurve,previousCivilDay,shiftCivilDay,timelineSamples,windowProfileValue} from "@/lib/engine/daily-timeline";
+import {buildDailyTimeline,dailyDoseContext,dailyPkReading,dailyEffectEnvelope,dailyEffectValue,dailyPkSum,dailyPkValue,dailyRange,dailySeriesKey,documentedEffectMarkers,hasEffectCurve,previousCivilDay,shiftCivilDay,timelineSamples,windowProfileValue} from "@/lib/engine/daily-timeline";
 import {clock,stamp} from "@/components/curves/TimeNavigation";
 import {emptyProduct} from "@/lib/pharma/product-spec";
 import {timelineAnchor as now,timelineData,timelineDose,timelineProfile} from "./fixtures/daily-timeline";
@@ -180,5 +180,35 @@ describe("efeitos permanecem distintos de PK e observações",()=>{
    const summer=Date.parse("2018-11-04T14:00:00Z");
    expect(summer-previousCivilDay(summer)!).toBe(23*H);
    expect(previousCivilDay(Date.parse("2018-11-05T02:30:00Z"))).toBeNull();
+ });
+});
+
+
+describe("atribuição temporal no cursor",()=>{
+ it("separa a fase da última tomada da maior curva e não usa eventos futuros",()=>{
+   const rows=[timelineDose("older",now-80*60000),timelineDose("latest",now-60000)];
+   const series=buildDailyTimeline(timelineData(rows),rows,[],{now})[0];
+   const context=dailyDoseContext(series,now,"pk");
+   expect(context.dose?.id).toBe("latest");
+   expect(context.elapsed).toBe(1);
+   expect(context.phase).toBe("absorção ascendente modelada");
+   expect(context.modeledCount).toBe(2);
+   expect(dailyPkReading(series,now)).toBeCloseTo(dailyPkSum(series,now)!,10);
+   expect(dailyPkReading(series,now-90*60000)).toBeNull();
+   expect(dailyDoseContext(series,now-60*60000,"pk").dose?.id).toBe("older");
+ });
+ it("não atribui à última tomada um perfil disponível somente para a anterior",()=>{
+   const rows=[timelineDose("older",now-80*60000),timelineDose("latest",now-60000)];
+   const series=buildDailyTimeline(timelineData(rows),rows,[],{now})[0];
+   const partial={...series,pk:series.pk.filter(p=>p.dose.id==="older"),effects:series.effects.filter(p=>p.dose.id==="older"),summed:false};
+   expect(dailyDoseContext(partial,now,"pk")).toMatchObject({elapsed:1,phase:null,modeledCount:1,recordedCount:2});
+   expect(dailyDoseContext(partial,now,"effects")).toMatchObject({phase:null,modeledCount:1,recordedCount:2});
+   expect(dailyPkReading(partial,now)).toBeCloseTo(dailyPkValue(partial.pk[0],now),10);
+ });
+ it("a comparação fixa utiliza a maior contribuição quando não há superposição",()=>{
+   const rows=[timelineDose("older",now-80*60000),timelineDose("latest",now-60000)];
+   const series=buildDailyTimeline(timelineData(rows),rows,[],{now})[0];
+   const separate={...series,summed:false};
+   expect(dailyPkReading(separate,now)).toBe(Math.max(...separate.pk.map(p=>dailyPkValue(p,now))));
  });
 });

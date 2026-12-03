@@ -283,7 +283,7 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
         if(profile && mode!=="pd"){
           const value=relativeCurveAt(profile,minutes);
           const phase=phaseAt(profile,minutes);
-          result.push(label+(pkProfile?"PK":"Aproximação temporal")+" · "+phase+" · "+Math.round(value*100)+"% do pico");
+          result.push(label+(pkProfile?"PK":"Aproximação temporal")+" · "+phase+" · "+Math.round(value*100)+"% do pico PK desta curva normalizada (não efeito)");
         }
         if(mode!=="pk")for(const m of effects.filter(m=>m.doseId===d.id)){
           const phase=minutes<m.onset?"pré-início":minutes<m.comeUpEnd?"subida":minutes<=m.peakEnd?"pico / platô":minutes<=m.offsetEnd?"declínio":m.residualEnd!=null&&minutes<=m.residualEnd?"residual":"após o efeito";
@@ -316,6 +316,19 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
   const symLines = symptoms.map((s) => <ReferenceLine key={s.id} x={Date.parse(s.at)} stroke="var(--sev-moderate)" strokeOpacity={0.6} />);
 
   if (isLoading) return <LoadingBlock />;
+  const renderDoseActions=(doseId:string)=>{
+            const record=sourceDoses.find(d=>d.id===doseId);
+            if(!record)return null;
+            const form=ws.formulations.find(f=>f.id===record.formulation_id&&f.substance_id===record.substance_id&&canonicalExposureRoute(f.route)===canonicalExposureRoute(record.route));
+            return <div className="space-y-2">
+              <DoseDialog ws={ws} dose={record} trigger={<Button size="sm" variant="outline">Corrigir esta tomada</Button>}/>
+              {form?<details><summary className="cursor-pointer text-primary">Revisar a referência da apresentação atual</summary>
+                <p className="my-2 text-xs">Edição do perfil compartilhado de {form.label||form.presentation} · {form.route}. Confira a versão do produto registrada na tomada.</p>
+                <FormulationProfilePanel key={form.id} form={form} curves={ws.curves.filter(c=>c.substance_id===form.substance_id)} mode="pk" ws={ws} simple/>
+              </details>:record.substance_id?<p className="text-xs">Confira o vínculo da tomada com a apresentação antes de editar seus parâmetros. <Link to="/substancias/$id" params={{id:record.substance_id}} search={{aba:"formulacoes"}} className="underline">Abrir formulações</Link></p>:<p className="text-xs">Vincule a tomada à ficha para revisar o perfil.</p>}
+              {form&&<details><summary className="cursor-pointer text-primary">Revisar parâmetros PD e potenciais</summary><div className="mt-2"><FormulationProfilePanel key={form.id+":pd"} form={form} curves={ws.curves.filter(c=>c.substance_id===form.substance_id)} mode="pd" ws={ws} simple/></div></details>}
+            </div>;
+  };
   const combinedChart = (
 <PlotSurface label="Horário da exposição sobreposta" range={range} fit={fullPkFit} onView={navigatePk} cursor={cursorMs}
             onPick={setCursorValue} insetLeft={58} insetRight={16} className={(expanded?"h-[55vh]":"h-72 sm:h-96")+" curve-plot w-full rounded-xl border"}>
@@ -367,25 +380,14 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
           <Button aria-pressed={!allDoses} variant={!allDoses?"default":"outline"} onClick={()=>setAllDoses(false)}>Por tomada</Button>
         </div>}
         {!advanced && allDoses && <DailyTimeline key={patient?.id??"account"} data={data} doses={sourceDoses} models={dailyModels} observations={timelineObservations}
-          doseActions={dose=>{
-            const record=sourceDoses.find(d=>d.id===dose.id);
-            if(!record)return null;
-            const form=ws.formulations.find(f=>f.id===record.formulation_id&&f.substance_id===record.substance_id&&canonicalExposureRoute(f.route)===canonicalExposureRoute(record.route));
-            return <div className="space-y-2">
-              <DoseDialog ws={ws} dose={record} trigger={<Button size="sm" variant="outline">Corrigir esta tomada</Button>}/>
-              {form?<details><summary className="cursor-pointer text-primary">Revisar a referência da apresentação atual</summary>
-                <p className="my-2 text-xs">Edição do perfil compartilhado de {form.label||form.presentation} · {form.route}. Confira a versão do produto registrada na tomada.</p>
-                <FormulationProfilePanel key={form.id} form={form} curves={ws.curves.filter(c=>c.substance_id===form.substance_id)} mode="pk" ws={ws} simple/>
-              </details>:record.substance_id?<p className="text-xs">Confira o vínculo da tomada com a apresentação antes de editar seus parâmetros. <Link to="/substancias/$id" params={{id:record.substance_id}} search={{aba:"formulacoes"}} className="underline">Abrir formulações</Link></p>:<p className="text-xs">Vincule a tomada à ficha para revisar o perfil.</p>}
-            </div>;
-          }}
+          doseActions={dose=>renderDoseActions(dose.id)}
           now={now} anchor={referenceMs} selectedTime={cursorValue} onSelectTime={setCursorValue} onGoToNow={()=>{setIncludeHistory(false);setCursorValue(null);}} colorFor={colorBySubstance}/>}
         {!advanced && !allDoses && <DoseCurveOverview items={[...doses].reverse().map(d=>{
           const log=data.logs.find(l=>l.id===d.id),sub=data.substances.find(s=>s.id===log?.substanceId);
           return {id:d.id,at:Date.parse(d.at),label:[d.substance_name,d.is_unknown_dose?"":d.amount+" "+d.unit,fmtTick(Date.parse(d.at))].filter(Boolean).join(" · "),
             color:colorBySubstance(keyOf(d)),profile:doseCurves.get(d.id)?.profile??approximations.find(a=>a.id===d.id)?.est.profile??null,
             windows:log&&sub?effectWindows(log,sub,doseEffects.filter(m=>m.doseId===d.id)):[]};
-        })}/>}
+        })} doseActions={renderDoseActions}/>}
         {!advanced && <InteractionOverview result={assessment} patientId={patient?.id} assessments={ws.assessments}/>}
         <Button variant="outline" aria-expanded={advanced} onClick={()=>{if(advanced)setMode("pk");setAdvanced(!advanced);}}>{advanced?"Voltar à visão geral":"Abrir análise avançada"}</Button>
       </>}
@@ -456,7 +458,7 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
           <div className="mt-4 border-t border-border pt-4"><CoexposurePanel referenceTime={cursorMs} doseIds={cursorDoseIds} /></div>
           {pk.unavailable.length>0 && <details className="mt-3 text-xs text-muted-foreground"><summary>Diagnóstico de ligação e PK quantitativa ({pk.unavailable.length} exposições)</summary><p className="mt-1">Um proxy visual pode aparecer acima mesmo quando o modelo quantitativo não é elegível. Isso não libera as mesmas suposições para interações.</p>{pk.unavailable.map(x=><p key={x.doseId}>{x.substanceName} · {fmtTick(Date.parse(x.at))}: {x.reason}</p>)}</details>}
         </Section>
-      <Section className="mt-4" title="Exposições e fases no cursor" description="Dose e horário originais; a percentagem é exposição relativa modelada, jamais percentagem de fase clínica.">
+      <Section className="mt-4" title="Exposições e fases no cursor" description="Cada leitura pertence a uma única administração. A percentagem é relativa ao pico PK normalizado desta curva, não à intensidade percebida.">
         {!doses.length ? <p className="text-sm text-muted-foreground">Sem exposições.</p> : <div className="grid gap-2 sm:grid-cols-2">
           {doses.filter(d=>Date.parse(d.at)<=cursorMs).reverse().map(d=>{
             const series = doseCurves.get(d.id);
@@ -470,7 +472,7 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
               <div className="flex items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full" style={{backgroundColor:colorBySubstance(keyOf(d))}}/><strong>{d.substance_name}</strong></div>
               <p className="mt-1 text-xs text-muted-foreground">{d.is_unknown_dose?"Dose desconhecida":(d.amount+" "+d.unit).trim()} · {fmtDateTime(d.at)} · {d.route||"via não informada"}</p>
               {(d.meal_context?.state || d.stomach_fullness) && <p className="text-xs">{[d.meal_context?.state,d.meal_context?.type,d.meal_context?.minutes_before && d.meal_context.minutes_before+" min antes",d.stomach_fullness && "Estômago: "+d.stomach_fullness].filter(Boolean).join(" · ")}</p>}
-              <p className="mt-1 text-xs">Fase: <strong>{phase}</strong> · {relative==null?"sem % estimável":(relative>0 && relative<0.01 ? "<1" : String(Math.round(relative*100)))+"% do pico · "+(approx?"aproximação temporal":"modelo PK")}</p>
+              <p className="mt-1 text-xs">Fase: <strong>{phase}</strong> · {Math.floor(elapsed)} min desde esta tomada · {relative==null?"sem % estimável":(relative>0 && relative<0.01 ? "<1" : String(Math.round(relative*100)))+"% do pico PK desta curva normalizada · "+(approx?"aproximação temporal":"modelo PK")}</p>
               {effects.map(m=><p key={m.key} className="text-xs">{m.effect} · {elapsed<m.onset?"pré-início":elapsed<m.comeUpEnd?"subida":elapsed<=m.peakEnd?"pico / platô":elapsed<=m.offsetEnd?"declínio":"após o efeito"} · {m.key.startsWith("phase:")?"cronologia ilustrativa":"índice modelado "+Math.round(pdValueAt(m,cursorMs))+"/100 · potencial cadastrado "+m.intensity+"/100"}</p>)}
               {profile&&<details className="my-2 text-xs"><summary>Inspecionar cálculo relativo</summary>
               <p>{approx?"Aproximação temporal ilustrativa":"Primeira ordem normalizada"} · {profile.label} · {profile.route} · {profile.formulation}</p>
