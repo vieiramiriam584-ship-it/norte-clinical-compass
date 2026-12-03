@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {buildDailyTimeline,dailyEffectEnvelope,dailyEffectValue,dailyPkSum,dailyPkValue,dailyRange,dailySeriesKey,documentedEffectMarkers,hasEffectCurve,previousCivilDay,shiftCivilDay,timelineSamples,windowProfileValue} from "@/lib/engine/daily-timeline";
+import {buildDailyTimeline,dailyEffectEnvelope,dailyEffectValue,dailyPkSum,dailyPkValue,dailyRange,dailySeriesKey,documentedEffectMarkers,hasEffectCurve,readDailyDoses,previousCivilDay,shiftCivilDay,timelineSamples,windowProfileValue} from "@/lib/engine/daily-timeline";
 import {clock,stamp} from "@/components/curves/TimeNavigation";
 import {emptyProduct} from "@/lib/pharma/product-spec";
 import {timelineAnchor as now,timelineData,timelineDose,timelineProfile} from "./fixtures/daily-timeline";
@@ -180,5 +180,31 @@ describe("efeitos permanecem distintos de PK e observações",()=>{
    const summer=Date.parse("2018-11-04T14:00:00Z");
    expect(summer-previousCivilDay(summer)!).toBe(23*H);
    expect(previousCivilDay(Date.parse("2018-11-05T02:30:00Z"))).toBeNull();
+ });
+});
+
+describe("denominador de cada leitura",()=>{
+ it("mantém o pico PK próprio ao alterar quantidade, referência fixa ou aplicar soma",()=>{
+   const row=timelineDose("dose-maior",now-60*60000,{amount:"40"});
+   const rows=[row,first],data=timelineData(rows,{...timelineProfile,model:"temporal_proxy",doseScaling:"shape_only",superpositionValidated:false});
+   const key=dailySeriesKey(row), peak=Date.parse(row.at)+75*60000;
+   for(const amount of [10,20]){
+     const series=buildDailyTimeline(data,rows,[],{now:peak,exploratoryPk:true,references:{[key]:{amount,unit:"mg",source:"registro",label:"teste"}}})[0]!;
+     const reading=readDailyDoses(series,peak,"pk").find(r=>r.dose.id===row.id)!;
+     expect(reading.fraction).toBe(1);
+     expect(reading.graphValue).toBe(40/amount);
+     expect(dailyPkSum(series,peak)).toBeGreaterThan(reading.graphValue!);
+   }
+ });
+ it("distingue pico gráfico próprio, ausência de amplitude e cauda aberta",()=>{
+   const series=buildDailyTimeline(timelineData([first]),[first],[],{now})[0]!;
+   const trace=series.effects[0]!, window=trace.window!;
+   trace.window={...window,schematic:{provenance:"perfil_cadastrado",explanation:"teste",points:[[0,0],[10,.4],[20,.2]]}};
+   const read=(m:number)=>readDailyDoses(series,trace.at+m*60000,"effects")[0]!;
+   expect(read(10)).toMatchObject({fraction:1,graphValue:.4});
+   expect(read(21).fraction).toBeNull();
+   expect(read(-1).fraction).toBeNull();
+   trace.window={...window,schematic:undefined,peak:null,plateauEnd:null};
+   expect(read(2).fraction).toBeNull();
  });
 });

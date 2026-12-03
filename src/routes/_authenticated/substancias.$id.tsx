@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FormulationSelector, FormulationProfilePanel } from "@/components/substances/FormulationWorkspace";
 import { FormulationsTab } from "@/components/substances/FormulationsTab";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -29,9 +29,12 @@ import {
 import { download } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/substancias/$id")({
-  validateSearch:(input:Record<string,unknown>):{aba?:"perfil"|"formulacoes"|"doses"|"pk"|"pd"|"curvas"}=>
-    typeof input.aba === "string" && ["perfil","formulacoes","doses","pk","pd","curvas"].includes(input.aba)
-      ? {aba:input.aba as "perfil"|"formulacoes"|"doses"|"pk"|"pd"|"curvas"} : {},
+  validateSearch:(input:Record<string,unknown>)=>{
+    const tabs=["perfil","formulacoes","doses","pk","pd","curvas"] as const;
+    const aba=tabs.find(tab=>tab===input.aba);
+    const formulacao=typeof input.formulacao==="string"?input.formulacao:undefined;
+    return {aba,formulacao} as {aba?:typeof tabs[number];formulacao?:string};
+  },
   head: () => ({ meta: [{ title: "Ficha da substância — Norte Clinical Sync" }] }),
   component: SubstancePage,
 });
@@ -50,10 +53,11 @@ const sourceSpecs: FieldSpec[] = [
 
 function SubstancePage() {
   const { id } = Route.useParams();
-  const [formId,setFormId]=useState("");
+  const {aba,formulacao}=Route.useSearch();
+  const [formId,setFormId]=useState(formulacao??"");
   const [simple,setSimple]=useState(true);
-  const {aba}=Route.useSearch();
   const [activeTab,setActiveTab]=useState<string>(aba??"pd");
+  useEffect(()=>{setFormId(formulacao??"");setActiveTab(aba??"pd");},[id,aba,formulacao]);
   const simpleTabs=["perfil","formulacoes","doses","pk","pd","curvas"];
   const { ws, isLoading } = useApp();
   const mutate = useMutate();
@@ -65,9 +69,9 @@ function SubstancePage() {
 
   const sources = ws.sources.filter((x) => x.substance_id === id);
   const formulations = ws.formulations.filter((x) => x.substance_id === id);
-  const selectedForm=formulations.find(f=>f.id===formId)??formulations[0];
+  const selectedForm=formId?formulations.find(f=>f.id===formId):formulations[0];
   const formSelector=<FormulationSelector forms={formulations} value={selectedForm?.id??""} onChange={setFormId}/>;
-  const formPanel=(mode:"pk"|"pd"|"curvas")=>selectedForm?<FormulationProfilePanel key={id+":"+selectedForm.id+":"+mode} form={selectedForm} curves={ws.curves.filter(c=>c.substance_id===id)} mode={mode} ws={ws} simple={simple}/>:<Section title="Cadastre uma apresentação primeiro"><Button onClick={()=>{setActiveTab("formulacoes");}}>Abrir formulações</Button></Section>;
+  const formPanel=(mode:"pk"|"pd"|"curvas")=>selectedForm?<FormulationProfilePanel key={id+":"+selectedForm.id+":"+mode} form={selectedForm} curves={ws.curves.filter(c=>c.substance_id===id)} mode={mode} ws={ws} simple={simple}/>:<Section title={formulations.length?"Selecione uma apresentação disponível":"Cadastre uma apresentação primeiro"}><Button onClick={()=>{setActiveTab("formulacoes");}}>Abrir formulações</Button></Section>;
   const srcOpts = sources.map((x) => ({ value: x.id, label: x.title.slice(0, 60) }));
   const fOpts = formulations.map((x) => ({ value: x.id, label: x.label || x.presentation }));
   const refEffects = ws.effects.filter((e) => e.substance_id === id && !e.dose_entry_id);

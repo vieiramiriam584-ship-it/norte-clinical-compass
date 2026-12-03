@@ -30,13 +30,19 @@ export function ConfirmedInterpretation({assessments,patientId,findingKey,exposu
     <small>Para estas administrações · {fmtDateTime(last.reference_time??last.created_at)}</small></div>;
 }
 
-export function PairReview({findingKey, title, exposures, original, context, patientId, assessments, time, version}:{
+type ReviewProps={
   findingKey:string; title:string; exposures:string[]; original:unknown; context?:string; patientId:string; assessments:AssessmentRow[]; time:number; version:string;
-}) {
+};
+export function PairReview(props:ReviewProps) {
+  const scope=JSON.stringify([props.patientId,props.findingKey,[...new Set(props.exposures)].sort()]);
+  return <ReviewForm key={scope} {...props}/>;
+}
+function ReviewForm({findingKey,title,exposures,original,context,patientId,assessments,time,version}:ReviewProps) {
   const mutate = useMutate();
   const prepare = useServerFn(prepareInteractionReview);
   const [editing,setEditing] = useState(false);
-  const [reviewTime,setReviewTime]=useState<number|null>(null);
+  const [review,setReview]=useState<{time:number;context?:string;original:unknown;version:string}|null>(null);
+  const [source,setSource]=useState("");
   const [input,setInput] = useState("");
   const [draft,setDraft] = useState<ReturnType<typeof splitExplanation>|null>(null);
   const [busy,setBusy] = useState(false);
@@ -47,7 +53,7 @@ export function PairReview({findingKey, title, exposures, original, context, pat
   async function interpret() {
     setBusy(true);setError("");
     try {
-      const response=await prepare({data:{text:input,context:[title,context].filter(Boolean).join(" · ").slice(0,1600)}});
+      const response=await prepare({data:{text:input,context:[title,review?.context].filter(Boolean).join(" · ").slice(0,1600)}});
       if(!response.ok)throw new Error();
       setDraft(response.draft);
     }catch{
@@ -61,20 +67,22 @@ export function PairReview({findingKey, title, exposures, original, context, pat
     try {
       await mutate(()=>insertRow("interaction_assessments",{
         title:"Revisão clínica · "+title,
-        dose_entry_ids:doseIds, reference_time:new Date(restore?time:reviewTime??time).toISOString(), engine_version:version,
+        dose_entry_ids:doseIds, reference_time:new Date(restore?time:review!.time).toISOString(), engine_version:restore?version:review!.version,
         status:"em_revisao", note:restore?"Restaurada a interpretação automática":draft!.conclusion.trim(),
-        findings:{ justification:restore?"":draft!.reason, explanation:restore?"":input, restored:restore },
-        snapshot:{patient_id:patientId,review_pair:findingKey,original:JSON.parse(JSON.stringify(original))},
+        findings:{ justification:restore?"":draft!.reason, explanation:restore?"":input, source:restore?"":source.trim(), restored:restore },
+        snapshot:{patient_id:patientId,review_pair:findingKey,original:JSON.parse(JSON.stringify(restore?original:review!.original))},
       }));
-      setEditing(false);setInput("");setDraft(null);
+      setEditing(false);setReview(null);setInput("");setSource("");setDraft(null);
     } catch(e){setError(e instanceof Error?e.message:"Falha ao salvar a revisão.");}
     finally{setBusy(false);}
   }
   return <div className="mt-3 rounded border p-3 text-sm">
     {last&&<div><strong>Última revisão clínica</strong><p>{last.note}</p><small>{fmtDateTime(last.reference_time??last.created_at)} · horário analisado</small></div>}
-    <Button size="sm" variant="outline" aria-expanded={editing} onClick={()=>{if(!editing)setReviewTime(time);setEditing(!editing);}}>Verificar / editar interpretação</Button>
+    <Button size="sm" variant="outline" aria-expanded={editing} disabled={busy} onClick={()=>{if(!editing)setReview({time,context,original,version});else{setDraft(null);setInput("");setSource("");}setEditing(!editing);}}>Verificar / editar interpretação</Button>
     <p className="mt-1 text-xs text-muted-foreground">Para transformar um achado em regra farmacológica permanente, use o <a href="/inteligencia" className="underline">Assistente de edição clínica</a>. Esta revisão altera apenas a avaliação das administrações selecionadas.</p>
     {editing&&<div className="mt-2 grid gap-2">
+      {review&&<p className="text-xs text-muted-foreground">Revisão do horário {fmtDateTime(new Date(review.time).toISOString())}</p>}
+      <label>Fonte ou observação que sustenta a correção (opcional)<input className="block w-full rounded border bg-background p-2" maxLength={1200} value={source} disabled={busy} onChange={e=>setSource(e.target.value)}/></label>
       <label>O que você corrigiria e por quê?<textarea className="block w-full rounded border bg-background p-2" rows={3} disabled={busy} maxLength={4000} value={input}
         onChange={e=>{setInput(e.target.value);setDraft(null);}}/></label>
       <Button size="sm" variant="secondary" disabled={!input.trim()||busy} onClick={()=>setDraft(splitExplanation(input))}>Organizar localmente</Button>
@@ -85,8 +93,9 @@ export function PairReview({findingKey, title, exposures, original, context, pat
         <Button disabled={busy||!draft.conclusion.trim()} onClick={()=>save()}>Confirmar revisão destas administrações</Button></>}
     </div>}
     {history.length>0&&<details className="mt-2"><summary>Histórico de revisões ({history.length})</summary>{history.map(a=>{
-      const f=a.findings; const reason=f&&typeof f==="object"&&!Array.isArray(f)?f.justification:null;
-      return <p key={a.id} className="mt-1 text-xs">{fmtDateTime(a.created_at)} · {a.note}{typeof reason==="string"&&reason&&" · "+reason}</p>;
+      const f=a.findings; const detail=f&&typeof f==="object"&&!Array.isArray(f)?f:null;
+      const reason=detail?.justification, reference=detail?.source;
+      return <p key={a.id} className="mt-1 text-xs">{fmtDateTime(a.created_at)} · {a.note}{typeof reason==="string"&&reason&&" · "+reason}{typeof reference==="string"&&reference&&<span className="block break-words">Fonte informada · {reference}</span>}</p>;
     })}<Button size="sm" variant="ghost" disabled={busy} onClick={()=>save(true)}>Restaurar interpretação automática</Button></details>}
     {error&&<p role="alert">{error}</p>}
   </div>;

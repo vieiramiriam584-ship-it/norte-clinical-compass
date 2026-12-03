@@ -386,7 +386,7 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
             color:colorBySubstance(keyOf(d)),profile:doseCurves.get(d.id)?.profile??approximations.find(a=>a.id===d.id)?.est.profile??null,
             windows:log&&sub?effectWindows(log,sub,doseEffects.filter(m=>m.doseId===d.id)):[]};
         })}/>}
-        {!advanced && <InteractionOverview result={assessment} patientId={patient?.id} assessments={ws.assessments}/>}
+        {!advanced && <InteractionOverview result={assessment} patientId={patient?.id} assessments={ws.assessments} rules={ws.rules}/>}
         <Button variant="outline" aria-expanded={advanced} onClick={()=>{if(advanced)setMode("pk");setAdvanced(!advanced);}}>{advanced?"Voltar à visão geral":"Abrir análise avançada"}</Button>
       </>}
       {(!simpleLanding||advanced) && <>

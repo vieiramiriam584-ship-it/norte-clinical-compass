@@ -1,9 +1,9 @@
-import {useEffect,useId,useMemo,useState,type ReactNode} from "react";
+import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from "react";
 import {Activity,CalendarDays,Layers,SlidersHorizontal} from "lucide-react";
 import type {AppData} from "@/lib/pharma/types";
 import type {PdModel} from "@/lib/engine/curves";
-import {phaseAt} from "@/lib/pharma/curve-engine";
-import {effectPhase,lastEffectMinute} from "@/lib/engine/effect-window";
+import {DailyDoseCard,quantity} from "./DailyDoseCard";
+import {lastEffectMinute} from "@/lib/engine/effect-window";
 import {fitTimes,type TimeRange} from "@/lib/engine/chart-navigation";
 import {buildDailyTimeline,dailyEffectEnvelope,dailyEffectValue,dailyPkSum,dailyPkValue,dailyRange,documentedEffectMarkers,hasEffectCurve,isCommunityEffectWindow,previousCivilDay,timelineSamples,windowProfileValue,type DailyDose,type DailyTimelineSeries,type FixedTimelineReference} from "@/lib/engine/daily-timeline";
 import {CLINICAL_ZONE,clinicalInput,parseClinicalInput} from "@/lib/engine/clinical-workbench";
@@ -15,8 +15,6 @@ type Mode="day"|"effects"|"pk"|"observations";
 type Props={doseActions?:(dose:DailyDose)=>ReactNode;data:AppData;doses:DailyDose[];models:PdModel[];observations:TimelineObservation[];now:number;anchor:number;selectedTime:number|null;onSelectTime:(time:number|null)=>void;onGoToNow?:()=>void;colorFor:(id:string)=>string};
 type TimelineTrace={key:string;series:DailyTimelineSeries;color:string;label:string;kind:"effects"|"pk";minor:boolean;value:(time:number)=>number|null};
 const MIN=60000,H=60*MIN;
-const quantity=(d:DailyDose)=>d.is_unknown_dose?"quantidade desconhecida":[d.amount,d.unit].filter(Boolean).join(" ");
-const percent=(value:number|null)=>value===null?"—":value>0&&value<.01?"<1%":Math.round(value*100)+"%";
 const spanLabel=(span:number)=>Number((span/H).toFixed(1)).toLocaleString("pt-BR")+" h";
 function layerForSeries(series:DailyTimelineSeries,mode:Mode):Exclude<Mode,"day">{
  if(mode!=="day")return mode;
@@ -43,19 +41,12 @@ function segments(times:number[],values:Array<number|null>,range:TimeRange,top:n
    area:g.map(([x,y],i)=>(i?"L":"M")+x.toFixed(3)+","+y.toFixed(3)).join(" ")+` L${g.at(-1)![0]},${base} L${g[0][0]},${base} Z`,
  }));
 }
-function phaseSummary(series:DailyTimelineSeries,time:number,mode:Mode){
- if(mode==="pk"){
-   const trace=[...series.pk].reverse().find(p=>p.at<=time);
-   return trace?phaseAt(trace.profile,(time-trace.at)/MIN):"Sem fase PK estimável";
- }
- const active=series.effects.filter(e=>e.at<=time&&e.window&&(e.window.end===null||time<=e.at+lastEffectMinute(e.window)*MIN));
- return [...new Set(active.map(e=>effectPhase(e.window!,(time-e.at)/MIN)))].slice(0,2).join(" · ")||"Sem fase de efeito estimável neste instante";
-}
-
 /** Shared daily view. Curve style distinguishes past trajectory from future projection,
  * while scientific provenance is always stated separately. Nothing here calibrates risk. */
 export function DailyTimeline({data,doses,models,observations,now,anchor,selectedTime,onSelectTime,onGoToNow,colorFor,doseActions}:Props){
  const id=useId().replace(/[^a-zA-Z0-9_-]/g,"");
+ const [inspectedId,setInspectedId]=useState("");
+ const inspectPanel=useRef<HTMLElement>(null);
  const [chosenMode,setChosenMode]=useState<Mode|null>(null);
  const [hours,setHours]=useState(24),[manual,setManual]=useState<TimeRange|null>(null);
  const [hidden,setHidden]=useState<string[]>([]),[hover,setHover]=useState<number|null>(null);
@@ -94,12 +85,12 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
      if(!s.effects.some(e=>hasEffectCurve(e.window)))return [];
      const community=s.effects.some(e=>isCommunityEffectWindow(e.window));
      const group={key:s.key,series:s,color,label:label+(community?" · referência comunitária":" · fases de efeito"),kind:"effects" as const,minor:false,value:(t:number)=>dailyEffectEnvelope(s,t)};
-     return [group,...(individual?s.effects.filter(e=>hasEffectCurve(e.window)).map(e=>({key:s.key+":"+e.dose.id,series:s,color,label:label+" · fases · "+clock(e.at),kind:"effects" as const,minor:true,value:(t:number)=>dailyEffectValue(e,t)})):[])];
+     return [group,...s.effects.filter(e=>hasEffectCurve(e.window)&&(individual||e.dose.id===inspectedId)).map(e=>({key:s.key+":"+e.dose.id,series:s,color,label:label+" · fases · "+clock(e.at),kind:"effects" as const,minor:true,value:(t:number)=>dailyEffectValue(e,t)}))];
    }
    if(layer!=="pk")return [];
    const aggregate=s.summed?[{key:s.key,series:s,color,label:label+" · PK",kind:"pk" as const,minor:false,value:(t:number)=>dailyPkSum(s,t)}]:[];
-   return aggregate.concat((!s.summed||individual?s.pk:[]).map(p=>({key:s.key+":"+p.dose.id,series:s,color,label:label+" · PK · "+clock(p.at),kind:"pk" as const,minor:s.summed,value:(t:number)=>dailyPkValue(p,t)})));
- }),[visible,mode,individual,colorFor]);
+   return aggregate.concat(s.pk.filter(p=>!s.summed||individual||p.dose.id===inspectedId).map(p=>({key:s.key+":"+p.dose.id,series:s,color,label:label+" · PK · "+clock(p.at),kind:"pk" as const,minor:s.summed,value:(t:number)=>dailyPkValue(p,t)})));
+ }),[visible,mode,individual,colorFor,inspectedId]);
  const previousTimes=useMemo(()=>compareYesterday&&normalization==="fixed"?times.map(previousCivilDay):[],[times,compareYesterday,normalization]);
  const plotted=useMemo(()=>traces.map(trace=>{
    const values=times.map(trace.value);
@@ -114,9 +105,14 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
  const chartHeight=292,top=18,base=258;
  const nowX=Math.max(0,Math.min(1000,1000*(now-range.start)/(range.end-range.start)));
  const events=visible.flatMap((s,index)=>s.doses.filter(d=>inRange(Date.parse(d.at))).map(d=>({dose:d,series:s,index})));
- const [inspectedId,setInspectedId]=useState("");
- const inspect=(dose:DailyDose)=>{setInspectedId(dose.id);setHover(null);onSelectTime(Date.parse(dose.at));};
- const inspected=events.find(event=>event.dose.id===inspectedId);
+ const inspect=(dose:DailyDose)=>{setInspectedId(dose.id);setHover(null);};
+ const inspectFromCard=(dose:DailyDose)=>{
+   inspect(dose);
+   requestAnimationFrame(()=>inspectPanel.current?.focus());
+ };
+ const inspectedSeries=visible.find(s=>s.doses.some(d=>d.id===inspectedId));
+ const inspectedDose=inspectedSeries?.doses.find(d=>d.id===inspectedId);
+ const inspected=inspectedSeries&&inspectedDose?{series:inspectedSeries,dose:inspectedDose}:null;
  const effectTrace=inspected?.series.effects.find(trace=>trace.dose.id===inspectedId);
  const effect=effectTrace?.window;
  const exposure=inspected?.series.pk.find(trace=>trace.dose.id===inspectedId);
@@ -126,8 +122,8 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
  const projection=range.end>now;
  const changeView=(view:TimeRange)=>{setManual(view);setHover(null);};
  const pick=(time:number)=>{setHover(null);onSelectTime(time);};
- const goToNow=()=>{setHours(24);setHover(null);if(onGoToNow){setManual(null);onGoToNow();}else{setManual(dailyRange(now,24));onSelectTime(now);}};
- const revealLatest=()=>{if(!latestRecorded)return;setHidden(prior=>prior.filter(key=>key!==latestRecorded.series.key));setManual(dailyRange(latestRecorded.at,hours));setHover(null);onSelectTime(latestRecorded.at);};
+ const goToNow=()=>{setInspectedId("");setHours(24);setHover(null);if(onGoToNow){setManual(null);onGoToNow();}else{setManual(dailyRange(now,24));onSelectTime(now);}};
+ const revealLatest=()=>{if(!latestRecorded)return;setHidden(prior=>prior.filter(key=>key!==latestRecorded.series.key));setInspectedId(latestRecorded.dose.id);setManual(dailyRange(latestRecorded.at,hours));setHover(null);onSelectTime(latestRecorded.at);};
  const selectHours=(next:number)=>{setHours(next);setManual(null);setRangeError("");setCustom(false);setHover(null);};
  const customApply=()=>{
    const startValue=parseClinicalInput(customStart),endValue=parseClinicalInput(customEnd),start=startValue===null?NaN:Date.parse(startValue),end=endValue===null?NaN:Date.parse(endValue);
@@ -166,7 +162,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
      {hiddenCount>0&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-2.5 py-2 text-xs"><span>{hiddenCount} série(s) oculta(s) pela seleção.</span><button type="button" className="font-medium text-primary underline" onClick={()=>setHidden([])}>Mostrar todas as séries</button></div>}
      {latestRecorded&&!inRange(latestRecorded.at)&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs"><span>A última tomada está fora desta janela: {latestRecorded.series.name} · {stamp(latestRecorded.at)}.</span><button type="button" className="font-medium text-primary underline" onClick={revealLatest}>Ir à última tomada</button></div>}
      {mode==="pk"&&!hasEffects&&<p className="text-xs text-muted-foreground">Mostrando PK estimada: as fases completas de efeitos ainda não estão disponíveis. As janelas clínicas documentadas estão na aba Efeitos.</p>}
-     <p className="text-xs leading-relaxed text-muted-foreground">{mode==="day"?"Cada série mostra suas fases de efeito ou, quando indisponíveis, uma trajetória PK compatível. A legenda identifica o tipo. Índices de substâncias ou camadas diferentes não são somados nem comparados como potência.":mode==="effects"?"Continuidade temporal de efeitos: a altura é um índice visual das fases. Redoses não são somadas como resposta clínica.":mode==="pk"?normalization==="fixed"?"Trajetórias PK estimadas. Referências fixas, hipóteses e tomadas permanecem identificadas; a escala pode ultrapassar 100%.":"Perfil de cada traço nesta janela: máximo = 100%, sem subtrair o mínimo. Amplitudes não são comparáveis entre dias.":"Observações no horário em que ocorreram. Relatos e medidas não ajustam automaticamente uma curva farmacológica."}</p>
+     <p className="text-xs leading-relaxed text-muted-foreground">{mode==="day"?"Cada série mostra suas fases de efeito ou, quando indisponíveis, uma trajetória PK compatível. A legenda identifica o tipo. Índices de substâncias ou camadas diferentes não são somados nem comparados como potência.":mode==="effects"?"100% é o pico do traçado de uma tomada. A linha conjunta acompanha a maior altura entre as tomadas da série. A intensidade percebida exige um relato.":mode==="pk"?normalization==="fixed"?"Trajetórias PK estimadas. Referências fixas, hipóteses e tomadas permanecem identificadas; a escala pode ultrapassar 100%.":"Perfil de cada traço nesta janela: máximo = 100%, sem subtrair o mínimo. Amplitudes não são comparáveis entre dias.":"Observações no horário em que ocorreram. Relatos e medidas não ajustam automaticamente uma curva farmacológica."}</p>
      {(mode==="effects"||mode==="day")&&visible.some(s=>s.effects.some(e=>e.illustrative))&&<p className="rounded-lg border border-chart-2/40 bg-chart-2/5 p-2 text-xs">Inclui fases configuradas sem fonte ou desenhos ilustrativos. Confira a origem de cada série: a forma visual não estabelece duração ou intensidade clínica individual.</p>}
      {(mode==="effects"||mode==="day")&&visible.some(s=>s.effects.some(e=>isCommunityEffectWindow(e.window)))&&<p className="rounded-lg border bg-muted/25 p-2 text-xs">Referência comunitária: tempos editoriais, sem estimativa PK ou intensidade clínica. Confira a origem no cartão; fases pessoais completas têm prioridade.</p>}
    </header>
@@ -185,10 +181,11 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
            {ymax>1&&<line data-testid="fixed-reference-line" x2="1000" y1={base-(base-top)/ymax} y2={base-(base-top)/ymax} stroke="var(--muted-foreground)" strokeDasharray="5 5" strokeOpacity=".55" vectorEffect="non-scaling-stroke"/>}
            {plotted.map(p=>{
              const paths=segments(times,p.values,range,top,base,ymax);
-             return <g key={p.key} data-series={p.key} data-curve-layer={p.kind}><title>{p.label}</title>{paths.map((path,index)=><g key={index}>
+             const highlighted=!!inspectedId&&p.key===p.series.key+":"+inspectedId;
+             return <g key={p.key} data-series={p.key} data-selected-dose={highlighted?inspectedId:undefined} data-curve-layer={p.kind}><title>{p.label}</title>{paths.map((path,index)=><g key={index}>
                <path d={path.area} fill={`url(#${gradientId(p.key)})`}/>
-               <path data-timeline-part="past" d={path.line} clipPath={`url(#${id}past)`} fill="none" stroke={p.color} strokeWidth={p.minor?1.1:3} strokeOpacity={p.minor ? .38 : 1} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
-               <path data-timeline-part="projection" d={path.line} clipPath={`url(#${id}future)`} fill="none" stroke={p.color} strokeWidth={p.minor?1:2.7} strokeOpacity={p.minor ? .28 : .8} strokeDasharray="7 6" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
+               <path data-timeline-part="past" d={path.line} clipPath={`url(#${id}past)`} fill="none" stroke={p.color} strokeWidth={highlighted?2.5:p.minor?1.1:3} strokeOpacity={highlighted?1:p.minor?.38:1} strokeDasharray={highlighted?"2 5":undefined} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+               <path data-timeline-part="projection" d={path.line} clipPath={`url(#${id}future)`} fill="none" stroke={p.color} strokeWidth={highlighted?2.5:p.minor?1:2.7} strokeOpacity={highlighted?1:p.minor?.28:.8} strokeDasharray={highlighted?"2 5":"7 6"} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
              </g>)}</g>;
            })}
            {compareYesterday&&normalization==="fixed"&&plotted.filter(p=>!p.minor).map(p=>segments(times,p.previous,range,top,base,ymax).map((path,index)=><path key={p.key+":"+index} data-timeline-part="yesterday" d={path.line} fill="none" stroke={p.color} strokeWidth="1.4" strokeDasharray="2 5" strokeOpacity=".45" vectorEffect="non-scaling-stroke"/>))}
@@ -209,15 +206,15 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
        </button>)}
      </div></div>
      <div className="ml-12 mr-5 sm:ml-14 sm:mr-7"><TimeAxis range={range}/></div>
-     <div className="flex flex-wrap justify-between gap-1 px-3 pb-2 pt-1 text-[10px] text-muted-foreground sm:px-5"><span>Índice relativo · ● tomada registrada · linha contínua até agora</span><span>– – Projeção a partir das tomadas registradas</span></div>
+     <div className="flex flex-wrap justify-between gap-1 px-3 pb-2 pt-1 text-[10px] text-muted-foreground sm:px-5"><span>Curvas conjuntas · ● tomada registrada · linha contínua até agora</span><span>– – Projeção a partir das tomadas registradas</span></div>
    </>}
 
    <div className="space-y-3 px-3 pb-4 sm:px-5">
-     {mode!=="observations"&&events.length>0&&<label className="flex flex-wrap items-center gap-2 text-sm">Inspecionar tomada
+     {mode!=="observations"&&(events.length>0||inspected)&&<label className="flex flex-wrap items-center gap-2 text-sm">Inspecionar tomada
        <select value={inspected?.dose.id??""} onChange={e=>{const hit=events.find(x=>x.dose.id===e.target.value);if(hit)inspect(hit.dose);else setInspectedId("");}} className="max-w-full rounded border bg-background p-2">
-         <option value="">Escolher na janela</option>{events.map(({dose,series:s})=><option key={dose.id} value={dose.id}>{stamp(Date.parse(dose.at))} · {s.name} · {quantity(dose)} · {dose.route} · {dose.formulation}</option>)}
+         <option value="">Última tomada de cada série</option>{inspected&&!inRange(Date.parse(inspected.dose.at))&&<option value={inspectedId}>{stamp(Date.parse(inspected.dose.at))} · {inspected.series.name} · fora da janela</option>}{events.map(({dose,series:s})=><option key={dose.id} value={dose.id}>{stamp(Date.parse(dose.at))} · {s.name} · {quantity(dose)} · {dose.route} · {dose.formulation}</option>)}
        </select></label>}
-     {inspected&&mode!=="observations"&&<section key={inspectedId} aria-label="Detalhes da tomada" className="space-y-2 rounded-xl border bg-card p-3 text-sm">
+     {inspected&&mode!=="observations"&&<section key={inspectedId} ref={inspectPanel} tabIndex={-1} aria-label="Detalhes da tomada" className="space-y-2 rounded-xl border bg-card p-3 text-sm">
        <strong>{inspected.series.name} · {quantity(inspected.dose)} · {stamp(Date.parse(inspected.dose.at))}</strong>
        <p>{[inspected.dose.route,inspected.dose.formulation].filter(Boolean).join(" · ")}</p>
        <p>{showEffect?(effect?.label??"Somente registro da administração"):(exposure?exposure.kind==="proxy"?"Aproximação temporal PK":"Modelo PK":"PK indisponível")}</p>
@@ -234,6 +231,11 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
          });
          changeView(fitTimes(extent,current));
        }}>Ampliar este intervalo</Button>
+       <p className="text-xs text-muted-foreground">Leitura em {stamp(cursor)}. A linha pontilhada identifica a tomada selecionada quando há curva.</p>
+       <div className="flex flex-wrap gap-3 text-xs text-primary">
+         <button type="button" className="underline" onClick={()=>pick(Date.parse(inspected.dose.at))}>Ler no instante da tomada</button>
+         <button type="button" className="underline" onClick={()=>setInspectedId("")}>Voltar à última tomada de cada série</button>
+       </div>
        {doseActions?.(inspected.dose)}
      </section>}
 
@@ -254,35 +256,17 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
      </div>}
      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><h3 className="text-sm font-semibold">{Math.abs(cursor-now)<30000?"Agora":"No horário selecionado"} · {stamp(cursor)}</h3>{Math.abs(cursor-now)>=30000&&<button type="button" className="text-xs text-primary underline" onClick={goToNow}>Voltar a agora</button>}</div>
      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{visible.map(s=>{
-       const last=[...s.doses].reverse().find(d=>Date.parse(d.at)<=cursor),before=previousCivilDay(cursor),layer=layerForSeries(s,mode);
-       const previous=before===null?null:layer==="pk"?dailyPkSum(s,before):dailyEffectEnvelope(s,before);
-       const displayed=plotted.filter(p=>p.series.key===s.key&&!p.minor).map(p=>normalization==="window"&&p.kind==="pk"?windowProfileValue(p.value(cursor),p.maximum):p.value(cursor)).filter((v):v is number=>v!==null);
-       const reading=displayed.length?Math.max(...displayed):null;
-       const effectCurve=s.effects.some(e=>hasEffectCurve(e.window)),partialEffect=s.effects.some(e=>e.window&&!hasEffectCurve(e.window));
-       const community=s.effects.find(e=>isCommunityEffectWindow(e.window))?.window;
-       const curveMissing=layer==="pk"?!s.pk.length:layer==="effects"&&!effectCurve;
-       const profileLink=data.substances.some(sub=>sub.id===s.substanceId)?"/substancias/"+encodeURIComponent(s.substanceId):"/exposicoes";
-       return <article key={s.key} className="min-w-0 rounded-xl border bg-background p-3" style={{borderTopColor:colorFor(s.substanceId),borderTopWidth:3}}>
-         <div className="flex items-start justify-between gap-2"><h4 className="text-sm font-semibold">{s.name}</h4><span className="shrink-0 text-lg font-semibold tabular-nums">{mode==="observations"?"":percent(reading)}</span></div>
-         <p className="text-[10px] text-muted-foreground">{[s.formulation,s.route].filter(Boolean).join(" · ")||"Apresentação e via não informadas"}</p>
-         <p className="mt-1 text-[11px] text-muted-foreground">{layer==="pk"?!s.pk.length?"Tomada registrada · PK não calculada":s.summed?s.exploratory?"Soma PK estimada · hipótese linear":"Soma PK com superposição documentada":s.pk.length>1?"Maior contribuição individual · sem soma":"Índice PK da tomada":layer==="effects"?!effectCurve?partialEffect?"Referências temporais · intensidade indeterminada":"Tomada registrada · fases não calculadas":community?"Referência comunitária · índice temporal visual":"Envelope temporal de fases · não magnitude clínica":"Observações independentes do modelo"}{normalization==="window"&&layer==="pk"&&s.pk.length?" · % do máximo nesta janela":""}</p>
-         {layer==="effects"&&community&&<div className="mt-2 space-y-1 text-[11px]">
-           <div className="flex flex-wrap gap-x-3 gap-y-1">{/^https?:\/\/\S+$/.test(community.source)?<a className="text-primary underline" href={community.source} target="_blank" rel="noreferrer">{/psychonautwiki/i.test(community.source)?"Fonte: PsychonautWiki/Journal":"Fonte comunitária"}</a>:<span className="break-words text-muted-foreground">Fonte: {community.source}</span>}<a className="text-primary underline" href={profileLink}>Editar fases pessoais</a></div>
-           <details><summary className="cursor-pointer text-muted-foreground">Tempos e limites desta referência</summary><p className="mt-1 break-words text-muted-foreground">{community.detail}</p>{community.schematic?.explanation&&<p className="mt-1 text-muted-foreground">{community.schematic.explanation}</p>}{community.otherSources?.filter(source=>/^https?:\/\/\S+$/.test(source.url)).map(source=><a key={source.url} className="mt-1 block text-primary underline" href={source.url} target="_blank" rel="noreferrer">{source.label}</a>)}</details>
-         </div>}
-         {curveMissing&&<div className="mt-2 space-y-2 rounded-lg bg-muted/40 p-2 text-[11px]" aria-label={"Disponibilidade de "+s.name+" · "+s.route}>
-           <p>{layer==="pk"?(s.warnings[0]||"Sem perfil PK compatível com a via e a apresentação registradas."):partialEffect?"Os horários documentados estão na régua de referências acima; eles não definem uma curva contínua.":s.pk.length?"As fases de efeito desta apresentação ainda não estão completas.":s.warnings[0]||"As fases de efeito desta apresentação ainda não estão completas."}</p>
-           <div className="flex flex-wrap gap-x-3 gap-y-1">
-             {layer==="pk"&&(effectCurve||partialEffect)&&<button type="button" className="font-medium text-primary underline" onClick={()=>{setChosenMode("effects");setHover(null);}}>{effectCurve?"Ver curva de efeitos":"Ver tempos documentados"}</button>}
-             {layer==="effects"&&!!s.pk.length&&<button type="button" className="font-medium text-primary underline" onClick={()=>{setChosenMode("pk");setHover(null);}}>Ver exposição PK</button>}
-             <a className="font-medium text-primary underline" href={profileLink}>{profileLink==="/exposicoes"?"Revisar exposição":"Revisar perfil de curva"}</a>
-           </div>
-         </div>}
-         {layer!=="observations"&&<p className="mt-2 text-xs">{phaseSummary(s,cursor,layer)}</p>}
-         <p className="mt-2 text-[11px] text-muted-foreground">{last?"Última tomada · "+quantity(last)+" · "+stamp(Date.parse(last.at)):"Sem tomada registrada até este instante."}</p>
-         {layer!=="observations"&&compareYesterday&&normalization==="fixed"&&<p className="mt-1 text-[11px] text-muted-foreground">Ontem neste horário: {before!==null&&s.doses.some(d=>Date.parse(d.at)<=before)&&previous!==null?percent(previous):"sem índice comparável"}.</p>}
-         {s.pk.length>1&&!s.summed&&layer==="pk"&&<details className="mt-2 text-[11px]"><summary>Contribuições das tomadas</summary>{s.pk.filter(p=>p.at<=cursor).slice(-8).reverse().map(p=><p key={p.dose.id} className="mt-1">{stamp(p.at)} · {quantity(p.dose)} · {percent(dailyPkValue(p,cursor))}</p>)}</details>}
-       </article>;
+       const layer=layerForSeries(s,mode);
+       const before=compareYesterday&&normalization==="fixed"&&layer!=="observations"?previousCivilDay(cursor):null;
+       const yesterday=before===null?undefined:s.doses.some(d=>Date.parse(d.at)<=before)?(layer==="pk"?dailyPkSum(s,before):dailyEffectEnvelope(s,before)):null;
+       const values=plotted.filter(p=>p.series.key===s.key&&!p.minor).map(p=>{
+         const value=p.value(cursor);
+         return p.kind==="pk"&&normalization==="window"?windowProfileValue(value,p.maximum):value;
+       }).filter((value):value is number=>value!==null);
+       return <DailyDoseCard key={s.key} series={s} substance={data.substances.find(sub=>sub.id===s.substanceId)}
+         color={colorFor(s.substanceId)} cursor={cursor} layer={layer} inspectedId={inspectedId} onInspect={inspectFromCard}
+         chartValue={values.length?Math.max(...values):null} windowScale={normalization==="window"} yesterday={yesterday}
+         onLayer={next=>{setChosenMode(next);setHover(null);}}/>;
      })}</div>
 
      <div className="rounded-xl border bg-muted/15 p-3" aria-label="Observações registradas">
