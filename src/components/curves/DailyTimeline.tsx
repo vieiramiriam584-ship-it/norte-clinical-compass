@@ -12,7 +12,7 @@ import {PlotSurface,TimeAxis,TimeControls,TimeMarker,clock,stamp} from "./TimeNa
 
 export type TimelineObservation={id:string;at:number;label:string;detail:string;kind:string};
 type Mode="day"|"effects"|"pk"|"observations";
-type Props={doseActions?:(dose:DailyDose)=>ReactNode;data:AppData;doses:DailyDose[];models:PdModel[];observations:TimelineObservation[];now:number;anchor:number;selectedTime:number|null;onSelectTime:(time:number|null)=>void;onGoToNow?:()=>void;colorFor:(id:string)=>string};
+type Props={observationAction?:(time:number,dose?:DailyDose)=>ReactNode;doseActions?:(dose:DailyDose)=>ReactNode;data:AppData;doses:DailyDose[];models:PdModel[];observations:TimelineObservation[];now:number;anchor:number;selectedTime:number|null;onSelectTime:(time:number|null)=>void;onGoToNow?:()=>void;colorFor:(id:string)=>string};
 type TimelineTrace={key:string;series:DailyTimelineSeries;color:string;label:string;kind:"effects"|"pk";minor:boolean;value:(time:number)=>number|null};
 const MIN=60000,H=60*MIN;
 const spanLabel=(span:number)=>Number((span/H).toFixed(1)).toLocaleString("pt-BR")+" h";
@@ -43,7 +43,7 @@ function segments(times:number[],values:Array<number|null>,range:TimeRange,top:n
 }
 /** Shared daily view. Curve style distinguishes past trajectory from future projection,
  * while scientific provenance is always stated separately. Nothing here calibrates risk. */
-export function DailyTimeline({data,doses,models,observations,now,anchor,selectedTime,onSelectTime,onGoToNow,colorFor,doseActions}:Props){
+export function DailyTimeline({data,doses,models,observations,now,anchor,selectedTime,onSelectTime,onGoToNow,colorFor,doseActions,observationAction}:Props){
  const id=useId().replace(/[^a-zA-Z0-9_-]/g,"");
  const [inspectedId,setInspectedId]=useState("");
  const inspectPanel=useRef<HTMLElement>(null);
@@ -211,7 +211,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
 
    <div className="space-y-3 px-3 pb-4 sm:px-5">
      {mode!=="observations"&&(events.length>0||inspected)&&<label className="flex flex-wrap items-center gap-2 text-sm">Inspecionar tomada
-       <select value={inspected?.dose.id??""} onChange={e=>{const hit=events.find(x=>x.dose.id===e.target.value);if(hit)inspect(hit.dose);else setInspectedId("");}} className="max-w-full rounded border bg-background p-2">
+       <select aria-label="Inspecionar tomada" value={inspected?.dose.id??""} onChange={e=>{const hit=events.find(x=>x.dose.id===e.target.value);if(hit)inspect(hit.dose);else setInspectedId("");}} className="max-w-full rounded border bg-background p-2">
          <option value="">Última tomada de cada série</option>{inspected&&!inRange(Date.parse(inspected.dose.at))&&<option value={inspectedId}>{stamp(Date.parse(inspected.dose.at))} · {inspected.series.name} · fora da janela</option>}{events.map(({dose,series:s})=><option key={dose.id} value={dose.id}>{stamp(Date.parse(dose.at))} · {s.name} · {quantity(dose)} · {dose.route} · {dose.formulation}</option>)}
        </select></label>}
      {inspected&&mode!=="observations"&&<section key={inspectedId} ref={inspectPanel} tabIndex={-1} aria-label="Detalhes da tomada" className="space-y-2 rounded-xl border bg-card p-3 text-sm">
@@ -255,6 +255,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
        })}
      </div>}
      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><h3 className="text-sm font-semibold">{Math.abs(cursor-now)<30000?"Agora":"No horário selecionado"} · {stamp(cursor)}</h3>{Math.abs(cursor-now)>=30000&&<button type="button" className="text-xs text-primary underline" onClick={goToNow}>Voltar a agora</button>}</div>
+     {observationAction&&cursor<=now&&<div>{observationAction(cursor,inspectedDose&&Date.parse(inspectedDose.at)<=cursor?inspectedDose:undefined)}</div>}
      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{visible.map(s=>{
        const layer=layerForSeries(s,mode);
        const before=compareYesterday&&normalization==="fixed"&&layer!=="observations"?previousCivilDay(cursor):null;

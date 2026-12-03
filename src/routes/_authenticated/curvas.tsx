@@ -1,3 +1,4 @@
+import {MoodCheckinDialog} from "@/components/journal/MoodCheckinDialog";
 import { InteractionOverview } from "@/components/interactions/InteractionOverview";
 import {DailyTimeline,type TimelineObservation} from "@/components/curves/DailyTimeline";
 import {observedCheckinText} from "@/lib/engine/checkin-narrative";
@@ -367,6 +368,9 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
           <Button aria-pressed={!allDoses} variant={!allDoses?"default":"outline"} onClick={()=>setAllDoses(false)}>Por tomada</Button>
         </div>}
         {!advanced && allDoses && <DailyTimeline key={patient?.id??"account"} data={data} doses={sourceDoses} models={dailyModels} observations={timelineObservations}
+          observationAction={patient?(time,dose)=><MoodCheckinDialog patientId={patient.id} initialAt={time} initialMode="livre"
+            initialPurpose={dose?"Pós-dose":"Rápido"} initialScale="100" relatedDoseIds={dose?[dose.id]:[]}
+            trigger={<Button size="sm" variant="outline">Registrar o que senti neste horário</Button>}/>:undefined}
           doseActions={dose=>{
             const record=sourceDoses.find(d=>d.id===dose.id);
             if(!record)return null;

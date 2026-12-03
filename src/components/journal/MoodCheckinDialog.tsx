@@ -28,11 +28,11 @@ const emptyDrafts = (): Record<CheckinMode, CheckinDraft> => ({
 });
 
 export function MoodCheckinDialog({
-  trigger, relatedDoseIds = [], patientId, includeSleep = true, initialMode = "livre", initialPurpose = "Rápido", entry,
+  trigger, relatedDoseIds = [], patientId, includeSleep = true, initialMode = "livre", initialPurpose = "Rápido", initialAt, initialScale, entry,
 }: {
   trigger: ReactNode; relatedDoseIds?: string[]; patientId?: string;
   includeSleep?: boolean; initialMode?: CheckinMode;
-  initialPurpose?: string;
+  initialPurpose?: string; initialAt?: number; initialScale?: JournalScale;
   entry?: CheckinRow;
 }) {
   const interpretText = useServerFn(interpretWithAI);
@@ -43,7 +43,8 @@ export function MoodCheckinDialog({
   const [draftPatientId, setDraftPatientId] = useState<string | null>(null);
   const [editingEntry, setEditingEntry] = useState<CheckinRow | null>(null);
   const [mode, setMode] = useState<CheckinMode>(initialMode);
-  const [scale, setScale] = useState<JournalScale>("10");
+  const [scale, setScale] = useState<JournalScale>(initialScale??"10");
+  const [openingDoseIds,setOpeningDoseIds]=useState<string[]>([]);
   const [at, setAt] = useState(new Date().toISOString());
   // Switching the kind must never silently submit answers from the other form.
   const [drafts, setDrafts] = useState(emptyDrafts);
@@ -171,7 +172,7 @@ export function MoodCheckinDialog({
       if (draftPatientId !== activeId || patient?.id !== activeId) throw new Error("O prontuário ativo mudou. Reabra o check-in.");
       if (editingEntry && !ws.checkins.some(c => c.id === editingEntry.id)) throw new Error("Este check-in não pertence ao prontuário ativo.");
       const previousReference = editingEntry ? draftFromCheckin(editingEntry).doseRef : "";
-      const linkedDoseIds = [...new Set([...relatedDoseIds, ...(editingEntry?.related_dose_ids ?? [])])]
+      const linkedDoseIds = [...new Set([...openingDoseIds, ...(editingEntry?.related_dose_ids ?? [])])]
         .filter(id => earlier.some(d => d.id === id) && (id !== previousReference || id === referenceDose?.id));
       const frame = checkinContext(ws, data, at, medications, questions, activePerceptions, readings,
         referenceDose ? [...new Set([...linkedDoseIds, referenceDose.id])] : linkedDoseIds,
@@ -268,7 +269,13 @@ export function MoodCheckinDialog({
       // Capture both content and revision once; cache refreshes cannot advance the CAS baseline.
       const snapshot = source ? structuredClone(source) : null;
       const openingMode = snapshot?.kind === "basal" ? "basal" : snapshot ? "livre" : initialMode;
-      const observedAt = snapshot?.at ?? new Date().toISOString();
+      const requestedAt=initialAt??Date.now();
+      if(!snapshot&&(!Number.isFinite(requestedAt)||requestedAt>Date.now())){
+        toast.error("Escolha um horário de observação até o momento atual.");return;
+      }
+      const observedAt = snapshot?.at ?? new Date(requestedAt).toISOString();
+      setOpeningDoseIds([...relatedDoseIds]);
+      if(initialScale)setScale(initialScale);
       setAt(observedAt);
       setDraftPatientId(patient?.id ?? null);
       setEditingEntry(snapshot);
@@ -401,7 +408,7 @@ export function MoodCheckinDialog({
         {summary && <JournalDetails title="Revisar antes de salvar" description="Uma leitura das respostas que você escolheu registrar." icon={<Check className="size-4"/>}>
           <section aria-label="Resumo do check-in"><h3 className="mb-2 text-sm font-semibold">Resumo das suas respostas</h3><p className="whitespace-pre-wrap text-xs leading-relaxed">{summary}</p><p className="mt-2 text-[10px] text-muted-foreground">As pontuações deste resumo usam a escala original 0–100.</p></section>
         </JournalDetails>}
-        {relatedDoseIds.length > 0 && <p className="text-xs text-muted-foreground">Vínculo com {relatedDoseIds.length} administração(ões). Proximidade temporal não prova causalidade.</p>}
+        {openingDoseIds.length > 0 && <p className="text-xs text-muted-foreground">Vínculo com {openingDoseIds.length} administração(ões). Proximidade temporal não prova causalidade.</p>}
       </fieldset>}
       </div>
       <DialogFooter className="shrink-0 flex-row items-center justify-between gap-3 border-t border-border/70 bg-card/70 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
