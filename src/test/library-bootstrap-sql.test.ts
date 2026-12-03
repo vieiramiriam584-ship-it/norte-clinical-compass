@@ -10,13 +10,21 @@ describe("PharmaCore global bootstrap source data and safe migration",()=>{
   expect((sql.match(/INSERT INTO public\.library_substances/g)||[]).length).toBe(CURATED_INDEX.length);
   expect(sql).not.toMatch(/(?:INSERT INTO|UPDATE|DELETE FROM|TRUNCATE)\s+public\.(?:substances|dose_entries|clinical_patients|checkins|library_reviews)\b/i);
  });
- it("holds ten source-backed, unapproved monographs, not PK numbers inferred for nominal substances",()=>{
+ it("preserves the original SQL bootstrap and exposes twelve current sourced monographs without invented PK",()=>{
   const detailed=CURATED_INDEX.filter(x=>x.seed);
-  expect(detailed).toHaveLength(10);
+  expect(detailed).toHaveLength(12);
+  for(const slug of ["metilfenidato","venlafaxina"]){
+   const added=detailed.find(x=>x.slug===slug)?.seed;
+   expect(added?.qualitativeEffects?.length).toBeGreaterThan(0);
+   expect(added?.qualitativeEffects?.every(effect=>effect.intensity===null&&effect.sourceIds.length>0)).toBe(true);
+   expect(added?.curveProfiles??[]).toEqual([]);
+   expect(added?.sourceStatus).not.toBe("verificado");
+  }
   for(const s of buildReferenceSubstances()){
    expect(s.sourceLinks.length).toBeGreaterThan(0);
    expect(s.evidence.length).toBeGreaterThan(0);
   }
+  // Historical migration remains unchanged; current references live in versioned code.
   expect(sql.match(/'perfil_referencia'/g)?.length).toBeGreaterThanOrEqual(10);
   expect(sql).toContain("WHERE public.library_substances.completeness='indice_nominal'");
   expect(sql).toContain("nao_verificado");
