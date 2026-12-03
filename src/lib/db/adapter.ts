@@ -7,6 +7,7 @@ import type {
   KnowledgeRule, PKEvent, SafetyItem, Substance, ToleranceRecord, Vital,
 } from "@/lib/pharma/types";
 import { severityToLegacy } from "@/lib/domain";
+import { readQualitativeEffects } from "@/lib/pharma/qualitative-effects";
 import type { CurveRow, DoseRow, EffectRow, RuleRow, SourceRow, SubstanceRow, VitalRow, Workspace } from "./workspace";
 
 const n = (v: number | string | null | undefined) => (v === null || v === undefined || v === "" ? null : Number(v));
@@ -76,6 +77,7 @@ export function substanceRowToLegacy(s: SubstanceRow, ws: Workspace, legacyInter
     brands: s.brands, drugClass: s.drug_class, subclasses: s.subclasses, mechanism: s.mechanism, targets: s.targets,
     indications: s.indications, forms: s.forms, routes: s.routes, presentation: s.presentation, release: s.release,
     profileNotes: s.profile_notes, sourceLinks: s.source_links,
+    qualitativeEffects: readQualitativeEffects(s.pd_profile), qualitativeEffectOrigin: "ficha_pessoal",
     targetActions: ws.pdTargets.filter((t) => t.substance_id === s.id).map((t) => ({
       id: t.id, target: t.target, system: t.system, action: t.action, affinityValue: t.affinity_value?.toString() ?? "",
       affinityMetric: t.affinity_metric, potencyValue: t.potency_text, efficacy: t.efficacy_text, selectivity: t.selectivity,

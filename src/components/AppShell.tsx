@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
-  Moon, Activity, BookOpen, Brain, Compass, FlaskConical, GitCompare, HeartPulse, LayoutDashboard, LibraryBig, LineChart,
+  Moon, Sun, Activity, BookOpen, Brain, Compass, FlaskConical, GitCompare, HeartPulse, LayoutDashboard, LibraryBig, LineChart,
   LogOut, Network, Settings, Syringe, UserRound, Clock3, Layers3, ClipboardList, Plus, Grip,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -77,7 +77,7 @@ function Brand({ compact }: { compact?: boolean }) {
     <Link to="/painel" className={cn("flex min-w-0 items-center gap-2.5", !compact && "px-3")}>
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground"><Compass className="size-4" /></span>
       <span className="min-w-0 leading-tight">
-        <span className="block font-serif text-lg font-semibold text-sidebar-accent-foreground">Norte</span>
+        <span className={cn("block font-serif text-lg font-semibold", compact ? "text-foreground" : "text-sidebar-accent-foreground")}>Norte</span>
         {!compact && <span className="block font-data text-[10px] uppercase tracking-[0.18em] text-sidebar-foreground/70">Clinical Sync</span>}
       </span>
     </Link>
@@ -115,6 +115,21 @@ function AddExposure({ variant }: { variant: "fab" | "sidebar" }) {
 export function AppShell() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [light, setLight] = useState(false);
+  useEffect(() => {
+    let preferred = false;
+    try { preferred = localStorage.getItem("norte-theme-v1") === "light"; } catch { /* Theme remains available without storage. */ }
+    document.documentElement.classList.toggle("light", preferred);
+    document.documentElement.classList.toggle("dark", !preferred);
+    setLight(preferred);
+  }, []);
+  const toggleTheme = () => {
+    const next = !light;
+    document.documentElement.classList.toggle("light", next);
+    document.documentElement.classList.toggle("dark", !next);
+    try { localStorage.setItem("norte-theme-v1", next ? "light" : "dark"); } catch { /* Keep the selection for this session. */ }
+    setLight(next);
+  };
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const current = NAV.find((n) => isActive(path, n.to));
@@ -132,6 +147,9 @@ export function AppShell() {
         <div className="px-3"><AddExposure variant="sidebar" /></div>
         <div className="flex-1 px-2"><NavList /></div>
         <div className="px-3">
+          <button type="button" onClick={toggleTheme} aria-label={light ? "Ativar tema escuro" : "Ativar tema claro"} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-sidebar-foreground hover:bg-sidebar-accent/60">
+            {light ? <Moon className="size-4"/> : <Sun className="size-4"/>} Tema {light ? "escuro" : "claro"}
+          </button>
           <button onClick={signOut} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-sidebar-foreground hover:bg-sidebar-accent/60">
             <LogOut className="size-4" /> Sair
           </button>
@@ -143,9 +161,12 @@ export function AppShell() {
 
       <div className="min-w-0"><div className="hidden items-center gap-3 border-b border-border bg-card px-8 py-3 text-sm lg:flex"><span className="text-muted-foreground">Norte Clinical Sync</span><span aria-hidden="true">/</span><strong>{current?.label??"Prontuário"}</strong></div>
         {/* Celular: cabeçalho compacto */}
-        <header className="sticky top-0 z-30 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 border-b border-border bg-background/90 px-4 py-2.5 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-30 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-border bg-background/90 px-4 py-2.5 backdrop-blur lg:hidden">
           <Brand compact />
           <p className="truncate text-right text-sm text-muted-foreground">{current?.label ?? ""}</p>
+          <button type="button" onClick={toggleTheme} aria-label={light ? "Ativar tema escuro" : "Ativar tema claro"} className="grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted">
+            {light ? <Moon className="size-4"/> : <Sun className="size-4"/>}
+          </button>
         </header>
 
         <main className="mx-auto w-full min-w-0 max-w-[1400px] px-4 pt-5 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:py-8 lg:pb-8">

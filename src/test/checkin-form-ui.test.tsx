@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MoodCheckinDialog } from "@/components/journal/MoodCheckinDialog";
 import { checkinSleepChanges, draftFromCheckin, eligibleCheckinDoses, emptyCheckinDraft, hasCheckinResponse, summarizeCheckinForm, visibleCheckinQuestions } from "@/components/journal/checkin-form";
@@ -99,36 +99,76 @@ function openEdit(row: CheckinRow, includeSleep = true) {
 }
 
 describe("check-ins basal e livre", () => {
+  it("registra uma escolha breve sem inventar pontuações e permite limpar a escolha", async () => {
+    open();
+    expect(screen.getByLabelText("Humor")).not.toBeVisible();
+    fireEvent.click(screen.getByRole("radio", { name: "Bem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Limpar escolha" }));
+    expect(screen.queryByRole("radio", { checked: true })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Regular" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar check-in" }));
+    await waitFor(() => expect(insert).toHaveBeenCalledTimes(1));
+    expect(insert.mock.calls[0][1]).toMatchObject({ overall: "regular", scores: {}, notes: "" });
+  });
+
+  it("converte apenas a escala explícita e mantém respostas ao alternar 0–10 e 0–100", async () => {
+    open();
+    fireEvent.click(screen.getByText("Sintomas e funcionamento"));
+    fireEvent.change(screen.getByLabelText("Humor"), { target: { value: "4.2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Escala 0–100" }));
+    expect(screen.getByLabelText("Humor")).toHaveValue(42);
+    fireEvent.click(screen.getByRole("button", { name: "Escala 0–10" }));
+    expect(screen.getByLabelText("Humor")).toHaveValue(4.2);
+    expect(screen.getByLabelText("Energia")).toHaveValue(null);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar check-in" }));
+    await waitFor(() => expect(insert).toHaveBeenCalledTimes(1));
+    expect(insert.mock.calls[0][1].scores).toEqual({ humor: 42 });
+  });
+
+  it("oferece acompanhamento após ajuste com mudança funcional, sono e efeitos sem presumir causalidade", async () => {
+    render(<MoodCheckinDialog initialPurpose="Após ajuste" trigger={<button>Abrir ajuste</button>}/>);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir ajuste" }));
+    expect(screen.getByRole("button", { name: "Após ajuste" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Horas dormidas")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Qual tarefa concreta ficou mais fácil ou difícil desde o ajuste?"), { target: { value: "Consegui começar a leitura" } });
+    fireEvent.change(screen.getByLabelText("O que mudou nos sintomas desde o ajuste?"), { target: { value: "Não percebi mudança na ansiedade" } });
+    fireEvent.change(screen.getByLabelText("Efeitos ou incômodos novos desde o ajuste"), { target: { value: "Relato de boca seca" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar check-in" }));
+    await waitFor(() => expect(insert).toHaveBeenCalledTimes(1));
+    expect(insert.mock.calls[0][1].sleep.clinical).toMatchObject({ purpose: "Após ajuste", free_prompt: "apos_ajuste", activity: "Consegui começar a leitura", change: "Não percebi mudança na ansiedade", effect_summary: "Relato de boca seca" });
+    expect(insert.mock.calls[0][1].scores).toEqual({});
+  });
+
   it("oferece perguntas breves no livre, detalhes opcionais e nenhum estado presumido", () => {
     open();
-    expect(screen.getByLabelText("Como você está agora?")).toHaveValue("");
+    expect(screen.queryByRole("radio", { checked: true })).not.toBeInTheDocument();
     expect(screen.getByLabelText("O que estava fazendo e como isso foi afetado?")).toBeVisible();
     expect(screen.getByLabelText("Horas dormidas")).not.toBeVisible();
     expect(screen.queryByText("Sono anterior ao despertar")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Percepção sobre Tratamento sintético")).not.toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Basal / despertar" }));
     expect(screen.getByLabelText("Horas dormidas")).toBeVisible();
-    expect(screen.getByLabelText("Como você acordou?")).toHaveValue("");
+    expect(screen.queryByRole("radio", { checked: true })).not.toBeInTheDocument();
     expect(screen.getByText(/O basal pode incluir efeitos de doses anteriores/)).toBeVisible();
     expect(screen.queryByLabelText("O que estava fazendo e como isso foi afetado?")).not.toBeInTheDocument();
   });
 
   it("isola todos os rascunhos, incluindo descanso e contexto das medicações", async () => {
     open("basal");
-    fireEvent.change(screen.getByLabelText("Como você acordou?"), { target: { value: "mal" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Mal" }));
     fireEvent.change(screen.getByLabelText("Horas dormidas"), { target: { value: "7" } });
-    fireEvent.change(screen.getByLabelText("Como foi o descanso?"), { target: { value: "sim" } });
+    fireEvent.click(within(screen.getByLabelText("Como foi o descanso?")).getByRole("button", { name: "Reparador" }));
     fireEvent.change(screen.getByLabelText(/Em relação às medicações ao acordar/), { target: { value: "Após uma tomada" } });
     fireEvent.change(screen.getByLabelText("Resumo dos efeitos da noite e ao acordar"), { target: { value: "Relato basal" } });
-    fireEvent.change(screen.getByLabelText("Ansiedade", { exact: true }), { target: { value: "80" } });
+    fireEvent.change(screen.getByLabelText("Ansiedade", { exact: true }), { target: { value: "8" } });
     fireEvent.click(screen.getByRole("button", { name: "Livre / durante o dia" }));
-    expect(screen.getByLabelText("Como você está agora?")).toHaveValue("");
+    expect(screen.queryByRole("radio", { checked: true })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Horas dormidas")).toHaveValue(null);
-    expect(screen.getByLabelText("Como foi o descanso?")).toHaveValue("nao_avaliado");
+    expect(screen.getByLabelText("Como foi o descanso?").querySelector('[aria-pressed="true"]')).toBeNull();
     fireEvent.change(screen.getByLabelText("Humor", { exact: true }), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Basal / despertar" }));
     expect(screen.getByLabelText("Horas dormidas")).toHaveValue(7);
-    expect(screen.getByLabelText("Como foi o descanso?")).toHaveValue("sim");
+    expect(within(screen.getByLabelText("Como foi o descanso?")).getByRole("button", { name: "Reparador" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByRole("button", { name: "Livre / durante o dia" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar check-in" }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("p", "saved"));
@@ -161,7 +201,7 @@ describe("check-ins basal e livre", () => {
 
   it("salva propósito e horário observado e vincula pós-dose sem registrar outra dose", async () => {
     open();
-    fireEvent.change(screen.getByLabelText("O que você quer registrar?"), { target: { value: "Pós-dose" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pós-dose" }));
     fireEvent.change(screen.getByLabelText("Quando ocorreu esta observação?"), { target: { value: "2026-11-21T12:30" } });
     fireEvent.change(screen.getByLabelText(/O que percebeu, quando começou/), { target: { value: "Consegui retomar a atividade." } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar check-in" }));
@@ -170,7 +210,7 @@ describe("check-ins basal e livre", () => {
     fireEvent.click(screen.getByRole("button", { name: "Salvar check-in" }));
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
     const saved = insert.mock.calls[0][1];
-    expect(saved.at).toBe(new Date(2026, 10, 21, 12, 30).toISOString());
+    expect(saved.at).toBe("2026-11-21T15:30:00.000Z");
     expect(saved.related_dose_ids).toEqual(["dose-1"]);
     expect(saved.sleep.clinical).toMatchObject({
       purpose: "Pós-dose", reference_dose_id: "dose-1", free_prompt: "pos_dose",
@@ -185,7 +225,7 @@ describe("check-ins basal e livre", () => {
     insert.mockImplementationOnce(() => new Promise(resolve => { resolveInsert = resolve; }));
     assign.mockRejectedValueOnce(new Error("falha transitória"));
     open();
-    fireEvent.change(screen.getByLabelText("Como você está agora?"), { target: { value: "bem" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Bem" }));
     const save = screen.getByRole("button", { name: "Salvar check-in" });
     act(() => { fireEvent.click(save); fireEvent.click(save); });
     await waitFor(() => expect(insert).toHaveBeenCalledTimes(1));
@@ -211,7 +251,7 @@ describe("check-ins basal e livre", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     fireEvent.click(screen.getByRole("button", { name: "Abrir check-in" }));
     expect(screen.getByLabelText("Algo mais que queira registrar?")).toHaveValue("");
-    fireEvent.change(screen.getByLabelText("Como você está agora?"), { target: { value: "bem" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Bem" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar check-in" }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("outro", "saved"));
     expect(insert.mock.calls[0][1].notes).toBe("");
@@ -285,7 +325,7 @@ describe("correção de check-ins", () => {
       workspace.doses.push({ ...workspace.doses[0], id: "futura", at: "2099-01-01T13:00:00.000Z" });
       openEdit(row);
       if (reference) fireEvent.change(screen.getByLabelText(/^Administração de referência/), { target: { value: reference } });
-      else fireEvent.change(screen.getByLabelText("O que você quer registrar?"), { target: { value: purpose } });
+      else fireEvent.click(screen.getByRole("button", { name: purpose === "Rápido" ? "Como estou" : purpose }));
       fireEvent.click(screen.getByRole("button", { name: "Salvar correção do check-in" }));
       await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
       const saved = update.mock.calls[0][2];
@@ -307,7 +347,7 @@ describe("correção de check-ins", () => {
     fireEvent.click(screen.getByRole("button", { name: "Salvar correção do check-in" }));
     expect(errorToast).toHaveBeenCalledWith("Vincule uma administração registrada antes deste check-in.");
     expect(update).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText("O que você quer registrar?"), { target: { value: "Rápido" } });
+    fireEvent.click(screen.getByRole("button", { name: "Como estou" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar correção do check-in" }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     expect(update.mock.calls[0][2]).toMatchObject({ dose_entry_id: null, related_dose_ids: [] });
@@ -315,7 +355,7 @@ describe("correção de check-ins", () => {
 
   it("não herda questões ou pontuações históricas ao mudar o tipo do check-in", async () => {
     openEdit(historicalCheckin());
-    expect(screen.getByLabelText("escala antiga", { exact: true })).toHaveValue(25);
+    expect(screen.getByLabelText("escala antiga", { exact: true })).toHaveValue(2.5);
     fireEvent.click(screen.getByRole("button", { name: "Basal / despertar" }));
     expect(screen.queryByLabelText("Humor histórico", { exact: true })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("escala antiga", { exact: true })).not.toBeInTheDocument();

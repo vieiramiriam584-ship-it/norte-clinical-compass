@@ -10,6 +10,7 @@ export const FREE_CHECKIN_PURPOSES = [
   { value: "Efeito ou incômodo", label: "Um efeito ou incômodo", key: "efeito" },
   { value: "Acontecimento", label: "Um acontecimento do dia", key: "evento" },
   { value: "Pós-dose", label: "Acompanhar uma dose registrada", key: "pos_dose" },
+  { value: "Após ajuste", label: "Após ajuste do tratamento", key: "apos_ajuste" },
   { value: "Diário", label: "Relato livre", key: "diario" },
   { value: "Avaliação periódica", label: "Revisar sintomas e efeitos", key: "periodica" },
 ] as const;
@@ -128,7 +129,7 @@ export function visibleCheckinQuestions(
   questions: Question[], mode: CheckinMode, draft: CheckinDraft, personalKeys: Set<string>,
 ): Question[] {
   if (draft.additional || (mode === "livre" && draft.purpose === "Avaliação periódica")) return questions;
-  const briefKeys = new Set(draft.purpose === "Efeito ou incômodo" || draft.purpose === "Pós-dose"
+  const briefKeys = new Set(draft.purpose === "Após ajuste" ? ["funcionamento", "humor", "sonolencia"] : draft.purpose === "Efeito ou incômodo" || draft.purpose === "Pós-dose"
     ? ["funcionamento", "ansiedade", "sonolencia"]
     : ["humor", "energia", "funcionamento"]);
   return questions.filter(q => draft.scores[q.key]?.trim() || draft.unrated[q.key]

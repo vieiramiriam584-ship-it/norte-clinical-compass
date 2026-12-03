@@ -22,6 +22,7 @@ import type { Workspace } from "@/lib/db/workspace";
 import { useMedicationInventory } from "@/lib/db/medication-inventory";
 import { Link } from "@tanstack/react-router";
 import { toLocalInput } from "@/lib/format";
+import { ClinicalWorkbench } from "@/components/clinical/ClinicalWorkbench";
 
 function TreatmentQuickActions({ patientId, ws, treatments, checkins }: { patientId: string; ws: Workspace; treatments: () => void; checkins: () => void }) {
  const inventory=useMedicationInventory(patientId);
@@ -58,7 +59,8 @@ export function AccountProfile() {
    <nav aria-label="Abas do prontuário" className="flex flex-wrap gap-1">{["Visão Geral","Anamnese","Exame Psicopatológico","Diagnósticos e Hipóteses","Sintomas-Alvo","Tratamentos e Medicamentos","Check-ins e Diários","Escalas Clínicas","Evolução Longitudinal","Plano Terapêutico","Exames e Monitorização","Consultas e Documentos","Inteligência Clínica"].map(t=><button className={t===tab?"rounded bg-primary px-3 py-2 text-sm text-primary-foreground":"rounded border px-3 py-2 text-sm"} key={t} aria-current={t===tab?"page":undefined} onClick={()=>setTab(t)}>{t}</button>)}</nav>
    {ready&&scopedPatient?.id===p.id&&<>
     {tab==="Visão Geral"&&<TreatmentQuickActions patientId={p.id} ws={ws} treatments={()=>setTab("Tratamentos e Medicamentos")} checkins={()=>setTab("Check-ins e Diários")}/>}
-    {["Visão Geral","Anamnese","Exame Psicopatológico","Escalas Clínicas","Evolução Longitudinal","Plano Terapêutico","Exames e Monitorização","Consultas e Documentos"].includes(tab)&&<ClinicalRecord key={tab} section={tab} ws={ws} id={p.id} conditions={diagnosisRows(p.confirmed_diagnoses).map(d=>[d.code,d.name].filter(Boolean).join(" · "))}/>}
+    {["Visão Geral","Anamnese","Exame Psicopatológico","Escalas Clínicas","Evolução Longitudinal","Exames e Monitorização","Consultas e Documentos"].includes(tab)&&<ClinicalRecord key={tab} section={tab} ws={ws} id={p.id} conditions={diagnosisRows(p.confirmed_diagnoses).map(d=>[d.code,d.name].filter(Boolean).join(" · "))}/>}
+    {tab==="Plano Terapêutico"&&<><ClinicalWorkbench key={p.id} referenceTime={Date.now()}/><details className="rounded-xl border p-4"><summary className="cursor-pointer text-sm font-medium">Notas anteriores do plano terapêutico</summary><ClinicalRecord section="Plano Terapêutico" ws={ws} id={p.id} conditions={diagnosisRows(p.confirmed_diagnoses).map(d=>[d.code,d.name].filter(Boolean).join(" · "))}/></details></>}
     {tab==="Sintomas-Alvo"&&<PatientTargets ws={ws} id={p.id}/>}
     {tab==="Inteligência Clínica"&&<><Section title="Integração clínica longitudinal" description="Reúna esquema, exposições, check-ins e evolução com acesso aos registros de origem."><Button variant="outline" asChild><Link to="/interpretacao-clinica">Abrir interpretação clínica completa</Link></Button></Section><ClinicalIntegrationPanel/><TreatmentCoursePanel ws={ws}/></>}
     {tab==="Check-ins e Diários"&&<Section title="Check-ins e diários"><div className="flex flex-wrap gap-3"><MoodCheckinDialog patientId={p.id} trigger={<Button>Novo check-in</Button>}/><a href="/diario">Diário do humor</a><a href="/diario-sono">Diário do sono</a></div></Section>}

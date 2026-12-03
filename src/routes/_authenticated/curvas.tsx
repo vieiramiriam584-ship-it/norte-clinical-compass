@@ -1,4 +1,6 @@
 import { InteractionOverview } from "@/components/interactions/InteractionOverview";
+import {DailyTimeline,type TimelineObservation} from "@/components/curves/DailyTimeline";
+import {observedCheckinText} from "@/lib/engine/checkin-narrative";
 import { DoseCurveOverview } from "@/components/curves/DoseCurveOverview";
 import { ProductExposure } from "@/components/curves/ProductExposure";
 import { PlotSurface, TimeControls } from "@/components/curves/TimeNavigation";
@@ -71,8 +73,8 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
   const [sessA, setSessA] = useState("");
   const [sessB, setSessB] = useState("");
 
-  const sourceDoses = useMemo(()=>ws.doses.filter(d => !d.archived && !d.hidden_in_timeline && (!sessionId || d.session_id === sessionId)),[ws.doses,sessionId]);
-  const sourceTimes = sourceDoses.map(d=>Date.parse(d.at)).filter(Number.isFinite);
+  const sourceDoses = useMemo(()=>ws.doses.filter(d => !d.archived && !d.demo && !d.hidden_in_timeline && (!sessionId || d.session_id === sessionId)),[ws.doses,sessionId]);
+  const sourceTimes = sourceDoses.map(d=>Date.parse(d.at)).filter(t=>Number.isFinite(t)&&t<=Date.now());
   const latest = sourceTimes.length ? Math.max(...sourceTimes) : Date.now();
   const earliest = sourceTimes.length ? Math.min(...sourceTimes) : latest;
   const requestedEnd = endIso ? Date.parse(endIso) : NaN;
@@ -122,6 +124,15 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
     return [d.id,log?exposureVisibility(log,substance,referenceMs):null] as const;
   })),[candidates,data,referenceMs]);
   const doseEffects = useMemo(() => buildPdModels(ws,data,candidates.map(d=>d.id)).models, [ws,data,candidates]);
+  const dailyModels=useMemo(()=>buildPdModels(ws,data,sourceDoses.filter(d=>Date.parse(d.at)<=now).map(d=>d.id)).models,[ws,data,sourceDoses,now]);
+  const timelineObservations=useMemo<TimelineObservation[]>(()=>[
+    ...ws.checkins.map(c=>{
+      const scores=c.scores&&typeof c.scores==="object"&&!Array.isArray(c.scores)?Object.entries(c.scores).filter(([,value])=>typeof value==="number"&&Number.isFinite(value)).map(([key,value])=>`${key}: ${value}/100`).join(" · "):"";
+      return {id:"checkin:"+c.id,at:Date.parse(c.at),kind:c.kind==="basal"?"Check-in basal":c.kind==="livre"?"Check-in livre":"Diário",label:c.overall&&c.overall!=="nao_avaliado"?c.overall:"Observação registrada",detail:[observedCheckinText(c),scores].filter(Boolean).join(" · ")};
+    }),
+    ...ws.symptoms.map(s=>({id:"symptom:"+s.id,at:Date.parse(s.at),kind:"Sintoma",label:(s.negated?"Negado: ":"")+s.symptom,detail:[s.intensity==null?"":`Intensidade relatada: ${s.intensity}/100`,s.notes].filter(Boolean).join(" · ")})),
+    ...ws.vitals.filter(v=>!v.demo).map(v=>({id:"vital:"+v.id,at:Date.parse(v.at),kind:"Medida",label:[v.sys!=null&&v.dia!=null?`PA ${v.sys}/${v.dia} mmHg`:"",v.hr!=null?`FC ${v.hr} bpm`:"",v.spo2!=null?`SpO₂ ${v.spo2}%`:""].filter(Boolean).join(" · ")||"Sinais vitais",detail:[v.position,v.notes].filter(Boolean).join(" · ")})),
+  ].filter(o=>Number.isFinite(o.at)).sort((a,b)=>b.at-a.at),[ws.checkins,ws.symptoms,ws.vitals]);
   const activeEffects = new Set(doseEffects.filter(m=>referenceMs >= m.startMs && referenceMs <= m.startMs + (m.residualEnd ?? m.offsetEnd)*60_000).map(m=>m.doseId));
   const doses = candidates.filter(d=>sessionId || includeHistory || (Date.parse(d.at)>=recordStart && Date.parse(d.at)<=recordEnd && (windowMode==="janela" || Date.parse(d.at)>=referenceMs-24*H)) ||
     focusDoses.some(f=>f.id===d.id) || activeEffects.has(d.id) || ["current","uncertain","residual"].includes(statusByDose.get(d.id)?.state??"history"));
@@ -333,7 +344,7 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
   );
   return (
     <div>
-      <PageHeader eyebrow="Motor PK/PD" title={sessionId ? (ws.journal.find(j=>j.id===sessionId)?.title || "Sessão") : "Curvas e interações"} description={sessionId ? "Gráfico, exposições, fases, observações e interações da sessão selecionada." : "Exposições registradas com fases farmacocinéticas estimadas e avaliação contextual no cursor."} />
+      <PageHeader eyebrow="Tempo, exposição e resposta" title={sessionId ? (ws.journal.find(j=>j.id===sessionId)?.title || "Sessão") : "Curvas do dia"} description={sessionId ? "Gráfico, exposições, fases, observações e interações da sessão selecionada." : "Efeitos, exposição PK e observações em uma linha do tempo. Escolha as séries e explore qualquer horário."} />
       {(!simpleLanding || advanced) && <Disclaimer>Curvas PK são exposições relativas modeladas, não concentrações plasmáticas individuais. Efeitos clínicos (PD) têm cronologia própria. Doses repetidas são mostradas individualmente; soma PK somente se modelo, proporcionalidade e superposição estiverem documentados. Continuidade PD não equivale a soma de respostas nem permite inferir segurança.</Disclaimer>}
 
 
@@ -344,18 +355,11 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
       </div>}
       {simpleLanding && <>
         {!advanced && <div className="my-3 flex flex-wrap gap-2" aria-label="Visualização das curvas">
-          <Button aria-pressed={allDoses} variant={allDoses?"default":"outline"} onClick={()=>setAllDoses(true)}>Todas juntas</Button>
+          <Button aria-pressed={allDoses} variant={allDoses?"default":"outline"} onClick={()=>setAllDoses(true)}>Linha do tempo conjunta</Button>
           <Button aria-pressed={!allDoses} variant={!allDoses?"default":"outline"} onClick={()=>setAllDoses(false)}>Por tomada</Button>
         </div>}
-        {!advanced && allDoses && <Section title="Sobreposição das tomadas" description="Cada cor identifica uma substância. Toque no gráfico para analisar as interações naquele horário.">
-          {doses.length ? <>
-            <TimeControls range={range} fit={fullPkFit} onView={navigatePk} now={now}/>
-            {combinedChart}
-            <div className="mt-2 flex flex-wrap gap-3 text-xs">{lanes.map(l=><span key={l.id}><i className="mr-1 inline-block h-2 w-2 rounded-full" style={{background:l.color}}/>{l.name} · {l.administrations.length} tomada(s){l.lines.length?"":" · apenas registro"}</span>)}</div>
-            <p className="mt-2 text-xs text-muted-foreground">100% é o pico relativo de cada perfil. O traço pontilhado indica aproximação. A soma só aparece quando o modelo admite superposição.</p>
-            {cursorValue!==null&&<Button size="sm" variant="ghost" onClick={()=>setCursorValue(null)}>Voltar ao horário de referência</Button>}
-          </> : <p>Nenhuma tomada neste período.</p>}
-        </Section>}
+        {!advanced && allDoses && <DailyTimeline key={patient?.id??"account"} data={data} doses={sourceDoses} models={dailyModels} observations={timelineObservations}
+          now={now} anchor={referenceMs} selectedTime={cursorValue} onSelectTime={setCursorValue} onGoToNow={()=>{setIncludeHistory(false);setCursorValue(null);}} colorFor={colorBySubstance}/>}
         {!advanced && !allDoses && <DoseCurveOverview items={[...doses].reverse().map(d=>{
           const log=data.logs.find(l=>l.id===d.id),sub=data.substances.find(s=>s.id===log?.substanceId);
           return {id:d.id,at:Date.parse(d.at),label:[d.substance_name,d.is_unknown_dose?"":d.amount+" "+d.unit,fmtTick(Date.parse(d.at))].filter(Boolean).join(" · "),

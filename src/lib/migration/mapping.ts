@@ -39,6 +39,7 @@ export function substanceInsert(s: Substance, c: Common, raw: Record<string, unk
     source_status: s.sourceStatus, tags: s.tags, notes: s.notes, contraindications: s.contraindications, warnings: s.warnings,
     emergency_signs: s.emergencySigns, allergies: s.allergies ?? "", archived: s.archived, demo: s.demo,
     pk_events: s.pk as never, safety: s.safety as never, custom: (s.custom ?? []) as never,
+    ...(s.qualitativeEffects === undefined ? {} : { pd_profile: { qualitative_effects: s.qualitativeEffects } as never }),
     quality_status: s.sourceStatus === "verificado" ? "parcial" : "nao_verificada",
     advanced: {
       metabolicFactors: s.metabolicFactors ?? [], metabolites: s.metabolites ?? [], pharmacogenomics: s.pharmacogenomics ?? [],

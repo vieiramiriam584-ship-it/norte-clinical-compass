@@ -160,6 +160,21 @@ export function buildExposureTiming(ws: Workspace, log: DoseLog, substance: Subs
     modeledEffects.push({ effect: pd.effect_name, valueAtReference: null, referenceIntensity: 0, phase: "potencial registrado como 0/100; resposta individual não inferida",
       source: pd.source_text, qualitativeOnly: false, limitations: ["Zero explícito na ficha da apresentação; não demonstra ausência de resposta individual e não foi substituído pelo potencial geral da substância."] });
   }
+  // Qualitative knowledge contextualizes effects without manufacturing a time window or a score.
+  const effectName = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  const modeledNames = new Set(modeledEffects.map(m => effectName(m.effect)));
+  for (const reference of substance.qualitativeEffects ?? []) {
+    if (reference.routes?.length && !reference.routes.some(route => canonicalExposureRoute(route) === canonicalExposureRoute(log.route))) continue;
+    if (modeledNames.has(effectName(reference.name))) continue;
+    modeledEffects.push({ effect: reference.name, valueAtReference: null, referenceIntensity: reference.intensity,
+      phase: "referência qualitativa; presença no horário não estimada", source: reference.source, qualitativeOnly: true,
+      limitations: distinct([
+        `${reference.domain} · ${reference.direction} · ${reference.role}`, reference.mechanism, reference.evidence,
+        reference.temporal, reference.doseRelation, reference.routeContext, reference.limitations,
+        substance.qualitativeEffectOrigin === "referencia_embutida" ? "Referência curada embutida; ainda não salva na ficha pessoal." : "Referência da ficha pessoal; não é relato de resposta observada.",
+      ]),
+    });
+  }
   // Reference ranges may contextualize timing, but discrete study assessments and drawings are not continuous effect windows.
   for (const window of referenceWindows(log, substance).filter(w => !w.schematic)) {
     const onset = window.onsetRange ?? [window.onset, window.onset];

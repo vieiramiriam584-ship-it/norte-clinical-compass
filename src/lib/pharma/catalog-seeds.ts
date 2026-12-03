@@ -1,5 +1,6 @@
 import type { Effect, Evidence, Interaction, PKEvent, RiskLevel, SafetyItem, Substance } from "./types";
 import { PK_DEFAULT_EVENTS, PK_PROPS, SAFETY_KEYS } from "./constants";
+import { CURATED_MONOGRAPHS, knowledgeSources, supplementCuratedEffects } from "./curated-pharmacology";
 
 const REVIEWED_AT = "2026-11-07";
 const createdAt = "2026-11-07T14:00:00.000Z";
@@ -955,7 +956,34 @@ function additionalReference(s: AdditionalSpec):Substance {
   });
 }
 
-const catalog = [cocaine, clonazepam, clonidine, alcohol, methadone, ...ADDITIONAL_SPECS.map(additionalReference)];
+const qualitativeReferences = CURATED_MONOGRAPHS.filter(m => m.id === "metilfenidato" || m.id === "venlafaxina").map(m => baseSubstance(
+  `seed-${m.id}`, m.id === "metilfenidato" ? "Metilfenidato" : "Venlafaxina", m.aliases[0]!, m.drugClass, {
+    synonyms: m.aliases, mechanism: m.mechanism, routes: ["Oral"], profileNotes: m.routeContext,
+    presentation: m.id === "metilfenidato" ? "Comprimido oral IR (referência)" : "Cápsula oral XR (referência)",
+    release: [m.id === "metilfenidato" ? "IR" : "XR"],
+    targets: m.id === "metilfenidato" ? ["DAT", "NET"] : ["SERT", "NET"],
+    indications: m.id === "metilfenidato" ? "TDAH e demais indicações da apresentação oral consultada." : "Transtorno depressivo e indicações ansiosas descritas na bula XR consultada.",
+    targetActions: (m.id === "metilfenidato" ? ["DAT", "NET"] : ["SERT", "NET"]).map(target => ({
+      id: `${m.id}-${target}`, target, system: "Monoaminérgico", action: "Inibição da recaptação", affinityValue: "", affinityMetric: "",
+      potencyValue: "", efficacy: "", selectivity: "Não quantificada neste perfil", functionalNotes: m.mechanism,
+      experimentalContext: "Mecanismo qualitativo; ocupação de alvo não convertida em intensidade clínica.", evidence: "Rotulagem regulatória", source: knowledgeSources(m.sourceIds)[0]!.url,
+    })),
+    clinicalUses: [{ id: `${m.id}-clinical-use`, indication: m.id === "metilfenidato" ? "TDAH" : "Depressão e transtornos ansiosos conforme bula",
+      regulatoryStatus: "Conferir indicação e jurisdição da apresentação escolhida", population: "Conforme indicação e população da bula consultada", evidenceLevel: "Rotulagem regulatória",
+      responseLatency: "Não preenchida como um valor único; desfecho e regime precisam ser definidos", outcomeMeasures: "Sintomas e funcionamento medidos longitudinalmente",
+      limitations: "A descrição qualitativa não define uma dose nem uma curva individual.", source: knowledgeSources(m.sourceIds)[0]!.url }],
+    monitoring: [{ id: `${m.id}-monitor`, parameter: "Resposta clínica, pressão/frequência, sono e apetite", rationale: "Eficácia e tolerabilidade dependem de medidas e relatos individuais",
+      baseline: "Estado clínico e medidas de referência", followup: "Comparar medidas e sintomas ao longo do tratamento", frequency: "Definir conforme avaliação clínica",
+      referenceContext: "Desfechos e advertências da bula consultada", interpretationLimits: "Associação temporal não estabelece causalidade nem magnitude de efeito", source: knowledgeSources(m.sourceIds)[0]!.url }],
+    sourceLinks: knowledgeSources(m.sourceIds).map(s => s.url),
+    qualitativeEffects: structuredClone(m.effects), qualitativeEffectOrigin: "referencia_embutida",
+    evidence: knowledgeSources([...new Set(m.effects.flatMap(e => e.sourceIds))]).map(s => evidenceItem(
+      s.id, s.title, s.url, "Fonte primária / regulatória", s.kind, "moderada", "Efeitos qualitativos; magnitude individual não estimada.", "parcial", { population: s.population, limitations: s.limitations },
+    )),
+    notes: "Referência qualitativa com fontes. Parâmetros numéricos PK/PD desconhecidos permanecem vazios; completar por apresentação.",
+  },
+));
+const catalog = [cocaine, clonazepam, clonidine, alcohol, methadone, ...ADDITIONAL_SPECS.map(additionalReference), ...qualitativeReferences].map(supplementCuratedEffects);
 
 /** Cria cópias imutáveis para que editar uma ficha não altere o seed em memória. */
 export function buildReferenceSubstances(): Substance[] {

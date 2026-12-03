@@ -1,164 +1,86 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useRef, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Archive, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
+import { Archive, ArrowUpRight, BookOpen, CalendarDays, Moon, Pencil, Search, SlidersHorizontal, Star, Sunrise, Trash2, Waves } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { ConfirmButton, EffectSlider, EmptyState, Field, ListInput, LoadingBlock, PageHeader } from "@/components/kit";
+import { ConfirmButton, LoadingBlock } from "@/components/kit";
 import { useApp } from "@/lib/db/use-app";
+import { requireAccountPatient } from "@/lib/db/account-patient";
+import { deleteRow, updateRow, useMutate, type JournalRow } from "@/lib/db/workspace";
+import { object } from "@/lib/engine/treatment-checkin";
+import { previousDay } from "@/lib/engine/night-diary";
+import { CLINICAL_ZONE, clinicalDate, clinicalDateTime as fmtDateTime, journalDayOffset } from "@/components/journal/journal-time";
 import { MoodCheckinDialog } from "@/components/journal/MoodCheckinDialog";
-import { deleteRow, insertRow, updateRow, useMutate, type JournalRow } from "@/lib/db/workspace";
-import { DATA_NATURES, normalize } from "@/lib/domain";
-import { fmtDateTime, fromLocalInput, toLocalInput } from "@/lib/format";
-import { object, readFrame } from "@/lib/engine/treatment-checkin";
-import { CLINICAL_SCORE_FIELDS } from "@/lib/engine/longitudinal-checkins";
+import { JournalEntryDialog, type TimedNote } from "@/components/journal/JournalEntryDialog";
+import { CheckinTimelineCard } from "@/components/journal/CheckinTimelineCard";
+import { JournalChoices, MOOD_STATES } from "@/components/journal/JournalControls";
+import { journalFeed, type JournalFeedFilter, type JournalFeedItem } from "@/components/journal/journal-feed";
 
 export const Route = createFileRoute("/_authenticated/diario")({
-  head: () => ({ meta: [{ title: "Diário — Norte Clinical Sync" }, { name: "description", content: "Diário clínico com notas temporizadas e avaliações 0–100." }] }),
+  head: () => ({ meta: [{ title: "Diário — Norte Clinical Sync" }, { name: "description", content: "Um espaço para observar o momento, escrever e revisitar seu percurso." }] }),
   component: JournalPage,
 });
 
-type TimedNote = { at: string; text: string };
-const RATING_KEYS = ["Bem-estar", "Ansiedade", "Energia", "Foco", "Tristeza", "Irritabilidade", "Prazer", "Motivação", "Ruminação", "Impulsividade", "Solidão", "Prejuízo nas atividades"];
-
-function JournalDialog({ entry, trigger }: { entry?: JournalRow; trigger: ReactNode }) {
-  const {patient}=useApp();
-  const mutate = useMutate();
-  const [open, setOpen] = useState(false);
-  const [v, setV] = useState<Partial<JournalRow>>({});
-  const [reason, setReason] = useState("");
-  useEffect(() => { if (open) { setV(entry ? { ...entry } : { at: new Date().toISOString(), title: "", body: "", tags: [], ratings: {}, timed_notes: [], data_nature: "relatado", location: "" }); setReason(""); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const notes = (Array.isArray(v.timed_notes) ? v.timed_notes : []) as TimedNote[];
-  const ratings = (v.ratings && typeof v.ratings === "object" && !Array.isArray(v.ratings) ? v.ratings : {}) as Record<string, number>;
-  const save = async () => {
-    if (!String(v.title ?? "").trim() && !String(v.body ?? "").trim()) { toast.error("Escreva um título ou texto."); return; }
-    const p: Partial<JournalRow> = { ...v };
-    for (const k of ["id", "user_id", "created_at", "updated_at"] as const) delete p[k];
-    if(!patient){toast.error("Selecione o paciente para registrar o relato.");return;}
-    if(!entry){p.source_system="mood_diary";p.legacy_payload={patient_id:patient.id};}
-    if (entry) p.change_reason = reason || null;
-    try { await mutate(() => (entry ? updateRow("journal_entries", entry.id, p) : insertRow("journal_entries", p as never))); toast.success("Entrada salva."); setOpen(false); } catch (e) { toast.error((e as Error).message); }
-  };
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
-        <DialogHeader><DialogTitle className="font-serif text-xl">{entry ? "Editar entrada" : "Nova entrada do diário"}</DialogTitle></DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Título"><Input value={v.title ?? ""} onChange={(e) => setV({ ...v, title: e.target.value })} /></Field>
-          <Field label="Data e horário"><Input type="datetime-local" value={toLocalInput(v.at)} onChange={(e) => e.target.value && setV({ ...v, at: fromLocalInput(e.target.value) })} /></Field>
-          <Field label="Relato livre · como foi seu dia?" className="sm:col-span-2"><Textarea rows={6} value={v.body ?? ""} onChange={(e) => setV({ ...v, body: e.target.value })} /></Field>
-          <Field label="Local"><Input value={v.location ?? ""} onChange={(e) => setV({ ...v, location: e.target.value })} /></Field>
-          <Field label="Natureza"><select className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm" value={v.data_nature ?? "relatado"} onChange={(e) => setV({ ...v, data_nature: e.target.value })}>{DATA_NATURES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}</select></Field>
-          <Field label="Tags" className="sm:col-span-2"><ListInput value={v.tags ?? []} onChange={(t) => setV({ ...v, tags: t })} /></Field>
-        </div>
-        <div>
-          <p className="eyebrow mb-2">Autoavaliação opcional · 0 = mínimo, 100 = máximo de cada item</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {[...new Set([...RATING_KEYS, ...Object.keys(ratings)])].map((k) => (
-              ratings[k] === undefined
-                ? <button key={k} type="button" className="rounded-md border border-dashed border-border p-2 text-left text-sm text-muted-foreground hover:border-primary" onClick={() => setV({ ...v, ratings: { ...ratings, [k]: 50 } })}>+ {k}</button>
-                : <EffectSlider key={k} name={k} value={ratings[k]!} onChange={(n) => setV({ ...v, ratings: { ...ratings, [k]: n } })} onRemove={() => { const r = { ...ratings }; delete r[k]; setV({ ...v, ratings: r }); }} />
-            ))}
-          </div>
-        </div>
-        <div>
-          <div className="mb-2 flex items-center justify-between"><p className="eyebrow">Notas temporizadas</p><Button size="sm" variant="outline" onClick={() => setV({ ...v, timed_notes: [...notes, { at: new Date().toISOString(), text: "" }] })}><Plus />Nota</Button></div>
-          {notes.map((n, i) => (
-            <div key={i} className="mb-2 flex gap-2">
-              <Input type="datetime-local" className="w-52" value={toLocalInput(n.at)} onChange={(e) => e.target.value && setV({ ...v, timed_notes: notes.map((x, j) => (j === i ? { ...x, at: fromLocalInput(e.target.value) } : x)) })} />
-              <Input value={n.text} onChange={(e) => setV({ ...v, timed_notes: notes.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)) })} />
-              <Button size="icon" variant="ghost" onClick={() => setV({ ...v, timed_notes: notes.filter((_, j) => j !== i) })}><Trash2 /></Button>
-            </div>
-          ))}
-        </div>
-        {entry && <Field label="Motivo da alteração"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
-        <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button><Button onClick={save}>Salvar</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function JournalPage() {
-  const { ws, isLoading } = useApp();
-  const moodChecks=ws.checkins.filter(c=>!(c.sleep && typeof c.sleep==='object' && !Array.isArray(c.sleep) && c.sleep.diary==='night'));
-  const mutate = useMutate();
-  const [q, setQ] = useState("");
-  const [fav, setFav] = useState(false);
-  const [archived, setArchived] = useState(false);
-  const list = useMemo(() => {
-    const nq = normalize(q);
-    return ws.journal.filter((j) => j.archived === archived && (!fav || j.is_favorite) && (!nq || normalize([j.title, j.body, j.location, ...j.tags].join(" ")).includes(nq))).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  }, [ws.journal, q, fav, archived]);
-  if (isLoading) return <LoadingBlock />;
-  return (
-    <div>
-      <PageHeader eyebrow="Registro narrativo" title="Diário do humor" description="Escreva livremente e avalie como se sentiu e como isso afetou suas atividades."
-        actions={<div className="flex flex-wrap gap-2"><MoodCheckinDialog initialMode="basal" trigger={<Button variant="secondary">+ Check-in basal</Button>}/><MoodCheckinDialog initialMode="livre" trigger={<Button variant="outline">+ Check-in livre</Button>}/><JournalDialog trigger={<Button><Plus />Nova entrada</Button>} /></div>} />
-      <div className="mb-4 flex flex-wrap gap-2">
-        <div className="relative min-w-64 flex-1"><Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="Buscar no diário" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <Button variant={fav ? "secondary" : "ghost"} onClick={() => setFav(!fav)}><Star />Favoritas</Button>
-        <Button variant={archived ? "secondary" : "ghost"} onClick={() => setArchived(!archived)}><Archive />{archived ? "Arquivadas" : "Ativas"}</Button>
+  const { ws, patient, isLoading } = useApp(), mutate = useMutate();
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<JournalFeedFilter["kind"]>("all");
+  const [favorites, setFavorites] = useState(false), [archived, setArchived] = useState(false);
+  const [limit, setLimit] = useState(20);
+  const locks = useRef(new Set<string>());
+  const feed = useMemo(() => journalFeed(ws.journal, ws.checkins, { query, kind, favorites, archived }), [ws.journal, ws.checkins, query, kind, favorites, archived]);
+  const checks = ws.checkins.filter(row => object(row.sleep).diary !== "night").sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const today = clinicalDate(Date.now());
+  const week = Array.from({ length: 7 }, (_, index) => journalDayOffset(today, index - 6));
+  const groups = new Map<string, JournalFeedItem[]>();
+  for (const item of feed.slice(0, limit)) { const day = clinicalDate(item.at); groups.set(day, [...groups.get(day) ?? [], item]); }
+  const dayLabel = (day: string) => day === today ? "Hoje" : day === previousDay(today) ? "Ontem" : new Date(day + "T12:00:00Z").toLocaleDateString("pt-BR", { timeZone: "UTC", day: "numeric", month: "long", ...(day.slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" as const } : {}) });
+  async function changeEntry(row: JournalRow, changes: Partial<JournalRow> | "delete") {
+    if (!patient || locks.current.has(row.id)) return;
+    locks.current.add(row.id);
+    try {
+      if ((await requireAccountPatient()).id !== patient.id) throw new Error("O prontuário ativo mudou. Reabra o diário correto.");
+      if (!ws.journal.some(item => item.id === row.id)) throw new Error("Este relato não pertence ao prontuário ativo.");
+      if (changes === "delete") await mutate(() => deleteRow("journal_entries", row.id));
+      else await mutate(() => updateRow("journal_entries", row.id, changes, row.updated_at));
+    } catch (error) { toast.error((error as Error).message); }
+    finally { locks.current.delete(row.id); }
+  }
+  if (isLoading) return <LoadingBlock/>;
+  return <div className="mx-auto max-w-5xl space-y-7 pb-8">
+    <header className="relative overflow-hidden rounded-3xl border border-border/70 bg-gradient-to-br from-primary/10 via-card/70 to-chart-5/5 p-5 sm:p-7">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-14 -top-14 size-44 rounded-full border-[28px] border-primary/5"/>
+      <div className="relative flex flex-wrap items-start justify-between gap-4"><div className="max-w-xl"><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-primary">Um espaço para se observar</p><h1 className="mt-2 font-serif text-3xl font-medium tracking-tight sm:text-4xl">Seu diário de humor</h1><p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">Guarde um momento, uma mudança ou uma história. Você escolhe o quanto quer registrar.</p></div><Button asChild variant="ghost" size="sm" className="rounded-full bg-background/40 text-xs"><Link to="/diario-sono"><Moon className="size-3.5"/>Diário do sono<ArrowUpRight className="size-3"/></Link></Button></div>
+      <div className="relative mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        <MoodCheckinDialog initialMode="basal" trigger={<Button type="button" variant="outline" className="h-auto min-h-24 justify-start gap-3 rounded-2xl border-border/60 bg-background/70 p-3.5 text-left whitespace-normal hover:bg-primary/5"><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-chart-2/10 text-chart-2"><Sunrise className="size-5"/></span><span><span className="block text-sm font-semibold">Ao acordar</span><span className="mt-1 block text-[11px] font-normal leading-relaxed text-muted-foreground">Sono e começo do dia</span></span></Button>}/>
+        <MoodCheckinDialog initialMode="livre" trigger={<Button type="button" variant="outline" className="h-auto min-h-24 justify-start gap-3 rounded-2xl border-border/60 bg-background/70 p-3.5 text-left whitespace-normal hover:bg-primary/5"><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Waves className="size-5"/></span><span><span className="block text-sm font-semibold">Neste momento</span><span className="mt-1 block text-[11px] font-normal leading-relaxed text-muted-foreground">Um check-in livre</span></span></Button>}/>
+        <MoodCheckinDialog initialMode="livre" initialPurpose="Após ajuste" trigger={<Button type="button" variant="outline" className="col-span-2 h-auto min-h-20 justify-start gap-3 rounded-2xl border-border/60 bg-background/70 p-3.5 text-left whitespace-normal hover:bg-primary/5 sm:col-span-1 sm:min-h-24"><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-chart-5/10 text-chart-5"><SlidersHorizontal className="size-5"/></span><span><span className="block text-sm font-semibold">Após um ajuste</span><span className="mt-1 block text-[11px] font-normal leading-relaxed text-muted-foreground">O que mudou no tratamento</span></span></Button>}/>
       </div>
-      <section className="mb-5 rounded-lg border border-border p-4">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-serif text-lg font-semibold">Check-ins de humor</h2><span className="text-xs text-muted-foreground">{moodChecks.length} check-ins registrados</span></div>
-        {!moodChecks.length?<p className="text-sm text-muted-foreground">Nenhum check-in. Registre um basal ao acordar e quantos check-ins livres desejar, sem sessão.</p>:
-          <div className="grid gap-2 md:grid-cols-2">{[...moodChecks].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,20).map(c=>{
-            const scores=(c.scores&&typeof c.scores==="object"&&!Array.isArray(c.scores))?c.scores as Record<string,unknown>:{};
-            const sleep=(c.sleep&&typeof c.sleep==="object"&&!Array.isArray(c.sleep))?c.sleep as Record<string,unknown>:{};
-            const clinical=object(sleep.clinical),frame=readFrame(c.sleep);
-            const summary=typeof clinical.summary==="string"?clinical.summary.trim():"";
-            const stateLabel:Record<string,string>={bem:"Bem",regular:"Regular",mal:"Mal",muito_mal:"Muito mal",nao_avaliado:"Estado não informado"};
-            const promptLabel:Record<string,string>={estado_atual:"Estado atual",mudanca:"Mudança percebida",efeito:"Efeito ou incômodo",evento:"Acontecimento"};
-            const purpose=typeof clinical.purpose==="string"&&clinical.purpose!=="Basal"?clinical.purpose:"";
-            return <article key={c.id} className="rounded border border-border p-3 text-sm">
-              <p className="font-data text-xs text-muted-foreground">{fmtDateTime(c.at)} · {c.kind}</p>
-              <p className="mt-1 font-semibold">{c.kind==="basal"?"Basal ao despertar":c.kind==="livre"?"Check-in livre":"Check-in legado"} · {stateLabel[c.overall]||c.overall||"Estado não informado"}</p>
-              <MoodCheckinDialog entry={c} trigger={<Button size="sm" variant="outline" className="mt-2">Editar check-in</Button>}/>
-              {(purpose||typeof clinical.free_prompt==="string")&&<p className="text-xs text-muted-foreground">{[purpose,promptLabel[String(clinical.free_prompt??"")]].filter(Boolean).join(" · ")}</p>}
-              {summary?<p className="mt-2 whitespace-pre-wrap text-xs">{summary}</p>:<>
-                <p className="text-xs text-muted-foreground">{Object.entries(scores).filter(([,v])=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=100).map(([k,v])=>(frame?.questions.find(q=>q.key===k)?.label||CLINICAL_SCORE_FIELDS[k]?.label||k.replace(/_/g," "))+": "+String(v)+"/100").join(" · ")}</p>
-                {c.kind==="basal"&&typeof clinical.morning_dose_context==="string"&&clinical.morning_dose_context&&<p className="text-xs">{clinical.morning_dose_context}</p>}
-                {typeof clinical.note==="string"&&clinical.note.trim()&&<p className="mt-1 text-xs">Observação clínica · {clinical.note}</p>}
-                {typeof clinical.effect_summary==="string"&&clinical.effect_summary.trim()&&<p className="mt-1 text-xs">Resumo dos efeitos · {clinical.effect_summary}</p>}
-                {c.notes&&<p className="mt-1 whitespace-pre-wrap text-xs">{c.notes}</p>}
-              </>}
-              {frame&&<details className="mt-2 text-xs"><summary>Tratamentos e exposições no horário do registro</summary>
-                {frame.meds.map(m=><p key={m.id} className="mt-1"><strong>{m.name}</strong> · {m.regimen}{frame.attributions[m.id]?" · Percepção relatada: "+frame.attributions[m.id]:""}</p>)}
-                {!frame.meds.length&&<p>Sem tratamento incluído no contexto registrado.</p>}
-                {frame.exposures.map(d=><p key={d.id} className="mt-1">{fmtDateTime(d.at)} · {d.name} · {d.dose} · {d.pk} · {d.pd}</p>)}
-                {!frame.exposures.length&&<p>Sem administração rastreada neste contexto; ausência de registro não confirma ausência de exposição.</p>}
-              </details>}
-            </article>;
-          })}</div>}
-      </section>
-      {list.length === 0 ? <EmptyState title={ws.journal.length ? "Nenhuma entrada com esses filtros." : "O diário está vazio."} /> : (
-        <div className="space-y-3">
-          {list.map((j) => {
-            const notes = (Array.isArray(j.timed_notes) ? j.timed_notes : []) as TimedNote[];
-            const ratings = (j.ratings && typeof j.ratings === "object" && !Array.isArray(j.ratings) ? j.ratings : {}) as Record<string, number>;
-            return (
-              <article key={j.id} className="card-lab p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div><p className="font-data text-xs text-muted-foreground">{fmtDateTime(j.at)}{j.location ? ` · ${j.location}` : ""}</p><h3 className="font-serif text-lg font-semibold">{j.title || "Sem título"}</h3></div>
-                  <div className="flex gap-1">
-                    <Button size="icon" variant="ghost" aria-label="Favorita" onClick={() => mutate(() => updateRow("journal_entries", j.id, { is_favorite: !j.is_favorite })).catch((e) => toast.error(e.message))}><Star className={j.is_favorite ? "fill-current text-sev-attention" : ""} /></Button>
-                    <JournalDialog entry={j} trigger={<Button size="icon" variant="ghost" aria-label="Editar"><Pencil /></Button>} />
-                    <Button size="icon" variant="ghost" aria-label="Arquivar" onClick={() => mutate(() => updateRow("journal_entries", j.id, { archived: !j.archived })).catch((e) => toast.error(e.message))}><Archive /></Button>
-                    <ConfirmButton variant="ghost" size="icon" title="Excluir entrada?" onConfirm={async () => { try { await mutate(() => deleteRow("journal_entries", j.id)); } catch (e) { toast.error((e as Error).message); } }}><Trash2 /></ConfirmButton>
-                  </div>
-                </div>
-                {j.body && <p className="mt-2 whitespace-pre-wrap text-sm">{j.body}</p>}
-                {notes.length > 0 && <ul className="mt-2 space-y-0.5 border-l-2 border-primary/40 pl-3 text-sm">{notes.map((n, i) => <li key={i}><span className="font-data text-xs text-muted-foreground">{new Date(n.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span> {n.text}</li>)}</ul>}
-                <div className="mt-2 flex flex-wrap gap-1">{Object.entries(ratings).map(([k, n]) => <Badge key={k} variant="secondary" className="font-data">{k} {n}</Badge>)}{j.tags.map((t) => <Badge key={t} variant="outline">{t}</Badge>)}<Badge variant="outline" className="text-[10px]">{j.data_nature}</Badge></div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
+      <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3"><p className="text-[11px] text-muted-foreground">Uma observação já é um começo. Os detalhes são opcionais.</p><JournalEntryDialog trigger={<Button className="min-h-11 rounded-xl"><BookOpen className="size-4"/>Escrever um relato</Button>}/></div>
+    </header>
+
+    <section className="rounded-3xl border border-border/60 bg-card/30 p-4 sm:px-6" aria-label="Últimos sete dias de humor">
+      <div className="mb-4 flex items-center justify-between gap-2"><h2 className="font-serif text-lg">Os últimos dias, do seu jeito</h2><span className="text-[10px] text-muted-foreground">Último estado informado</span></div>
+      <div className="grid grid-cols-7 gap-1.5">{week.map(day => { const dayChecks = checks.filter(row => clinicalDate(row.at) === day); const last = dayChecks.find(row => MOOD_STATES.some(state => state.value === row.overall)); const mood = MOOD_STATES.find(state => state.value === last?.overall); return <div key={day} className={"flex min-w-0 flex-col items-center gap-2 rounded-2xl px-1 py-3 " + (day === today ? "bg-primary/5 ring-1 ring-primary/25" : "bg-background/50")}>
+        <span className="text-[10px] text-muted-foreground">{new Date(day + "T12:00:00Z").toLocaleDateString("pt-BR", { timeZone: "UTC", weekday: "short" }).replace(".", "")}</span>{mood ? <mood.icon className={"size-6 " + mood.color} strokeWidth={1.5} aria-label={mood.label}/> : <span className="flex size-6 items-center justify-center text-muted-foreground" aria-label="Sem estado informado">—</span>}<span className="text-[10px] text-muted-foreground">{day.slice(8)}</span><span className="text-[9px] text-muted-foreground">{dayChecks.length ? dayChecks.length + " reg." : ""}</span>
+      </div>; })}</div><p className="mt-3 text-[10px] leading-relaxed text-muted-foreground">Cada ícone vem de uma escolha registrada. Um dia sem informação continua sem avaliação.</p>
+    </section>
+
+    <section aria-label="Histórico do diário" className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-2"><div><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-muted-foreground">Seu percurso</p><h2 className="mt-1 font-serif text-2xl">Revisitar os momentos</h2></div><span className="text-xs text-muted-foreground">{feed.length} registro(s) · São Paulo</span></div>
+      <div className="space-y-3 rounded-2xl border border-border/60 bg-card/30 p-3"><div className="relative"><Search className="absolute left-3 top-3 size-4 text-muted-foreground" aria-hidden="true"/><Input aria-label="Buscar no diário" className="h-10 rounded-xl border-border/70 bg-background pl-9" placeholder="Encontre uma palavra, um tema, um momento…" value={query} onChange={event => setQuery(event.target.value)}/></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><JournalChoices label="Tipo de registro" value={kind} onChange={next => { setKind(next as JournalFeedFilter["kind"]); if (next === "checkin") { setFavorites(false); setArchived(false); } }} options={[{ value: "all", label: "Todos" }, { value: "checkin", label: "Check-ins" }, { value: "narrative", label: "Relatos" }]}/><div className="flex gap-1"><Button variant="ghost" size="sm" className={"min-h-10 rounded-full text-xs " + (favorites ? "bg-chart-2/10 text-chart-2" : "text-muted-foreground")} aria-pressed={favorites} onClick={() => { setFavorites(!favorites); setKind("all"); }}><Star className="size-3.5"/>Favoritos</Button><Button variant="ghost" size="sm" className={"min-h-10 rounded-full text-xs " + (archived ? "bg-muted text-foreground" : "text-muted-foreground")} aria-pressed={archived} onClick={() => { setArchived(!archived); setKind("all"); }}><Archive className="size-3.5"/>{archived ? "Arquivados" : "Arquivo"}</Button></div></div>
+      </div>
+      {feed.length === 0 ? <div className="rounded-3xl border border-dashed border-border p-8 text-center"><BookOpen className="mx-auto mb-3 size-8 text-primary" strokeWidth={1.5} aria-hidden="true"/><h3 className="font-serif text-2xl">{query || favorites || archived ? "Nenhum momento com esses filtros" : "Seu diário começa com um momento"}</h3><p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">{query || favorites || archived ? "Mude a busca ou os filtros para revisitar outros registros." : "Não precisa ter o dia inteiro organizado. Um check-in breve ou algumas palavras já podem fazer parte do seu percurso."}</p></div>
+        : <div className="space-y-7">{[...groups].map(([day, items]) => <section key={day} aria-label={"Registros de " + dayLabel(day)}><div className="mb-3 flex items-center gap-2"><CalendarDays className="size-3.5 text-primary" aria-hidden="true"/><h3 className="text-xs font-semibold">{dayLabel(day)}</h3><span className="h-px flex-1 bg-border/60"/></div><div className="space-y-3 border-l border-border/70 pl-3 sm:pl-5">{items.map(item => item.kind === "checkin" ? <CheckinTimelineCard key={item.key} entry={item.row}/> : (() => {
+          const row = item.row; const notes = (Array.isArray(row.timed_notes) ? row.timed_notes : []) as TimedNote[]; const ratings = Object.entries(object(row.ratings)).filter((pair): pair is [string, number] => typeof pair[1] === "number" && Number.isFinite(pair[1]));
+          return <article key={item.key} className="overflow-hidden rounded-2xl border border-border/70 bg-card/70"><div className="space-y-3 p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-2"><div className="flex items-center gap-2"><span className="flex size-9 items-center justify-center rounded-xl bg-chart-5/10 text-chart-5"><BookOpen className="size-4" aria-hidden="true"/></span><div><p className="text-xs font-semibold">Relato livre</p><p className="text-[10px] text-muted-foreground">{new Date(row.at).toLocaleTimeString("pt-BR", { timeZone: CLINICAL_ZONE, hour: "2-digit", minute: "2-digit" })}{row.location ? " · " + row.location : ""}</p></div></div><div className="flex gap-0.5"><Button size="icon" variant="ghost" className="size-10 rounded-xl" aria-label={row.is_favorite ? "Remover dos favoritos" : "Marcar como favorito"} onClick={() => void changeEntry(row, { is_favorite: !row.is_favorite })}><Star className={"size-4 " + (row.is_favorite ? "fill-current text-chart-2" : "text-muted-foreground")}/></Button><JournalEntryDialog entry={row} trigger={<Button size="icon" variant="ghost" className="size-10 rounded-xl" aria-label="Editar relato"><Pencil className="size-4"/></Button>}/><Button size="icon" variant="ghost" className="size-10 rounded-xl" aria-label={row.archived ? "Restaurar relato" : "Arquivar relato"} onClick={() => void changeEntry(row, { archived: !row.archived })}><Archive className="size-4 text-muted-foreground"/></Button></div></div><h3 className="font-serif text-xl">{row.title || "Um relato do dia"}</h3>{row.body && <p className="line-clamp-4 whitespace-pre-wrap text-sm leading-relaxed">{row.body}</p>}<div className="flex flex-wrap gap-1.5">{ratings.slice(0, 4).map(([key, number]) => <span key={key} className="rounded-full bg-muted/70 px-2.5 py-1 text-[10px]">{key} <span className="font-data">{Number((number / 10).toFixed(4))}/10</span></span>)}{row.tags.map(tag => <Badge key={tag} variant="outline" className="rounded-full text-[10px]">{tag}</Badge>)}</div></div>
+            <details className="border-t border-border/50 bg-background/20"><summary className="cursor-pointer px-4 py-3 text-xs font-medium text-muted-foreground sm:px-5">Ler e revisar o relato completo</summary><div className="space-y-3 px-4 pb-4 sm:px-5"><p className="text-[10px] text-muted-foreground">{fmtDateTime(row.at)} · {row.data_nature}{ratings.length ? " · Cartões em 0–10; histórico original em 0–100." : ""}</p>{row.body && <p className="whitespace-pre-wrap text-sm leading-relaxed">{row.body}</p>}{notes.length > 0 && <ul className="space-y-2 border-l-2 border-primary/30 pl-3 text-xs">{notes.map((note, index) => <li key={index}><span className="font-data text-muted-foreground">{fmtDateTime(note.at)}</span><p className="mt-1 whitespace-pre-wrap">{note.text}</p></li>)}</ul>}{ratings.length > 0 && <div className="flex flex-wrap gap-1.5">{ratings.map(([key, number]) => <Badge key={key} variant="secondary" className="rounded-full text-[10px]">{key}: {number}/100</Badge>)}</div>}<div className="flex justify-end"><ConfirmButton variant="ghost" size="sm" title="Excluir este relato?" description="O texto e as avaliações desta entrada serão excluídos." onConfirm={() => changeEntry(row, "delete")}><Trash2 className="size-3.5"/>Excluir relato</ConfirmButton></div></div></details>
+          </article>;
+        })())}</div></section>)}</div>}
+      {feed.length > limit && <Button variant="outline" className="min-h-11 w-full rounded-xl" onClick={() => setLimit(previous => previous + 20)}>Revisitar momentos anteriores</Button>}
+    </section>
+  </div>;
 }

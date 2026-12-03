@@ -11,7 +11,7 @@ import { insertRow, updateRow, useMutate } from "@/lib/db/workspace";
 import { supabase } from "@/integrations/supabase/client";
 import { executeImport } from "@/lib/migration/execute";
 import { emptyBundle } from "@/lib/migration/parse";
-import { useLibrary, ensurePersonalCopy, matchingPersonal } from "@/lib/library/service";
+import { useLibrary, ensurePersonalCopy, matchingPersonal, payloadOf } from "@/lib/library/service";
 import { CURATED_INDEX, curatedSearch, type CuratedEntry } from "@/lib/library/curated-index";
 import { normalize } from "@/lib/domain";
 
@@ -25,6 +25,7 @@ export function CreateFromLibrary({ open, onOpenChange }: { open: boolean; onOpe
   const [name, setName] = useState("");
   const [chosen, setChosen] = useState<Candidate | null>(null);
   const [busy, setBusy] = useState(false);
+  const qualitative = chosen?.seed?.qualitativeEffects ?? (chosen?.global ? payloadOf(chosen.global)?.qualitativeEffects : undefined);
   const candidates = useMemo<Candidate[]>(() => {
     const indexed=new Map(CURATED_INDEX.map(e=>[e.slug,e]));
     const global = (library.data?.substances ?? []).map(s => {
@@ -130,6 +131,9 @@ export function CreateFromLibrary({ open, onOpenChange }: { open: boolean; onOpe
       {chosen&&<div className="rounded-md border p-3 text-sm">
         <div className="mb-2 flex gap-2"><Badge variant="outline">Não verificado</Badge><Badge variant="outline">{chosen.seed||chosen.global?"Dados preliminares":"Somente nome e classificação"}</Badge></div>
         <p>{chosen.summary}</p>
+        {qualitative?.length ? <details className="mt-2"><summary className="cursor-pointer text-xs">{qualitative.length} efeitos PD qualitativos com fontes, editáveis após criar</summary>
+          <ul className="mt-2 list-disc pl-4 text-xs">{qualitative.map(effect => <li key={effect.id}>{effect.name} · {effect.domain} · intensidade não quantificada</li>)}</ul>
+        </details> : null}
         <p className="mt-2 text-xs text-muted-foreground">{chosen.sources.length? `${chosen.sources.length} referência(s) indicada(s). Confirmar correspondência e parâmetros antes de aprovar.` : "Nenhuma fonte específica vinculada: classificação, PK e PD necessitam verificação."}</p>
       </div>}
       <DialogFooter><Button variant="outline" onClick={()=>onOpenChange(false)}>Cancelar</Button><Button disabled={busy||!(name||chosen?.name||query).trim()} onClick={create}>{busy?"Criando...":"Criar ficha para revisar"}</Button></DialogFooter>

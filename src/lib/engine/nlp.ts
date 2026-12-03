@@ -4,9 +4,11 @@
 import type { DataNature } from "@/lib/domain";
 import { SYMPTOM_LEXICON, normalize } from "@/lib/domain";
 import type { SubstanceRow, AliasRow } from "@/lib/db/workspace";
+import { clinicalEventIntent, documentEventIntent, INTENT_EXPLANATIONS, type ClinicalEventIntent } from "./clinical-event-intent";
 
 export type ItemKind = "dose" | "vital" | "symptom" | "note";
 export interface ExtractedItem {
+  eventIntent?: ClinicalEventIntent;
   id: string; kind: ItemKind; include: boolean;
   at: string | null; timeText: string; timeNature: DataNature; dateNature: DataNature;
   nature: DataNature; certainty: "confirmado" | "incerto"; negated: boolean;
@@ -126,21 +128,26 @@ export function extractStructured(text: string, subs: SubstanceRow[], aliases: A
   if (base.issue) issues.push(base.issue);
   const match = substanceMatcher(subs, aliases);
   const items: ExtractedItem[] = [];
+  const documentIntent = documentEventIntent(originalText);
   let lastTime: { h: number; m: number; text: string } | null = null;
 
   for (const seg of splitSegments(originalText)) {
     const n = normalize(seg);
+    const intent = documentIntent === "simulation" ? documentIntent : clinicalEventIntent(seg);
     const t = findTime(seg);
-    const timeNature: DataNature = t ? "relatado" : lastTime ? "inferido" : "nao_confirmado";
+    const current = !t && /\bagora\b/.test(n) && !/\b(ontem|anteontem|amanha)\b/.test(n);
+    const timeNature: DataNature = t || current ? "relatado" : lastTime ? "inferido" : "nao_confirmado";
     const tt = t ?? lastTime;
     if (t) lastTime = t;
-    const at = tt ? new Date(base.date.getFullYear(), base.date.getMonth(), base.date.getDate(), tt.h, tt.m).toISOString() : null;
+    const at = current ? now.toISOString() : tt ? new Date(base.date.getFullYear(), base.date.getMonth(), base.date.getDate(), tt.h, tt.m).toISOString() : null;
     const uncertain = UNCERTAIN_RE.test(n);
     const stamp = (it: ExtractedItem) => {
-      it.at = at; it.timeText = tt?.text ?? ""; it.timeNature = timeNature; it.dateNature = base.nature;
+      it.at = at; it.timeText = current ? "agora" : tt?.text ?? ""; it.timeNature = timeNature; it.dateNature = current ? "calculado" : base.nature;
+      it.eventIntent = intent;
+      if (intent !== "administration") { it.include = false; it.issues.push(INTENT_EXPLANATIONS[intent]); }
       if (uncertain) { it.certainty = "incerto"; it.nature = "nao_confirmado"; }
-      if (!tt) it.issues.push("Horário não informado; preencha antes de salvar.");
-      else if (!t) it.issues.push(`Horário herdado da frase anterior (${tt.text}); confirme.`);
+      if (!tt && !current) it.issues.push("Horário não informado; preencha antes de salvar.");
+      else if (!t && !current && tt) it.issues.push(`Horário herdado da frase anterior (${tt.text}); confirme.`);
       return it;
     };
 
@@ -216,7 +223,8 @@ export function extractStructured(text: string, subs: SubstanceRow[], aliases: A
 
   if (!items.length) issues.push("Nenhum dado estruturado identificado; o texto pode ser salvo como nota do diário.");
   const note = blank("note", originalText);
-  note.include = items.length === 0; note.nature = "relatado"; note.at = now.toISOString(); note.timeNature = "inferido";
+  note.eventIntent = documentIntent;
+  note.include = items.length === 0 && documentIntent === "administration"; note.nature = "relatado"; note.at = now.toISOString(); note.timeNature = "inferido";
   items.push(note);
   return { originalText, items, issues };
 }

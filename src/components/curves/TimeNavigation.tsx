@@ -1,9 +1,10 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Maximize, Minus, Plus } from "lucide-react";
 import { atFraction, bindTimeGestures, fractionAt, transformRange, translateRange, widthOf, hour, type TimeRange } from "@/lib/engine/chart-navigation";
+import {CLINICAL_ZONE} from "@/lib/engine/clinical-workbench";
 
-export const clock = (t:number) => new Date(t).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
-export const stamp = (t:number) => new Date(t).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+export const clock = (t:number) => new Date(t).toLocaleTimeString("pt-BR",{timeZone:CLINICAL_ZONE,hour:"2-digit",minute:"2-digit"});
+export const stamp = (t:number) => new Date(t).toLocaleString("pt-BR",{timeZone:CLINICAL_ZONE,day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
 export interface Navigation {
   range: TimeRange;
   fit: TimeRange;

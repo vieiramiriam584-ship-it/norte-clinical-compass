@@ -160,9 +160,16 @@ export async function updateRow<T extends TableName>(table: T, id: string, patch
   return data as unknown as Row<T>;
 }
 
-export async function deleteRow(table: TableName, id: string): Promise<void> {
-  const { error } = await supabase.from(table).delete().eq("id" as never, id as never);
-  if (error) fail(table, error);
+export async function deleteRow(table: TableName, id: string, expectedUpdatedAt?: string): Promise<void> {
+  const query = supabase.from(table).delete().eq("id" as never, id as never);
+  if (expectedUpdatedAt) {
+    const { data, error } = await query.eq("updated_at" as never, expectedUpdatedAt as never).select("id").maybeSingle();
+    if (error) fail(table, error);
+    if (!data) throw new Error("O registro mudou antes da remoção. A edição concorrente foi preservada.");
+  } else {
+    const { error } = await query;
+    if (error) fail(table, error);
+  }
 }
 
 export async function deleteWhere(table: TableName, column: string, value: string): Promise<void> {

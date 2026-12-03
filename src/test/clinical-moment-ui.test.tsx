@@ -70,7 +70,8 @@ describe("integração visual da análise clínica por horário", () => {
     expect(within(section).getByText("Fonte PD sintética de teste")).toBeInTheDocument();
     view.rerender(<ClinicalMomentPanel {...initial} referenceTime={time(200)}/>);
     expect(within(section).queryByRole("meter", { name: "Sedação no modelo" })).toBeNull();
-    expect(within(section).getByText("sem magnitude estimável")).toBeInTheDocument();
+    const sedation = within(section).getByText("Sedação", { selector: "strong" }).closest(".border-b")!;
+    expect(within(sedation as HTMLElement).getByText("sem magnitude estimável")).toBeInTheDocument();
     expect(within(section).getAllByText(/efeitos residuais: magnitude não documentada/).length).toBeGreaterThan(0);
     expect(within(section).getByText(/referência: 65\/100/)).toBeInTheDocument();
   });

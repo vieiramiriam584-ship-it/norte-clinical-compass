@@ -260,8 +260,8 @@
 /* Barras de rolagem discretas no tema escuro. */
 * { scrollbar-color: var(--border) transparent; }
 
-/* Clinical workspace: navy navigation, light reading surface, tabular measurements. */
-:root {
+/* Optional light workspace; keep the default dark tokens available. */
+:root.light {
  color-scheme:light;
  --paper:#f2f5f7; --ink:#192f41; --grid:#d7e1e7;
  --card:#ffffff; --popover:#ffffff; --primary:#006a72; --primary-foreground:#ffffff;
