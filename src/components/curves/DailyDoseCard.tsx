@@ -51,6 +51,7 @@ export function DailyDoseCard({series:s,substance,layer,color,cursor,inspectedId
         <p className="mt-1 text-xs">{row.phase}</p>
       </div>:<p className="text-xs">Sem tomada registrada até este instante.</p>}
       {row&&<p className="text-[11px] text-muted-foreground">{doseLabel}</p>}
+      {layer==="effects"&&row?.fraction!=null&&<p className="text-[11px] text-muted-foreground">100% marca a altura máxima do modelo. A intensidade percebida é registrada no check-in.</p>}
       {curveMissing&&<div className="space-y-1 rounded-lg bg-muted/30 p-2 text-xs">
         <p>{layer==="pk"?(s.effects.find(e=>e.dose.id===row.dose.id)?.pkIssue||"Sem perfil PK compatível com esta tomada."):partialEffect?"A fonte documenta horários. A amplitude entre eles permanece indeterminada.":"Faltam fases para esta apresentação e via."}</p>
         {layer==="pk"&&effect&&<button type="button" className="text-primary underline" onClick={()=>onLayer("effects")}>{partialEffect?"Ver tempos documentados":"Ver curva de efeitos"}</button>}

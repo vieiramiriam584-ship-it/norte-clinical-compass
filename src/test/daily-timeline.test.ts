@@ -192,6 +192,7 @@ describe("denominador de cada leitura",()=>{
      const series=buildDailyTimeline(data,rows,[],{now:peak,exploratoryPk:true,references:{[key]:{amount,unit:"mg",source:"registro",label:"teste"}}})[0]!;
      const reading=readDailyDoses(series,peak,"pk").find(r=>r.dose.id===row.id)!;
      expect(reading.fraction).toBe(1);
+     expect(reading.phase).toBe("Pico da curva PK");
      expect(reading.graphValue).toBe(40/amount);
      expect(dailyPkSum(series,peak)).toBeGreaterThan(reading.graphValue!);
    }

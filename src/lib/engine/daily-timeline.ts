@@ -1,7 +1,7 @@
 import type {AppData,CurveProfile,DoseLog} from "@/lib/pharma/types";
 import type {DoseRow} from "@/lib/db/workspace";
 import {canonicalExposureRoute} from "@/lib/pharma/dose-selection";
-import {estimateCurve,matchVisualCurveProfile,parseDoseNumber,phaseAt,relativeCurveAt} from "@/lib/pharma/curve-engine";
+import {estimateCurve,matchVisualCurveProfile,parseDoseNumber,relativeCurveAt} from "@/lib/pharma/curve-engine";
 import {convertProductDose,productSpecOf} from "@/lib/pharma/product-spec";
 import {modeledPeakMinutes} from "@/lib/pharma/pk-models";
 import {curveUnavailableReason,sampleTimes,type PdModel} from "./curves";
@@ -204,7 +204,12 @@ export function readDailyDoses(series:DailyTimelineSeries,time:number,layer:"eff
      const peak=window.schematic?Math.max(0,...window.schematic.points.map(point=>point[1])):1;
      if(graphValue!==null&&peak>0)fraction=graphValue/peak;
    }else if(layer==="pk"&&pk){
-     phase=phaseAt(pk.profile,minutes);
+     const peak=modeledPeakMinutes(pk.profile);
+     const lag=((pk.profile.absorptionLagMin??0)+(pk.profile.absorptionLagMax??pk.profile.absorptionLagMin??0))/2;
+     if(minutes<lag)phase="Antes da absorção modelada";
+     else if(Math.abs(minutes-peak)<1e-6)phase="Pico da curva PK";
+     else if(minutes<peak)phase="Subida da curva PK";
+     else phase=minutes>peak+(pk.profile.halfLifeMax??0)?"Cauda residual da curva PK":"Declínio da curva PK";
      fraction=relativeCurveAt(pk.profile,minutes,1);
      graphValue=dailyPkValue(pk,time);
    }

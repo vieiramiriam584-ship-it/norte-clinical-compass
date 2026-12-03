@@ -40,11 +40,12 @@ export function InteractionOverview({result,patientId,assessments,rules=[]}:{res
           </dl>{local&&<RowDialog table="interaction_rules" title="Editar regra da sua base" specs={RULE_SPECS} row={local as never} reasonField trigger={<button type="button" className="mt-2 text-primary underline">Editar regra e fonte</button>}/>}</details>
         </div>;
       })}
-      {!pair.rules.length&&<p className="my-2">{[...pair.mechanisms,...pair.additive,...pair.opposing].join(" · ")||"Sem regra específica no catálogo para este par."}</p>}
+      {!pair.rules.length&&<p className="my-2">{[...pair.mechanisms,...pair.additive,...pair.opposing].join(" · ")||"A base ainda não contém uma regra aplicável a estas duas fichas."}</p>}
       <div className="my-2 rounded-lg bg-muted/35 p-2 text-xs" aria-label="Sobreposição no horário de leitura">
         <strong>Sobreposição às {new Date(result.referenceTime).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"})}</strong>
         <p>Exposição PK · {atInstant(pair.temporal.activeAtReference)}</p><p>Janelas de efeito · {atInstant(pair.effectTemporal.activeAtReference)}</p>
         <details><summary>Como o horário foi avaliado</summary>
+          <p>As janelas acompanham os desfechos documentados de cada tomada. A gravidade potencial vem da regra do par.</p>
           <p>Menor intervalo entre administrações registradas · {pair.temporal.intervalMin} min.</p>
           {[...new Set([...pair.temporal.limitations,...pair.effectTemporal.limitations])].map(reason=><p key={reason}>{reason}</p>)}
         </details>
