@@ -27,6 +27,8 @@ import { Slider } from "@/components/ui/slider";
 import { AssessmentView } from "@/components/interactions/AssessmentView";
 import { assessCombination } from "@/lib/engine/interactions";
 import { modeledPeakMinutes } from "@/lib/pharma/pk-models";
+import { FormulationProfilePanel } from "@/components/substances/FormulationWorkspace";
+import {canonicalExposureRoute} from "@/lib/pharma/dose-selection";
 import { DoseDialog } from "@/components/doses/DoseDialog";
 import { relativeCurveAt, phaseAt } from "@/lib/pharma/curve-engine";
 import { exposureVisibility } from "@/lib/engine/exposure-visibility";
@@ -365,6 +367,18 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
           <Button aria-pressed={!allDoses} variant={!allDoses?"default":"outline"} onClick={()=>setAllDoses(false)}>Por tomada</Button>
         </div>}
         {!advanced && allDoses && <DailyTimeline key={patient?.id??"account"} data={data} doses={sourceDoses} models={dailyModels} observations={timelineObservations}
+          doseActions={dose=>{
+            const record=sourceDoses.find(d=>d.id===dose.id);
+            if(!record)return null;
+            const form=ws.formulations.find(f=>f.id===record.formulation_id&&f.substance_id===record.substance_id&&canonicalExposureRoute(f.route)===canonicalExposureRoute(record.route));
+            return <div className="space-y-2">
+              <DoseDialog ws={ws} dose={record} trigger={<Button size="sm" variant="outline">Corrigir esta tomada</Button>}/>
+              {form?<details><summary className="cursor-pointer text-primary">Revisar a referência da apresentação atual</summary>
+                <p className="my-2 text-xs">Edição do perfil compartilhado de {form.label||form.presentation} · {form.route}. Confira a versão do produto registrada na tomada.</p>
+                <FormulationProfilePanel key={form.id} form={form} curves={ws.curves.filter(c=>c.substance_id===form.substance_id)} mode="pk" ws={ws} simple/>
+              </details>:record.substance_id?<p className="text-xs">Confira o vínculo da tomada com a apresentação antes de editar seus parâmetros. <Link to="/substancias/$id" params={{id:record.substance_id}} search={{aba:"formulacoes"}} className="underline">Abrir formulações</Link></p>:<p className="text-xs">Vincule a tomada à ficha para revisar o perfil.</p>}
+            </div>;
+          }}
           now={now} anchor={referenceMs} selectedTime={cursorValue} onSelectTime={setCursorValue} onGoToNow={()=>{setIncludeHistory(false);setCursorValue(null);}} colorFor={colorBySubstance}/>}
         {!advanced && !allDoses && <DoseCurveOverview items={[...doses].reverse().map(d=>{
           const log=data.logs.find(l=>l.id===d.id),sub=data.substances.find(s=>s.id===log?.substanceId);
@@ -685,5 +699,3 @@ function SessionCompare({ a, b }: { a: string; b: string }) {
     </ResponsiveContainer></div>
   );
 }
-
-

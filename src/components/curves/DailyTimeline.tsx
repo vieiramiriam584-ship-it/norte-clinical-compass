@@ -1,4 +1,4 @@
-import {useEffect,useId,useMemo,useState} from "react";
+import {useEffect,useId,useMemo,useState,type ReactNode} from "react";
 import {Activity,CalendarDays,Layers,SlidersHorizontal} from "lucide-react";
 import type {AppData} from "@/lib/pharma/types";
 import type {PdModel} from "@/lib/engine/curves";
@@ -12,7 +12,7 @@ import {PlotSurface,TimeAxis,TimeControls,TimeMarker,clock,stamp} from "./TimeNa
 
 export type TimelineObservation={id:string;at:number;label:string;detail:string;kind:string};
 type Mode="day"|"effects"|"pk"|"observations";
-type Props={data:AppData;doses:DailyDose[];models:PdModel[];observations:TimelineObservation[];now:number;anchor:number;selectedTime:number|null;onSelectTime:(time:number|null)=>void;onGoToNow?:()=>void;colorFor:(id:string)=>string};
+type Props={doseActions?:(dose:DailyDose)=>ReactNode;data:AppData;doses:DailyDose[];models:PdModel[];observations:TimelineObservation[];now:number;anchor:number;selectedTime:number|null;onSelectTime:(time:number|null)=>void;onGoToNow?:()=>void;colorFor:(id:string)=>string};
 type TimelineTrace={key:string;series:DailyTimelineSeries;color:string;label:string;kind:"effects"|"pk";minor:boolean;value:(time:number)=>number|null};
 const MIN=60000,H=60*MIN;
 const quantity=(d:DailyDose)=>d.is_unknown_dose?"quantidade desconhecida":[d.amount,d.unit].filter(Boolean).join(" ");
@@ -54,7 +54,7 @@ function phaseSummary(series:DailyTimelineSeries,time:number,mode:Mode){
 
 /** Shared daily view. Curve style distinguishes past trajectory from future projection,
  * while scientific provenance is always stated separately. Nothing here calibrates risk. */
-export function DailyTimeline({data,doses,models,observations,now,anchor,selectedTime,onSelectTime,onGoToNow,colorFor}:Props){
+export function DailyTimeline({data,doses,models,observations,now,anchor,selectedTime,onSelectTime,onGoToNow,colorFor,doseActions}:Props){
  const id=useId().replace(/[^a-zA-Z0-9_-]/g,"");
  const [chosenMode,setChosenMode]=useState<Mode|null>(null);
  const [hours,setHours]=useState(24),[manual,setManual]=useState<TimeRange|null>(null);
@@ -114,6 +114,14 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
  const chartHeight=292,top=18,base=258;
  const nowX=Math.max(0,Math.min(1000,1000*(now-range.start)/(range.end-range.start)));
  const events=visible.flatMap((s,index)=>s.doses.filter(d=>inRange(Date.parse(d.at))).map(d=>({dose:d,series:s,index})));
+ const [inspectedId,setInspectedId]=useState("");
+ const inspect=(dose:DailyDose)=>{setInspectedId(dose.id);setHover(null);onSelectTime(Date.parse(dose.at));};
+ const inspected=events.find(event=>event.dose.id===inspectedId);
+ const effectTrace=inspected?.series.effects.find(trace=>trace.dose.id===inspectedId);
+ const effect=effectTrace?.window;
+ const exposure=inspected?.series.pk.find(trace=>trace.dose.id===inspectedId);
+ const showEffect=inspected&&layerForSeries(inspected.series,mode)==="effects";
+ const source=showEffect?effect?.source:exposure?.profile.modelSource||exposure?.profile.source;
  const noted=observations.filter(o=>Number.isFinite(o.at)&&o.at<=now&&inRange(o.at));
  const projection=range.end>now;
  const changeView=(view:TimeRange)=>{setManual(view);setHover(null);};
@@ -164,7 +172,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
    </header>
 
    {mode!=="observations"&&<>
-     <PlotSurface label="Explorar a linha do tempo diária" range={range} fit={fit} onView={changeView} cursor={cursor} onHover={setHover} onPick={pick} insetLeft={40} insetRight={12}
+     <div className="relative"><PlotSurface label="Explorar a linha do tempo diária" range={range} fit={fit} onView={changeView} cursor={cursor} onHover={setHover} onPick={pick} insetLeft={40} insetRight={12}
        className="mx-2 overflow-hidden rounded-xl border bg-background sm:mx-4">
        <div data-timeline-content className="relative ml-10 mr-3" style={{height:chartHeight}}>
          {projection&&<div aria-hidden="true" className="pointer-events-none absolute inset-y-0 bg-muted/40" style={{left:nowX/10+"%",right:0}}/>}
@@ -185,18 +193,50 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
            })}
            {compareYesterday&&normalization==="fixed"&&plotted.filter(p=>!p.minor).map(p=>segments(times,p.previous,range,top,base,ymax).map((path,index)=><path key={p.key+":"+index} data-timeline-part="yesterday" d={path.line} fill="none" stroke={p.color} strokeWidth="1.4" strokeDasharray="2 5" strokeOpacity=".45" vectorEffect="non-scaling-stroke"/>))}
          </svg>
-         {events.map(({dose,series:s,index})=><span key={dose.id} data-dose-marker={dose.id} aria-hidden="true" title={s.name+" · "+quantity(dose)+" · "+dose.route+" · "+clock(Date.parse(dose.at))} className="pointer-events-none absolute size-2.5 -translate-x-1/2 rounded-full border-2 border-background" style={{background:colorFor(s.substanceId),left:100*(Date.parse(dose.at)-range.start)/(range.end-range.start)+"%",bottom:20+(index%3)*6}}/>)}
+
          <TimeMarker range={range} t={now} label={"Agora "+clock(now)}/>
          {Math.abs(cursor-now)>30000&&<TimeMarker range={range} t={cursor}/>}
        </div>
        {yTicks.map(value=><span key={value} aria-hidden="true" className="pointer-events-none absolute left-1 w-8 text-right text-[10px] tabular-nums text-muted-foreground" style={{top:base-(base-top)*value/ymax-7}}>{Math.round(value*100)}%</span>)}
        {!plotted.length&&<div className="pointer-events-none absolute inset-x-14 top-16 rounded-xl bg-background/95 p-3 text-center text-sm text-muted-foreground">{visible.length?mode==="pk"?"Sem perfil PK compatível para estas exposições.":"Sem fases completas para uma curva. Confira abaixo as janelas documentadas e os registros.":series.length?"Selecione uma série acima.":"Nenhuma tomada disponível para esta linha do tempo."}</div>}
      </PlotSurface>
+     <div className="pointer-events-none absolute inset-y-0 left-12 right-5 sm:left-14 sm:right-7">
+       {events.map(({dose,series:s,index})=><button key={dose.id} type="button" data-dose-marker={dose.id}
+         aria-label={"Inspecionar "+s.name+" · "+stamp(Date.parse(dose.at))+" · "+quantity(dose)} aria-pressed={inspectedId===dose.id}
+         onClick={()=>inspect(dose)} className="pointer-events-auto absolute grid size-6 -translate-x-1/2 place-items-center rounded-full focus-visible:ring-2"
+         style={{left:100*(Date.parse(dose.at)-range.start)/(range.end-range.start)+"%",bottom:13+(index%3)*6}}>
+         <span className={"size-3 rounded-full border-2 border-background "+(inspectedId===dose.id?"ring-2 ring-foreground":"")} style={{background:colorFor(s.substanceId)}}/>
+       </button>)}
+     </div></div>
      <div className="ml-12 mr-5 sm:ml-14 sm:mr-7"><TimeAxis range={range}/></div>
      <div className="flex flex-wrap justify-between gap-1 px-3 pb-2 pt-1 text-[10px] text-muted-foreground sm:px-5"><span>Índice relativo · ● tomada registrada · linha contínua até agora</span><span>– – Projeção a partir das tomadas registradas</span></div>
    </>}
 
    <div className="space-y-3 px-3 pb-4 sm:px-5">
+     {mode!=="observations"&&events.length>0&&<label className="flex flex-wrap items-center gap-2 text-sm">Inspecionar tomada
+       <select value={inspected?.dose.id??""} onChange={e=>{const hit=events.find(x=>x.dose.id===e.target.value);if(hit)inspect(hit.dose);else setInspectedId("");}} className="max-w-full rounded border bg-background p-2">
+         <option value="">Escolher na janela</option>{events.map(({dose,series:s})=><option key={dose.id} value={dose.id}>{stamp(Date.parse(dose.at))} · {s.name} · {quantity(dose)} · {dose.route} · {dose.formulation}</option>)}
+       </select></label>}
+     {inspected&&mode!=="observations"&&<section key={inspectedId} aria-label="Detalhes da tomada" className="space-y-2 rounded-xl border bg-card p-3 text-sm">
+       <strong>{inspected.series.name} · {quantity(inspected.dose)} · {stamp(Date.parse(inspected.dose.at))}</strong>
+       <p>{[inspected.dose.route,inspected.dose.formulation].filter(Boolean).join(" · ")}</p>
+       <p>{showEffect?(effect?.label??"Somente registro da administração"):(exposure?exposure.kind==="proxy"?"Aproximação temporal PK":"Modelo PK":"PK indisponível")}</p>
+       {showEffect&&effect&&<p className="text-xs">{effect.detail}</p>}
+       {source&&<p className="break-words text-xs">Origem · {/^https?:\/\/\S+$/.test(source)?<a href={source} target="_blank" rel="noreferrer" className="underline">{source}</a>:source}</p>}
+       {(!exposure||!effect)&&inspected.series.warnings.length>0&&<details><summary>Limitações desta série</summary>{inspected.series.warnings.map(w=><p key={w} className="mt-1 text-xs">{w}</p>)}</details>}
+       {!exposure&&effectTrace?.pkIssue&&<p className="text-xs">PK desta tomada · {effectTrace.pkIssue}</p>}
+       <Button size="sm" variant="outline" onClick={()=>{
+         const current=Date.parse(inspected.dose.at);
+         const near=inspected.series.doses.filter(d=>Math.abs(Date.parse(d.at)-current)<=2*H);
+         const extent=near.flatMap(d=>{
+           const at=Date.parse(d.at),window=inspected.series.effects.find(e=>e.dose.id===d.id)?.window;
+           return [at,at+(window?lastEffectMinute(window):60)*MIN];
+         });
+         changeView(fitTimes(extent,current));
+       }}>Ampliar este intervalo</Button>
+       {doseActions?.(inspected.dose)}
+     </section>}
+
      <TimeControls range={range} fit={fit} onView={changeView} now={now}/>
      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground"><span>Arraste para navegar · pinça ou roda para ampliar · toque para fixar</span><span>{spanLabel(range.end-range.start)} · São Paulo (America/Sao_Paulo)</span></div>
      {mode!=="observations"&&visible.some(s=>s.effects.some(e=>e.window&&!hasEffectCurve(e.window)))&&<div className="space-y-2 rounded-xl border bg-muted/20 p-3" aria-label="Janelas clínicas documentadas">
@@ -280,7 +320,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
        <p className="mt-3 text-[11px] text-muted-foreground">O cálculo inclui apenas administrações registradas, inclusive as anteriores à janela. Exposição inicial não registrada, doses omitidas do diário, alimentação sem modelo específico e variabilidade individual permanecem desconhecidas. Não se aplica um atraso alimentar universal.</p>
      </details>
 
-     {!!events.length&&<details className="rounded-xl border p-3 text-xs"><summary className="cursor-pointer font-medium">Tomadas na janela · {events.length}</summary><div className="mt-2 grid gap-1 sm:grid-cols-2">{[...events].sort((a,b)=>Date.parse(b.dose.at)-Date.parse(a.dose.at)).map(({dose,series:s})=><button type="button" key={dose.id} className="flex items-start gap-2 rounded-lg p-2 text-left hover:bg-muted" onClick={()=>pick(Date.parse(dose.at))}><span className="mt-1 size-2 shrink-0 rounded-full" style={{background:colorFor(s.substanceId)}}/><span><strong>{clock(Date.parse(dose.at))} · {s.name}</strong><span className="block text-muted-foreground">{quantity(dose)} · {dose.route} · {dose.formulation}</span></span></button>)}</div></details>}
+     {!!events.length&&<details className="rounded-xl border p-3 text-xs"><summary className="cursor-pointer font-medium">Tomadas na janela · {events.length}</summary><div className="mt-2 grid gap-1 sm:grid-cols-2">{[...events].sort((a,b)=>Date.parse(b.dose.at)-Date.parse(a.dose.at)).map(({dose,series:s})=><button type="button" key={dose.id} className="flex items-start gap-2 rounded-lg p-2 text-left hover:bg-muted" onClick={()=>inspect(dose)}><span className="mt-1 size-2 shrink-0 rounded-full" style={{background:colorFor(s.substanceId)}}/><span><strong>{clock(Date.parse(dose.at))} · {s.name}</strong><span className="block text-muted-foreground">{quantity(dose)} · {dose.route} · {dose.formulation}</span></span></button>)}</div></details>}
      <p className="text-[11px] leading-relaxed text-muted-foreground">Curvas são estimativas ou desenhos identificados, não medições plasmáticas. 100% não é limiar de segurança, eficácia ou saturação. Linhas futuras projetam apenas as tomadas já registradas; doses planejadas não são adicionadas aos registros reais.</p>
    </div>
  </section>;

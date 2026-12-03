@@ -55,10 +55,10 @@ export function FormulationProfilePanel({form,curves,mode,ws,simple=false}:{simp
    <Button className={candidates.length?"ml-2":""} variant={candidates.length?"outline":"default"} disabled={busy} onClick={()=>void configure()}>{candidates.length?"Criar perfil independente":"Configurar perfil desta apresentação"}</Button>
   </Section>}
   {bound.length>1&&<div className="rounded border p-3 text-sm"><p>Há múltiplos perfis vinculados. Escolha um para editar; o motor não fará uma seleção clínica arbitrária.</p><select className="mt-2 h-9 w-full rounded border bg-background" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Selecione</option>{bound.map(c=><option key={c.id} value={c.id}>{c.label||c.id}</option>)}</select></div>}
-  {profile&&mode==="pk"&&<TemporalRangeEditor key={profile.id} row={profile} expanded simple={simple} substance={ws.substances?.find(s=>s.id===form.substance_id)}/>}
+  {profile&&mode==="pk"&&<TemporalRangeEditor key={profile.id} row={profile} expanded simple={simple} preview={draft=><ProfilePreview profile={draft} original={profile} form={form} ws={ws} ambiguous={bound.length>1}/>} substance={ws.substances?.find(s=>s.id===form.substance_id)}/>}
   {mode==="pk"&&<details open={!simple||undefined} className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Biodisponibilidade e outros parâmetros ADME</summary><div className="mt-3"><AdmeEditor form={form} ws={ws}/></div></details>}
   {mode==="pd"&&<><details open={!simple||undefined} className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Alvos moleculares desta apresentação</summary><div className="mt-3"><TargetSelection form={form} ws={ws}/></div></details>{profile&&<PotentialProfiles key={profile.id} form={form} profile={profile} ws={ws} simple={simple}/>}</>}
-  {profile&&mode==="curvas"&&<><ProfilePreview profile={profile} form={form} ws={ws} ambiguous={bound.length>1}/><details className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Editar intervalos compartilhados</summary><TemporalRangeEditor row={profile} expanded simple={simple} substance={ws.substances?.find(s=>s.id===form.substance_id)}/></details></>}
+  {profile&&mode==="curvas"&&<><ProfilePreview profile={profile} form={form} ws={ws} ambiguous={bound.length>1}/><details className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Editar intervalos compartilhados</summary><TemporalRangeEditor row={profile} expanded simple={simple} preview={draft=><ProfilePreview profile={draft} original={profile} form={form} ws={ws} ambiguous={bound.length>1}/>} substance={ws.substances?.find(s=>s.id===form.substance_id)}/></details></>}
  </div>;
 }
 
@@ -217,8 +217,7 @@ function PotentialProfiles({form,profile,ws,simple}:{simple:boolean;form:Formula
  </Section>;
 }
 
-function ProfilePreview({profile,form,ws,ambiguous}:{profile:CurveRow;form:FormulationRow;ws:Workspace;ambiguous:boolean}){
- const [focus,setFocus]=useState<"all"|"pk"|"pd">("all");
+function previewModel(profile:CurveRow,form:FormulationRow,ws:Workspace){
  const p={...curveRowToProfile(profile),model:"temporal_proxy" as const,superpositionValidated:false};
  const problems=validateCurveProfile(p);
  const row=ws.substances.find(s=>s.id===form.substance_id);
@@ -232,19 +231,31 @@ function ProfilePreview({profile,form,ws,ambiguous}:{profile:CurveRow;form:Formu
  const pd=matched?.id===profile.id&&!problems.length?configuredEffectWindow(matched):null;
  const pkEnd=pk?p.tmaxMax!+4*p.halfLifeMax!:0;
  const pdEnd=pd?.end??0;
- const showPk=pk&&(!pd||focus!=="pd"),showPd=Boolean(pd)&&(!pk||focus!=="pk");
- const end=Math.max(showPk?pkEnd:0,showPd?pdEnd:0);
- const points=end>0?[...new Set([...Array.from({length:161},(_,i)=>end*i/160),...(pk?[(p.tmaxMin!+p.tmaxMax!)/2]:[]),...(pd?.schematic?.points.map(x=>x[0])??[])])].filter(t=>t<=end).sort((a,b)=>a-b).map(t=>({t,pk:showPk?relativeCurveAt(proxy!.profile,t):undefined,pd:showPd&&pd?.schematic?schematicHeight(pd.schematic.points,t)??undefined:undefined})):[];
+ return {p,problems,matched,pk,pd,proxy,pkEnd,pdEnd};
+}
+
+function ProfilePreview({profile,original,form,ws,ambiguous}:{profile:CurveRow;original?:CurveRow;form:FormulationRow;ws:Workspace;ambiguous:boolean}){
+ const [focus,setFocus]=useState<"all"|"pk"|"pd">("all");
+ const current=previewModel(profile,form,original?{...ws,curves:ws.curves.map(c=>c.id===profile.id?profile:c)}:ws);
+ const before=original?previewModel(original,form,ws):null;
+ const {problems,matched,pk,pd}=current;
+ const hasPk=Boolean(pk||before?.pk),hasPd=Boolean(pd||before?.pd);
+ const showPk=hasPk&&(!hasPd||focus!=="pd"),showPd=hasPd&&(!hasPk||focus!=="pk");
+ const end=Math.max(showPk?Math.max(current.pkEnd,before?.pkEnd??0):0,showPd?Math.max(current.pdEnd,before?.pdEnd??0):0);
+ const anchors=(m:typeof current)=>[...(m.pk?[(m.p.tmaxMin!+m.p.tmaxMax!)/2]:[]),...(m.pd?.schematic?.points.map(x=>x[0])??[])];
+ const pkAt=(m:typeof current|null,t:number)=>showPk&&m?.pk&&m.proxy&&t<=m.pkEnd?relativeCurveAt(m.proxy.profile,t):undefined;
+ const pdAt=(m:typeof current|null,t:number)=>showPd&&m?.pd?.schematic?schematicHeight(m.pd.schematic.points,t)??undefined:undefined;
+ const points=end>0?[...new Set([...Array.from({length:161},(_,i)=>end*i/160),...anchors(current),...(before?anchors(before):[])])].filter(t=>t<=end).sort((a,b)=>a-b).map(t=>({t,pk:pkAt(current,t),pd:pdAt(current,t),savedPk:pkAt(before,t),savedPd:pdAt(before,t)})):[];
  const unit=end>=180?"h":"min";
- return <Section title="Prévia da apresentação selecionada" description="Forma relativa dos parâmetros salvos, sem criar uma exposição fictícia. Não é concentração individual nem intensidade clínica prevista.">
+ return <Section title={original?"Comparar perfil salvo e rascunho":"Prévia da apresentação selecionada"} description={original?"Mesma escala de tempo. Traço fino pontilhado: perfil salvo. Traço destacado: rascunho. Simulação relativa de uma tomada da apresentação atual.":"Forma relativa dos parâmetros salvos para uma tomada desta apresentação."}>
   <div className="mb-3 flex flex-wrap gap-2"><Badge variant="outline">Vínculo: {profile.formulation_id===form.id?"confirmado":"ausente"}</Badge><Badge variant="outline">{pk?"Proxy PK disponível":"PK incompleta / não aplicável"}</Badge><Badge variant="outline">{pd?"Cronologia configurada":"Cronologia incompleta"}</Badge></div>
   {!matched&&<p className="text-sm text-destructive">O mesmo resolvedor das exposições não encontrou um perfil único. Confira o vínculo e a via antes de registrar.</p>}
   {ambiguous&&<p className="text-sm text-destructive">Múltiplos perfis vinculados: a exposição ainda pode ficar ambígua.</p>}
   {problems.map(x=><p key={x} className="text-sm text-destructive">{x}</p>)}
   {!pk&&<p className="text-xs text-muted-foreground">PK: confira Tmax e meia-vida com os dois limites e fonte apropriada à via. IV não usa Tmax de absorção.</p>}
   {!pd&&<p className="text-xs text-muted-foreground">Cronologia: confira onset, come-up, pico e declínio, com mínimo e máximo de cada fase.</p>}
-  {pk&&pd&&<div role="group" aria-label="Escala temporal da prévia" className="mt-3 flex gap-2">{(["all","pk","pd"] as const).map(k=><Button key={k} size="sm" variant={focus===k?"default":"outline"} aria-pressed={focus===k} onClick={()=>setFocus(k)}>{{all:"Comparar",pk:"Somente PK",pd:"Somente efeitos"}[k]}</Button>)}</div>}
-  {!!points.length&&<div className="mt-3 h-64"><ResponsiveContainer width="100%" height="100%"><LineChart data={points}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="t" type="number" domain={[0,end]} tickFormatter={n=>Number((n/(unit==="h"?60:1)).toPrecision(3))+" "+unit}/><YAxis domain={[0,1]} tickFormatter={n=>Math.round(n*100)+"%"}/><Tooltip labelFormatter={n=>Number(n).toFixed(2)+" min"}/>{showPk&&<Line dataKey="pk" name="Proxy PK" stroke="var(--pk)" dot={false} isAnimationActive={false}/>} {showPd&&<Line dataKey="pd" name="Cronologia PD ilustrativa" stroke="var(--pd)" strokeDasharray="5 3" dot={false} isAnimationActive={false}/>}</LineChart></ResponsiveContainer></div>}
+  {hasPk&&hasPd&&<div role="group" aria-label="Escala temporal da prévia" className="mt-3 flex gap-2">{(["all","pk","pd"] as const).map(k=><Button key={k} size="sm" variant={focus===k?"default":"outline"} aria-pressed={focus===k} onClick={()=>setFocus(k)}>{{all:"Comparar",pk:"Somente PK",pd:"Somente efeitos"}[k]}</Button>)}</div>}
+  {!!points.length&&<div className="mt-3 h-64"><ResponsiveContainer width="100%" height="100%"><LineChart data={points}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="t" type="number" domain={[0,end]} tickFormatter={n=>Number((n/(unit==="h"?60:1)).toPrecision(3))+" "+unit}/><YAxis domain={[0,1]} tickFormatter={n=>Math.round(n*100)+"%"}/><Tooltip labelFormatter={n=>Number(n).toFixed(2)+" min"}/>{before&&showPk&&<Line dataKey="savedPk" name="PK salva" stroke="var(--pk)" strokeDasharray="2 4" dot={false} isAnimationActive={false}/>} {before&&showPd&&<Line dataKey="savedPd" name="Fases salvas" stroke="var(--pd)" strokeDasharray="2 4" dot={false} isAnimationActive={false}/>} {showPk&&<Line strokeWidth={2.5} dataKey="pk" name="Proxy PK" stroke="var(--pk)" dot={false} isAnimationActive={false}/>} {showPd&&<Line strokeWidth={2.5} dataKey="pd" name="Cronologia PD ilustrativa" stroke="var(--pd)" strokeDasharray="5 3" dot={false} isAnimationActive={false}/>}</LineChart></ResponsiveContainer></div>}
   <p className="mt-2 text-xs text-muted-foreground">A presença de uma prévia não confirma validade quantitativa. Fonte, modelo, formulação e contexto ainda precisam ser avaliados.</p>
  </Section>;
 }
