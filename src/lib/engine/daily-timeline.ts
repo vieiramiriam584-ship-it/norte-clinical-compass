@@ -1,11 +1,11 @@
 import type {AppData,CurveProfile,DoseLog} from "@/lib/pharma/types";
 import type {DoseRow} from "@/lib/db/workspace";
 import {canonicalExposureRoute} from "@/lib/pharma/dose-selection";
-import {estimateCurve,matchVisualCurveProfile,parseDoseNumber,relativeCurveAt} from "@/lib/pharma/curve-engine";
+import {estimateCurve,matchVisualCurveProfile,parseDoseNumber,relativeCurveAt,phaseAt} from "@/lib/pharma/curve-engine";
 import {convertProductDose,productSpecOf} from "@/lib/pharma/product-spec";
 import {modeledPeakMinutes} from "@/lib/pharma/pk-models";
 import {curveUnavailableReason,sampleTimes,type PdModel} from "./curves";
-import {effectHeight,effectWindows,lastEffectMinute,type EffectWindow} from "./effect-window";
+import {effectHeight,effectWindows,lastEffectMinute,effectPhase,type EffectWindow} from "./effect-window";
 import {schematicHeight} from "./effect-schematic";
 import {visualPkProxyForDose} from "./visual-pk-proxy";
 import type {TimeRange} from "./chart-navigation";
@@ -185,6 +185,33 @@ export function dailyEffectEnvelope(series:DailyTimelineSeries,t:number):number|
  const values=series.effects.map(e=>dailyEffectValue(e,t)).filter((v):v is number=>v!==null);
  return values.length?Math.max(...values):null;
 }
+/** Resolve the exact administration associated with a cursor reading. Future
+ * administrations, other traces and the series envelope must never substitute
+ * for a missing model on the latest recorded administration. */
+export function dailyDoseContext(series:DailyTimelineSeries,t:number,layer:"pk"|"effects"){
+ const prior=Number.isFinite(t)?series.doses.filter(d=>Date.parse(d.at)<=t):[];
+ const dose=prior.at(-1)??null;
+ const elapsed=dose?(t-Date.parse(dose.at))/MIN:null;
+ const pk=dose?series.pk.find(p=>p.dose.id===dose.id):undefined;
+ const effect=dose?series.effects.find(e=>e.dose.id===dose.id):undefined;
+ const modeledCount=layer==="pk"?prior.filter(d=>series.pk.some(p=>p.dose.id===d.id)).length:
+   prior.filter(d=>series.effects.some(e=>e.dose.id===d.id&&e.window)).length;
+ const phase=elapsed===null?null:layer==="pk"?pk?phaseAt(pk.profile,elapsed):null:
+   effect?.window?effectPhase(effect.window,elapsed):null;
+ return {dose,elapsed,phase,modeledCount,recordedCount:prior.length};
+}
+
+/** Cursor PK reading uses the same fixed-reference operator as the displayed
+ * series. Missing/future contributions are not interpreted as zero exposure. */
+export function dailyPkReading(series:DailyTimelineSeries,t:number):number|null{
+ if(!Number.isFinite(t))return null;
+ const past=series.pk.filter(p=>p.at<=t);
+ if(!past.length)return null;
+ const values=past.map(p=>dailyPkValue(p,t)).filter(Number.isFinite);
+ if(values.length!==past.length)return null;
+ return series.summed?values.reduce((sum,value)=>sum+value,0):Math.max(...values);
+}
+
 export function timelineSamples(range:TimeRange,now:number,series:readonly DailyTimelineSeries[],comparePreviousDay=false):number[]{
  const points=series.flatMap(s=>s.doses.map(d=>Date.parse(d.at)).concat(s.pk.flatMap(p=>{
    const peak=modeledPeakMinutes(p.profile),lag=p.profile.absorptionLagMin??0;

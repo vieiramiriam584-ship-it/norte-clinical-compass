@@ -65,7 +65,9 @@ export function temporalFieldValue(row:Partial<CurveRow>,key:string,bound:"min"|
 /** Does not demand all phases—drafts without PK remain saved and have no quantitative curve. */
 export function validateTemporalRanges(row:Partial<CurveRow>):string[]{
  const errors:string[]=[];
+ const raw=row as Record<string,unknown>;
  for(const field of TEMPORAL_FIELDS){
+  if(["min","max"].some(bound=>{const value=raw[field.key+"_"+bound];return value!=null&&(typeof value!=="number"||!Number.isFinite(value));}))errors.push(field.label+": valor numérico inválido.");
   const lo=temporalFieldValue(row,field.key,"min"),hi=temporalFieldValue(row,field.key,"max");
   if(lo!==null&&lo<0||hi!==null&&hi<0)errors.push(field.label+": tempo não pode ser negativo.");
   if(lo!==null&&hi!==null&&lo>hi)errors.push(field.label+": mínimo maior que máximo.");
@@ -75,8 +77,12 @@ export function validateTemporalRanges(row:Partial<CurveRow>):string[]{
  return errors;
 }
 export function describeTemporalCompleteness(row:Partial<CurveRow>){
- const hasPk=row.tmax_min!=null&&row.tmax_max!=null&&row.half_life_min!=null&&row.half_life_max!=null&&Boolean(row.source?.trim());
- const hasPd=["effect_onset","come_up","peak_duration","offset_duration"].every(k=>temporalFieldValue(row,k,"min")!=null&&temporalFieldValue(row,k,"max")!=null)
+ const complete=(key:string,positive=false)=>{
+  const lo=temporalFieldValue(row,key,"min"),hi=temporalFieldValue(row,key,"max");
+  return lo!==null&&hi!==null&&lo>=0&&hi>=lo&&(!positive||lo>0);
+ };
+ const hasPk=complete("tmax",true)&&complete("half_life",true)&&Boolean(row.source?.trim());
+ const hasPd=["effect_onset","come_up","peak_duration","offset_duration"].every(k=>complete(k))
   &&Boolean(row.effect_timeline_source?.trim());
  return {pkReady:hasPk,pdReady:hasPd,missingPk:!hasPk?"Tmax, t½ e fonte PK requeridos para modelo de concentração relativa.":"",missingPd:!hasPd?"Onset, come-up, peak, offset e fonte cronológica requeridos para estimativa das fases subjetivas.":""};
 }

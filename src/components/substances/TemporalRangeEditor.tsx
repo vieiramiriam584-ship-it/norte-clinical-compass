@@ -8,6 +8,8 @@ import {Input} from "@/components/ui/input";
 import {Textarea} from "@/components/ui/textarea";
 import {useMutate,updateRow,type CurveRow} from "@/lib/db/workspace";
 import {useVersionedDraft} from "./use-versioned-draft";
+import {ProfileAuditPanel} from "./ProfileAuditPanel";
+import type {FormulationRow} from "@/lib/db/workspace";
 import {fillEmptyMethylphenidateNasalTiming,METHYLPHENIDATE_NASAL_REFERENCE,type MethylphenidateIdentity} from "@/lib/pharma/methylphenidate-nasal-reference";
 import {
  TIME_UNITS,TEMPORAL_FIELDS,type TemporalField,type TimeUnit,
@@ -70,7 +72,7 @@ function IntervalField({field,row,enabled,onToggle,onRange,onUnitChange}:{
  </div>;
 }
 
-export function TemporalRangeEditor({row,expanded=false,simple=false,substance,preview}:{preview?:(row:CurveRow)=>import("react").ReactNode;row:CurveRow;expanded?:boolean;simple?:boolean;substance?:MethylphenidateIdentity}){
+export function TemporalRangeEditor({row,expanded=false,simple=false,substance,preview,form}:{form?:FormulationRow;preview?:(row:CurveRow)=>import("react").ReactNode;row:CurveRow;expanded?:boolean;simple?:boolean;substance?:MethylphenidateIdentity}){
  const mutate=useMutate();
  const {draft,setDraft,dirty:changed,revision,stale,accept,reload}=useVersionedDraft(row);
  const [enabled,setEnabled]=useState<Record<string,boolean>>(()=>initialVisibility(row));
@@ -108,7 +110,7 @@ export function TemporalRangeEditor({row,expanded=false,simple=false,substance,p
   toast.success("Referência adicionada ao rascunho. Revise os tempos e use Salvar intervalos para gravar.");
  };
  const save=async()=>{
-  if(saving)return;
+  if(saving||stale)return;
   if(problems.length){toast.error(problems[0]);return;}
   const patch:Record<string,unknown>={
    timeline_units:timeUnitsOf(draft.timeline_units),
@@ -117,6 +119,8 @@ export function TemporalRangeEditor({row,expanded=false,simple=false,substance,p
    effect_timeline_confidence:draft.effect_timeline_confidence,
    effect_timeline_limitations:draft.effect_timeline_limitations,
    steady_state_source:draft.steady_state_source,
+   ...(draft.confidence!==row.confidence?{confidence:draft.confidence}:{}),
+   ...(draft.population!==row.population?{population:draft.population}:{}),
   };
   for(const field of TEMPORAL_FIELDS){
    patch[field.key+"_min"]=temporalFieldValue(draft,field.key,"min");
@@ -147,9 +151,10 @@ export function TemporalRangeEditor({row,expanded=false,simple=false,substance,p
   <p className="mt-3 text-sm text-muted-foreground">Campos mínimos/máximos e respectivas unidades são mantidos exatamente como você os cadastrou. A interface não converte, preenche nem apaga valores ao ser reorganizada; alterações de unidade modificam somente a exibição, preservando os minutos armazenados.</p>
   <div className="mt-3 flex flex-wrap gap-2">
    <Badge variant={completeness.pkReady&&!problems.length?"secondary":"outline"}>{completeness.pkReady&&!problems.length?"PK com parâmetros":"PK incompleta"}</Badge>
-   <Badge variant={completeness.pdReady&&!problems.length?"secondary":"outline"}>{completeness.pdReady&&!problems.length?"Fases documentadas para o modelo":"Cronologia parcial"}</Badge>
+   <Badge variant={completeness.pdReady&&!problems.length?"secondary":"outline"}>{completeness.pdReady&&!problems.length?"Fases preenchidas · fonte declarada":"Cronologia parcial"}</Badge>
   </div>
   <fieldset disabled={saving} className="mt-5 space-y-5">
+   <ProfileAuditPanel row={draft} form={form}/>
    <details className="rounded-lg border p-3"><summary className="cursor-pointer font-medium">Descrever uma correção</summary>
      <label className="mt-2 block text-sm">O que deseja revisar?<Input maxLength={600} disabled={finding} value={request} onChange={e=>{setRequest(e.target.value);setSuggested(null);setGuided("");}} placeholder="Ex.: o declínio dos efeitos parece longo"/></label>
      <Button type="button" size="sm" variant="outline" className="my-2" disabled={finding||request.trim().length<2} onClick={()=>void suggest()}>{finding?"Interpretando…":"Identificar campo com IA"}</Button>
@@ -199,6 +204,9 @@ export function TemporalRangeEditor({row,expanded=false,simple=false,substance,p
      <summary className="cursor-pointer text-sm font-semibold">Fontes, limitações e notas técnicas</summary>
      <div className="mt-3 grid gap-3 md:grid-cols-2">
        <label className="text-xs">Fonte PK<Input className="mt-1" value={draft.source} onChange={e=>set({source:e.target.value})} placeholder="Bula regulatória, artigo, DOI"/></label>
+       <label className="text-xs">Confiança PK cadastrada<select className="mt-1 block w-full rounded border bg-background p-2" value={draft.confidence??""} onChange={e=>set({confidence:e.target.value})}><option value="">Não informada</option>{[...new Set([draft.confidence,"verificado","parcial","nao_verificado"].filter(Boolean))].map(v=><option key={v} value={v}>{v}</option>)}</select></label>
+       <label className="text-xs">População / condição PK<Input className="mt-1" value={draft.population??""} onChange={e=>set({population:e.target.value})}/></label>
+       <label className="text-xs">Confiança da cronologia cadastrada<select className="mt-1 block w-full rounded border bg-background p-2" value={draft.effect_timeline_confidence??""} onChange={e=>set({effect_timeline_confidence:e.target.value})}><option value="">Não informada</option>{[...new Set([draft.effect_timeline_confidence,"verificado","parcial","nao_verificado"].filter(Boolean))].map(v=><option key={v} value={v}>{v}</option>)}</select></label>
        <label className="text-xs">Fonte cronologia PD<Input className="mt-1" value={draft.effect_timeline_source} onChange={e=>set({effect_timeline_source:e.target.value})} placeholder="Fonte e condição estudada"/></label>
        <label className="text-xs md:col-span-2">Limitações PK<Textarea className="mt-1" rows={2} value={draft.limitations} onChange={e=>set({limitations:e.target.value})}/></label>
        <label className="text-xs md:col-span-2">Limitações PD<Textarea className="mt-1" rows={2} value={draft.effect_timeline_limitations} onChange={e=>set({effect_timeline_limitations:e.target.value})}/></label>
@@ -218,7 +226,7 @@ export function TemporalRangeEditor({row,expanded=false,simple=false,substance,p
        {!completeness.pkReady?completeness.missingPk:""} {!completeness.pdReady?completeness.missingPd:""}
        {" "}Ocultar uma fase opcional não remove dados já registrados.
      </p>
-     <Button disabled={!changed||saving||!!problems.length} onClick={()=>void save()}>{saving?"Salvando…":"Salvar intervalos"}</Button>
+     <Button disabled={!changed||saving||stale||!!problems.length} onClick={()=>void save()}>{saving?"Salvando…":"Salvar intervalos"}</Button>
    </div>
   </fieldset>
  </details>;

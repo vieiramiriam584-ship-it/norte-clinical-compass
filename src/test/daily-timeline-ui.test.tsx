@@ -11,13 +11,16 @@ const proxy={...timelineProfile,model:"temporal_proxy" as const,absorptionRatePe
 function mount(rows:DailyDose[],profile:CurveProfile=proxy){return render(<DailyTimeline data={timelineData(rows,profile)} doses={rows} models={[]} observations={[]}
  now={now} anchor={now} selectedTime={null} onSelectTime={()=>{}} colorFor={()=>"#087cbf"}/>);}
 describe("leitura da linha do tempo diária",()=>{
- it("abre uma soma PK explícita quando não há fases clínicas completas, sem esconder a hipótese",()=>{
+ it("exige ativação explícita da soma PK exploratória e mantém sua hipótese identificada",()=>{
    const {container}=mount([timelineDose("first",now-6*H),timelineDose("second",now-1.25*H)]);
    expect(screen.getByRole("button",{name:"Dia"})).toHaveAttribute("aria-pressed","true");
    fireEvent.click(screen.getByRole("button",{name:"Exposição PK"}));
    expect(screen.getByRole("button",{name:"Exposição PK"})).toHaveAttribute("aria-pressed","true");
    expect(screen.getByText(/Mostrando PK estimada/)).toBeInTheDocument();
    const card=screen.getByRole("article");
+   expect(within(card).getByText("Maior contribuição individual · sem soma")).toBeInTheDocument();
+   const optIn=screen.getByRole("checkbox",{name:"Soma PK estimada · hipótese linear",hidden:true});
+   expect(optIn).not.toBeChecked();fireEvent.click(optIn);
    expect(within(card).getByText("Soma PK estimada · hipótese linear")).toBeInTheDocument();
    const numeric=card.textContent?.match(/(\d+)%/);
    expect(Number(numeric?.[1])).toBeGreaterThan(100);
@@ -52,7 +55,8 @@ describe("leitura da linha do tempo diária",()=>{
    expect(screen.getByRole("button",{name:"Efeitos"})).toHaveAttribute("aria-pressed","true");
    expect(within(screen.getByRole("article")).getByText("Envelope temporal de fases · não magnitude clínica")).toBeInTheDocument();
    expect(container.querySelectorAll("g[data-series]")).toHaveLength(1);
-   expect(Number(screen.getByRole("article").textContent?.match(/(\d+)%/)?.[1])).toBeLessThanOrEqual(100);
+   expect(within(screen.getByRole("article")).getByText("Intensidade clínica não estimável pela altura da curva.")).toBeInTheDocument();
+   expect(within(screen.getByRole("article")).queryByTestId("series-pk-reading")).not.toBeInTheDocument();
  });
  it("o dia reúne uma série oral PK e uma série intranasal de fases, identificando cada origem",()=>{
    const rows=[timelineDose("oral",now-2*H),timelineDose("nasal",now-.5*H,{route:"Intranasal",formulation:"Comprimido IR intranasal"})];
@@ -134,4 +138,20 @@ it("identifica redoses pelo marcador e permite escolher a outra tomada pelo tecl
  expect(screen.getByRole("region",{name:"Detalhes da tomada"})).toHaveTextContent("12 mg");
  fireEvent.click(screen.getByRole("button",{name:"Ampliar este intervalo"}));
  expect(screen.getByRole("region",{name:"Detalhes da tomada"})).toHaveTextContent("12 mg");
+});
+
+
+it("distingue o operador gráfico da última administração e oferece revisão no mesmo cartão",()=>{
+ const rows=[timelineDose("old",now-80*60000,{amount:"20"}),timelineDose("new",now-60000,{amount:"5"})];
+ const {container}=render(<DailyTimeline data={timelineData(rows)} doses={rows} models={[]} observations={[]} now={now} anchor={now} selectedTime={null} onSelectTime={()=>{}} colorFor={()=>"#087cbf"} doseActions={dose=><button>Revisar {dose.id}</button>}/>);
+ fireEvent.click(screen.getByRole("button",{name:"Exposição PK"}));
+ const card=screen.getByRole("article"),latest=within(card).getByLabelText("Última tomada no horário consultado");
+ expect(latest).toHaveTextContent("5 mg");
+ expect(latest).toHaveTextContent("1 min desde esta tomada");
+ expect(latest).toHaveTextContent("Fase desta tomada: absorção ascendente modelada");
+ expect(within(card).getByTestId("series-pk-reading")).not.toBeEmptyDOMElement();
+ expect(within(card).getByText("soma da série")).toBeInTheDocument();
+ fireEvent.click(within(latest).getByText("Corrigir tomada e revisar parâmetros"));
+ expect(within(latest).getByRole("button",{name:"Revisar new"})).toBeVisible();
+ expect(container.querySelector('[data-dose-marker="old"]')).toBeInTheDocument();
 });
