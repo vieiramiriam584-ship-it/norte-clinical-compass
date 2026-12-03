@@ -1,9 +1,16 @@
 import type { DoseLog, Substance, CurveProfile } from "@/lib/pharma/types";
 import { matchVisualCurveProfile } from "@/lib/pharma/curve-engine";
+import { canonicalExposureRoute } from "@/lib/pharma/dose-selection";
+import { METHYLPHENIDATE_NASAL_REFERENCE, methylphenidateNasalReferenceEligibility } from "@/lib/pharma/methylphenidate-nasal-reference";
 import type { PdModel } from "./curves";
 
 export function temporalProxy(p: CurveProfile) {
   return (p.model ?? "temporal_proxy") === "temporal_proxy" && !/psychonautwiki|erowid|tripsit|reddit/i.test(p.source);
+}
+
+/** Community timelines may guide a labelled visual reference, never a clinical effect calculation. */
+export function communityTimelineSource(source: string | null | undefined): boolean {
+  return /psychonautwiki|erowid|tripsit|reddit|refer[eê]ncia comunit[aá]ria/i.test(source ?? "");
 }
 
 export interface EffectWindow {
@@ -19,14 +26,15 @@ export interface EffectWindow {
   endRange?: [number, number];
   observedAt?: number[];
   otherSources?: { label: string; url: string }[];
-  /** Curva exclusivamente gráfica, opcional e NÃO clínica, ancorada nas imagens do usuário. */
-  schematic?: { points: ReadonlyArray<readonly [number,number]>; provenance: "exemplo_visual" | "perfil_cadastrado"; explanation: string };
+  evidence?: "community";
+  /** Graphic phase shape; provenance distinguishes configured, community, and example timings. */
+  schematic?: { points: ReadonlyArray<readonly [number,number]>; provenance: "exemplo_visual" | "perfil_cadastrado" | "referencia_comunitaria"; explanation: string };
 }
 
 function documentedEffects(sub: Substance, models: PdModel[]): EffectWindow[] {
   // A PK citation on its own does not document the duration of a clinical effect.
   const clinicalSources = new Set((sub.curveProfiles??[]).map(p=>p.effectTimelineSource?.trim()).filter(Boolean));
-  const eligible = models.filter(m=>m.source?.trim() && (m.kind==="perfil_pd" || clinicalSources.has(m.source.trim())));
+  const eligible = models.filter(m=>m.source?.trim() && !communityTimelineSource(m.source) && (m.kind==="perfil_pd" || clinicalSources.has(m.source.trim())));
   const documented = eligible.map(m => ({
     label: m.kind==="perfil_pd"?m.effect:"Cronologia geral da apresentação", source: m.source, detail: m.kind === "perfil_pd"
       ? "Fases documentadas para este efeito na ficha." : "Cronologia qualitativa da apresentação registrada.",
@@ -36,7 +44,22 @@ function documentedEffects(sub: Substance, models: PdModel[]): EffectWindow[] {
 }
 
 export function referenceWindows(log: DoseLog, sub: Substance): EffectWindow[] {
-  if (!/^(oral|vo|per os)$/i.test(log.route.trim())) return [];
+  if (methylphenidateNasalReferenceEligibility(sub, log).eligible) {
+    const reference = METHYLPHENIDATE_NASAL_REFERENCE;
+    const phases = reference.durationsMinutes;
+    const middle = (range: {min: number; max: number}) => (range.min + range.max) / 2;
+    const onset = middle(phases.onset), peak = onset + middle(phases.comeup);
+    const plateauEnd = peak + middle(phases.peak), end = plateauEnd + middle(phases.offset);
+    return [{
+      label: reference.label, source: reference.sourceUrl, evidence: "community",
+      detail: reference.limitations + " O desenho usa o ponto médio de cada fase, sem ajuste pela dose. Tempos editoriais: início 5–20 min; subida 15–40 min; pico 30–45 min; declínio 120–240 min; after-effects 60–240 min, separados do traçado. O fim gráfico central é 257,5 min, sem representar o fim de um efeito individual.",
+      onset, peak, plateauEnd, end,
+      otherSources: [{ label: "Dados originais do PsychonautWiki Journal · versão fixada", url: reference.datasetUrl }],
+      schematic: { provenance: "referencia_comunitaria", points: [[0, 0], [onset, 0], [peak, 1], [plateauEnd, 1], [end, 0]],
+        explanation: "Interpolação suave entre fases editoriais sequenciais. 100% identifica apenas o topo do desenho; doses repetidas não somam eficácia ou risco. Perfis pessoais têm prioridade e a referência pode ser usada como rascunho editável." },
+    }];
+  }
+  if (canonicalExposureRoute(log.route) !== "oral") return [];
   const profile = log.formulationId ? matchVisualCurveProfile(sub, log) : null;
   const name = [sub.name, sub.generic, log.formulation, profile?.release].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const modified = /\b(xr|xl|er|la|sr|cr|dr|oros)\b|prolongad|estendid|extended|sustained|retard|modificad|concerta/.test(name);
@@ -108,22 +131,27 @@ export function referenceWindows(log: DoseLog, sub: Substance): EffectWindow[] {
  */
 export function configuredEffectWindow(profile:CurveProfile):EffectWindow|null {
   const middle=(a:number|null|undefined,b:number|null|undefined):number|null=>
-    a==null||b==null?null:(a+b)/2;
+    a==null||b==null||!Number.isFinite(a)||!Number.isFinite(b)||a<0||b<a?null:(a+b)/2;
   const onset=middle(profile.effectOnsetMin,profile.effectOnsetMax);
   const comeup=middle(profile.comeUpDurationMin,profile.comeUpDurationMax);
   const peak=middle(profile.peakDurationMin,profile.peakDurationMax);
   const offset=middle(profile.offsetDurationMin,profile.offsetDurationMax);
-  const plateau=middle(profile.plateauDurationMin,profile.plateauDurationMax)??0;
-  if ([onset,comeup,peak,offset].some(v=>v===null)||onset!<0||comeup!<=0||peak!<=0||offset!<=0) return null;
+  const plateauValue=middle(profile.plateauDurationMin,profile.plateauDurationMax);
+  if(plateauValue===null&&(profile.plateauDurationMin!=null||profile.plateauDurationMax!=null))return null;
+  const plateau=plateauValue??0;
+  if ([onset,comeup,peak,offset].some(v=>v===null)||comeup!<=0||offset!<=0) return null;
   const peakStart=onset!+comeup!,peakEnd=peakStart+peak!+plateau,end=peakEnd+offset!;
   const anchors:Array<readonly [number,number]>=[[0,0]];
   if(onset!>0)anchors.push([onset!,0]);
-  anchors.push([peakStart,1],[peakEnd,1],[end,0]);
+  anchors.push([peakStart,1]);
+  if(peakEnd>peakStart)anchors.push([peakEnd,1]);
+  anchors.push([end,0]);
   if(anchors.some((p,i)=>i>0&&p[0]<=anchors[i-1]![0]))return null;
   const source=profile.effectTimelineSource?.trim()||"Fases cadastradas na ficha; fonte PD não informada";
   return {
     label:"Curva de fases cadastradas · "+(profile.label||profile.formulation||profile.route),
-    source,detail:"Onset, come-up, duração do pico, platô opcional e offset calculados diretamente dos valores min/máx da ficha (ponto médio). A altura é APENAS um índice visual normalizado, não PK, ocupação, intensidade individual ou garantia de efeito. Os efeitos residuais e a duração terapêutica são indicadores distintos.",
+    ...(communityTimelineSource(source) ? {evidence:"community" as const} : {}),
+    source,detail:"Onset, come-up, duração do pico, platô opcional e offset calculados diretamente dos valores min/máx da ficha (ponto médio). A altura é APENAS um índice visual normalizado, não PK, ocupação, intensidade individual ou garantia de efeito. Os efeitos residuais e a duração terapêutica são indicadores distintos." + (profile.effectTimelineLimitations?.trim() ? " " + profile.effectTimelineLimitations : ""),
     onset:onset!,peak:peakStart,plateauEnd:peakEnd,end,
     schematic:{provenance:"perfil_cadastrado",
       explanation:"Traçado configurado na própria ficha, não derivado de Cmax nem t½. A forma só representa os tempos das fases declaradas.",
@@ -161,6 +189,13 @@ export function effectPhase(w: EffectWindow, minutes: number) {
   if (w.schematic) {
     const max=w.schematic.points.at(-1)?.[0]??0;
     const peak=w.schematic.points.reduce((best,p)=>p[1]>best[1]?p:best,w.schematic.points[0]!)[0];
+    if (w.evidence === "community" || w.schematic.provenance === "referencia_comunitaria") {
+      if (minutes > max) return "fora da cronologia comunitária · resposta individual indeterminada";
+      if (minutes < w.onset) return "antes do início da referência comunitária";
+      if (w.peak !== null && minutes < w.peak) return "subida da referência comunitária";
+      if (w.plateauEnd !== null && minutes <= w.plateauEnd) return "pico da referência comunitária";
+      return "declínio da referência comunitária";
+    }
     if (minutes>max) return "fora do desenho visual · efeito clínico indeterminado";
     if (w.schematic.provenance === "perfil_cadastrado") {
       if (minutes < w.onset) return "antes do início cadastrado";

@@ -87,11 +87,53 @@ describe("timeline diária com referências estáveis",()=>{
    const series=buildDailyTimeline(timelineData([row],profile),[row],[],{now,exploratoryPk:true})[0];
    expect(series.pk).toHaveLength(0);
    expect(series.effects[0].window).toBeNull();
-   expect(series.warnings.join(" ")).toContain("tipo de liberação registrado difere");
+   expect(series.warnings.join(" ")).toContain("Nenhum perfil único compatível com a via/formulação/liberação registradas");
  });
 });
 
 describe("efeitos permanecem distintos de PK e observações",()=>{
+ it("usa a referência comunitária intranasal como fallback visual, sem PK nem altura proporcional à dose",()=>{
+   const row=timelineDose("nasal-community",now-H,{route:"Intranasal",substance_name:"Metilfenidato IR"});
+   const data=timelineData([row]);data.substances[0].name="Metilfenidato IR";data.substances[0].generic="Metilfenidato";
+   const before=JSON.stringify(data),series=buildDailyTimeline(data,[row],[],{now})[0];
+   expect(series.effects[0].window?.schematic?.provenance).toBe("referencia_comunitaria");
+   expect(series.effects[0].window?.source).toMatch(/psychonautwiki/);
+   expect(series.effects[0].illustrative).toBe(false);
+   expect(series.pk).toHaveLength(0);
+   expect(series.warnings.join(" ")).toContain("Referência comunitária editorial");
+   const larger={...row,amount:"80"},largerData={...data,logs:data.logs.map(l=>({...l,amount:"80"}))};
+   const largerSeries=buildDailyTimeline(largerData,[larger],[],{now})[0];
+   expect(dailyEffectEnvelope(series,now)).toBeGreaterThan(0);
+   expect(dailyEffectEnvelope(largerSeries,now)).toBe(dailyEffectEnvelope(series,now));
+   expect(JSON.stringify(data)).toBe(before);
+ });
+ it("fases pessoais completas têm prioridade sobre a referência comunitária automática",()=>{
+   const row=timelineDose("nasal-personal-priority",now-H,{route:"Intranasal",substance_name:"Metilfenidato IR"});
+   const profile={...timelineProfile,route:"Intranasal",effectTimelineSource:"",source:"",model:"temporal_proxy" as const,
+     tmaxMin:null,tmaxMax:null,halfLifeMin:null,halfLifeMax:null,absorptionRatePerMinute:null,modelSource:"",superpositionValidated:false};
+   const data=timelineData([row],profile);data.substances[0].name="Metilfenidato IR";data.substances[0].generic="Metilfenidato";
+   const series=buildDailyTimeline(data,[row],[],{now})[0];
+   expect(series.effects[0].choices.some(w=>w.schematic?.provenance==="referencia_comunitaria")).toBe(true);
+   expect(series.effects[0].window?.schematic?.provenance).toBe("perfil_cadastrado");
+   expect(series.pk).toHaveLength(0);
+   const alternative=series.effects[0].choices.find(w=>w.schematic?.provenance==="referencia_comunitaria")!;
+   const selected=buildDailyTimeline(data,[row],[],{now,effects:{[series.key]:alternative.label}})[0];
+   expect(selected.effects[0].window?.schematic?.provenance).toBe("referencia_comunitaria");
+ });
+ it("fases completas salvas na ficha continuam visíveis com fonte pendente, sem criar PK ou evidência",()=>{
+   const row=timelineDose("personal-nasal",now-H,{route:"Intranasal",formulation:"Comprimido IR intranasal"});
+   const profile={...timelineProfile,route:"Intranasal",formulation:"Comprimido IR intranasal",source:"",effectTimelineSource:"",model:"temporal_proxy" as const,
+     tmaxMin:null,tmaxMax:null,halfLifeMin:null,halfLifeMax:null,absorptionRatePerMinute:null,modelSource:"",superpositionValidated:false};
+   const data=timelineData([row],profile),before=JSON.stringify(data);
+   const series=buildDailyTimeline(data,[row],[],{now})[0];
+   expect(series.pk).toHaveLength(0);
+   expect(series.effects[0].window?.schematic?.provenance).toBe("perfil_cadastrado");
+   expect(hasEffectCurve(series.effects[0].window)).toBe(true);
+   expect(series.effects[0].illustrative).toBe(true);
+   expect(series.effects[0].window?.source).toMatch(/não informada/);
+   expect(dailyEffectEnvelope(series,now)).toBeGreaterThan(0);
+   expect(JSON.stringify(data)).toBe(before);
+ });
  it("referências parciais não viram duração contínua nem platô entre os limites do máximo",()=>{
    const window={label:"Referência sintética",detail:"",source:"Fixture",onset:30,onsetRange:[20,40] as [number,number],peak:null,plateauEnd:null,end:null,peakRange:[100,200] as [number,number]};
    expect(documentedEffectMarkers(window).map(m=>[m.kind,m.start,m.end])).toEqual([["onset",20,40],["peak",100,200]]);

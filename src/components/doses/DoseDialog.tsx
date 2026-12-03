@@ -19,7 +19,7 @@ import { calculateAlcoholEthanol, isAlcoholSubstance } from "@/lib/pharma/alcoho
 import { validateExposure } from "@/lib/pharma/pharmacology-validation";
 import { doseRowToLog, substanceRowToLegacy } from "@/lib/db/adapter";
 import { matchVisualCurveProfile } from "@/lib/pharma/curve-engine";
-import { configuredEffectWindow } from "@/lib/engine/effect-window";
+import { configuredEffectWindow, referenceWindows } from "@/lib/engine/effect-window";
 import { visualPkProxyForDose } from "@/lib/engine/visual-pk-proxy";
 import { resolveSubstanceForExposure, preferredExposureUnit, canonicalExposureRoute, exposureFormulationLabel, isMethylphenidate } from "@/lib/pharma/dose-selection";
 import { assignDose, usePatientWorkspace, usePatientMutate } from "@/lib/db/patients";
@@ -89,10 +89,18 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
   const conversion=v.unit&&mass>0?convertProductDose(product,mass,v.unit,["mg","g","µg","mcg"].includes(v.unit)?unit:"mg"):null;
   const curves = ws.curves.filter((c) => c.substance_id === v.substance_id);
   const pharmacology=sub?withCocaineReference(substanceRowToLegacy(sub,ws)):null;
-  const previewLog=doseRowToLog({...blank(),...v} as DoseRow);
+  // Only a new draft may use the currently selected product for its visual preview.
+  // Existing events always retain their original snapshot, including an absent one.
+  // This object never enters draft state or the persistence payload.
+  const previewSnapshot=originalDose.current?originalDose.current.product_snapshot:
+    v.product_snapshot??(selectedProduct?{id:selectedProduct.id,label:selectedProduct.label,
+      presentation:selectedProduct.presentation,route:selectedProduct.route,release_type:selectedProduct.release_type,
+      product_spec:selectedProduct.product_spec}:null);
+  const previewLog=doseRowToLog({...blank(),...v,product_snapshot:previewSnapshot} as DoseRow);
   const linkedCurve=pharmacology?matchVisualCurveProfile(pharmacology,previewLog):null;
   const linkedPk=pharmacology?visualPkProxyForDose(pharmacology,previewLog):null;
   const linkedPhases=linkedCurve?configuredEffectWindow(linkedCurve):null;
+  const communityReference=!linkedPhases&&pharmacology?referenceWindows(previewLog,pharmacology).find(window=>window.evidence==="community"):null;
   const linkedPd=ws.pdProfiles.filter(p=>p.substance_id===v.substance_id&&(!p.curve_profile_id||p.curve_profile_id===linkedCurve?.id));
   const cocaine = isCocaineName([sub?.name,sub?.generic,v.substance_name].filter(Boolean).join(" "));
   const cocainePreview = cocaine ? cocaineSampleMetadata(String(v.amount??""),String(v.unit??""),sampleGrade,purityStatus,purityInput) : null;
@@ -306,10 +314,15 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
             <strong>Integração farmacológica desta administração</strong>
             <p className="mt-1">{linkedCurve
              ? "Perfil compatível: "+(linkedCurve.label||linkedCurve.formulation||linkedCurve.route)+"."
+             : communityReference?"Sem perfil PK/PD pessoal unívoco para esta administração. Há uma referência comunitária disponível para a curva diária."
              : "Sem perfil PK/PD unívoco para esta via, formulação e liberação. Os registros permanecem válidos, mas o gráfico exigirá conferir o vínculo."}</p>
             {linkedCurve&&<p>PK relativa visual: {linkedPk?"Tmax/t½ suficientes para proxy ilustrativo":"parâmetros incompletos ou modelo não aplicável"}.
-              {" "}Fases de efeitos: {linkedPhases?"onset, subida, pico e offset disponíveis":"cronologia incompleta"}.
+              {" "}Fases pessoais de efeitos: {linkedPhases?"onset, subida, pico e offset disponíveis":"cronologia incompleta"}.
               {" "}Perfis PD específicos compatíveis: {linkedPd.length}. A presença destes campos não implica concentração ou resposta individual validada.</p>}
+            {communityReference&&<p className="mt-2" data-testid="dose-community-reference"><strong>Referência visual comunitária disponível.</strong>{" "}
+              A curva diária usa tempos editoriais de início, subida, pico e declínio para esta via e apresentação, sem estimar concentração plasmática ou intensidade individual.{" "}
+              <a className="underline" href={communityReference.source} target="_blank" rel="noreferrer">Fonte: PsychonautWiki / Journal</a>.
+            </p>}
           </div>}
           {isMethylphenidate(sub)&&canonicalExposureRoute(v.route||"")==="intranasal"&&
             <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-xs md:col-span-2">
@@ -318,7 +331,7 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
               <a className="underline" href="https://pubmed.ncbi.nlm.nih.gov/12927656/" target="_blank" rel="noreferrer">Estudo humano por via intranasal</a>. Pode produzir lesão de mucosa e toxicidade sistêmica e elevar o risco de uso problemático.
             </p>}
           {v.substance_id && <p className="text-xs text-muted-foreground md:col-span-2">
-            {compat.length
+            {communityReference?"Via documentada com referência comunitária de efeitos disponível. Esses tempos editoriais não representam uma curva PK.":compat.length
               ? "Perfis PK para esta via: "+compat.map(c=>c.label||c.formulation).join("; ")+". A curva só é gerada quando via e formulação são compatíveis."
               : "Via documentada sem perfil PK específico validado. Administração aparece como evento, sem curva numérica."}
           </p>}

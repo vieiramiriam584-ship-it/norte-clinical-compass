@@ -70,6 +70,9 @@ export function hasEffectCurve(window:EffectWindow|null):boolean{
  return [window.onset,window.peak,window.plateauEnd,window.end].every(x=>typeof x==="number"&&Number.isFinite(x))&&
    window.peak!>window.onset&&window.plateauEnd!>=window.peak!&&window.end!>window.plateauEnd!;
 }
+export function isCommunityEffectWindow(window:EffectWindow|null|undefined):boolean{
+ return window?.evidence==="community"||window?.schematic?.provenance==="referencia_comunitaria";
+}
 /** Partial documentary timings are separate facts, never a filled interval of presumed effect. */
 export function documentedEffectMarkers(window:EffectWindow):Array<{kind:"onset"|"peak"|"end"|"observed";start:number;end:number;label:string}>{
  if(window.observedAt?.length)return window.observedAt.filter(Number.isFinite).map(t=>({kind:"observed",start:t,end:t,label:"Horário avaliado no estudo; não início ou término individual"}));
@@ -85,9 +88,17 @@ export function documentedEffectMarkers(window:EffectWindow):Array<{kind:"onset"
 }
 function sourced(window:EffectWindow){return Boolean(window.source.trim())&&!/não informada|não documentad|sem validação|desenho didático/i.test(window.source);}
 function chooseEffect(choices:EffectWindow[],options:DailyTimelineOptions,key:string):EffectWindow|null{
- const eligible=choices.filter(w=>options.includeIllustrations||(w.schematic?.provenance!=="exemplo_visual"&&sourced(w)));
+ // Complete phases explicitly entered in the personal profile remain drawable
+ // even while their literature source is pending. They are a configured visual
+ // model, not a claim of validated PD. Built-in example drawings stay opt-in.
+ const eligible=choices.filter(w=>w.schematic?.provenance==="perfil_cadastrado"||options.includeIllustrations||(w.schematic?.provenance!=="exemplo_visual"&&sourced(w)));
  const selected=eligible.find(w=>w.label===options.effects?.[key]);
- return selected??eligible.find(w=>w.schematic?.provenance==="perfil_cadastrado")??eligible.find(w=>hasEffectCurve(w))??eligible[0]??null;
+ // A sourced community chronology is a route-specific visual fallback. Explicit
+ // selections and complete personal/documented phases keep their precedence.
+ return selected??eligible.find(w=>w.schematic?.provenance==="perfil_cadastrado")
+   ??eligible.find(w=>!w.schematic&&!isCommunityEffectWindow(w)&&hasEffectCurve(w))
+   ??eligible.find(w=>isCommunityEffectWindow(w)&&hasEffectCurve(w))
+   ??eligible.find(w=>hasEffectCurve(w))??eligible[0]??null;
 }
 
 /** Read-only display model. This module never supplies a value to interaction or risk engines. */
@@ -145,6 +156,7 @@ export function buildDailyTimeline(data:AppData,rows:readonly DailyDose[],pd:rea
    if(exploratory)warnings.push("Hipótese de superposição linear e proporcionalidade dose–índice. Não valida acúmulo individual, concentração ou resposta clínica.");
    if(pk.some(p=>p.kind==="proxy"))warnings.push("Proxy PK de Tmax/t½; subida interpolada sem inventar Ka, Vd ou biodisponibilidade.");
    if(effects.some(e=>e.illustrative))warnings.push("Inclui desenhos ilustrativos; não são cronologias clínicas validadas.");
+   if(effects.some(e=>isCommunityEffectWindow(e.window)))warnings.push("Referência comunitária editorial: índice temporal visual, sem validação PK/PD individual nem escala de intensidade pela dose. Fases pessoais completas têm prioridade.");
    if(effects.some(e=>e.window?.end===null&&!e.window?.endRange&&!e.window?.observedAt))warnings.push("Término de efeito não documentado; não é inferido pela meia-vida plasmática.");
    return {key,substanceId,name:first.substance_name,formulation:first.formulation,route:first.route,doses:group,pk,effects,reference:doseScaling?reference:null,
      referenceChoices,summed,exploratory,warnings:[...new Set(warnings)]};

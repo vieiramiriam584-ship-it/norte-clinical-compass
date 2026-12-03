@@ -384,9 +384,21 @@ export interface Substance {
   scientificParameters?: ScientificParameter[];
 }
 
+/** Identity frozen when the exposure was registered; never read from today's product card. */
+export interface RecordedProductIdentity {
+  id?: string;
+  versionAt?: string;
+  label?: string;
+  presentation?: string;
+  route?: string;
+  release?: string;
+  technology?: string;
+}
+
 export interface DoseLog {
   formulationId?: string | null;
   structuredProduct?: boolean;
+  recordedProduct?: RecordedProductIdentity;
   id: string;
   demo: boolean;
   substanceId: string | null;

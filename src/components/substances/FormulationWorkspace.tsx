@@ -55,10 +55,10 @@ export function FormulationProfilePanel({form,curves,mode,ws,simple=false}:{simp
    <Button className={candidates.length?"ml-2":""} variant={candidates.length?"outline":"default"} disabled={busy} onClick={()=>void configure()}>{candidates.length?"Criar perfil independente":"Configurar perfil desta apresentação"}</Button>
   </Section>}
   {bound.length>1&&<div className="rounded border p-3 text-sm"><p>Há múltiplos perfis vinculados. Escolha um para editar; o motor não fará uma seleção clínica arbitrária.</p><select className="mt-2 h-9 w-full rounded border bg-background" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Selecione</option>{bound.map(c=><option key={c.id} value={c.id}>{c.label||c.id}</option>)}</select></div>}
-  {profile&&mode==="pk"&&<TemporalRangeEditor key={profile.id} row={profile} expanded simple={simple}/>}
+  {profile&&mode==="pk"&&<TemporalRangeEditor key={profile.id} row={profile} expanded simple={simple} substance={ws.substances?.find(s=>s.id===form.substance_id)}/>}
   {mode==="pk"&&<details open={!simple||undefined} className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Biodisponibilidade e outros parâmetros ADME</summary><div className="mt-3"><AdmeEditor form={form} ws={ws}/></div></details>}
   {mode==="pd"&&<><details open={!simple||undefined} className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Alvos moleculares desta apresentação</summary><div className="mt-3"><TargetSelection form={form} ws={ws}/></div></details>{profile&&<PotentialProfiles key={profile.id} form={form} profile={profile} ws={ws} simple={simple}/>}</>}
-  {profile&&mode==="curvas"&&<><ProfilePreview profile={profile} form={form} ws={ws} ambiguous={bound.length>1}/><details className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Editar intervalos compartilhados</summary><TemporalRangeEditor row={profile} expanded simple={simple}/></details></>}
+  {profile&&mode==="curvas"&&<><ProfilePreview profile={profile} form={form} ws={ws} ambiguous={bound.length>1}/><details className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Editar intervalos compartilhados</summary><TemporalRangeEditor row={profile} expanded simple={simple} substance={ws.substances?.find(s=>s.id===form.substance_id)}/></details></>}
  </div>;
 }
 

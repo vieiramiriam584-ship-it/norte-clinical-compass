@@ -11,6 +11,9 @@ const keyOf = (d:EffectDose) => d.substanceId??d.name;
 const marker = (x:number,y:number,color:string,label:string) => <line x1={x} x2={x} y1={y-0.1} y2={y+0.1} strokeWidth="6" strokeLinecap="round" vectorEffect="non-scaling-stroke" stroke={color}><title>{label}</title></line>;
 const timelineFit = (doses:EffectDose[],anchor:number,pick:(d:EffectDose)=>EffectWindow|undefined=(d)=>d.windows[0]) => fitTimes(doses.flatMap(d=>[d.at,...(pick(d)?[d.at+lastEffectMinute(pick(d)!)*MIN]:[])]),anchor);
 const noWindow = (d:EffectDose) => /venlafax/i.test(d.name) ? "Resposta antidepressiva acompanhada ao longo de semanas" : "Horário registrado · sem janela de efeito para esta apresentação";
+const isCommunity = (w:EffectWindow|undefined) => w?.evidence==="community"||w?.schematic?.provenance==="referencia_comunitaria";
+const curveOrigin = (w:EffectWindow) => isCommunity(w)?"Referência comunitária · índice temporal visual"
+  :w.schematic?.provenance==="perfil_cadastrado"?"Fases pessoais cadastradas · índice temporal visual":"Exemplo visual · sem validação PK/PD";
 
 function WindowTrace({w,minutes,base,top,color}:{w:EffectWindow;minutes:(m:number)=>number;base:number;top:number;color:string}) {
   const stroke={stroke:color,fill:"none",strokeWidth:2.6,vectorEffect:"non-scaling-stroke"} as const;
@@ -27,8 +30,8 @@ function WindowTrace({w,minutes,base,top,color}:{w:EffectWindow;minutes:(m:numbe
     const area=line+" L "+minutes(last)+" "+base+" L "+minutes(0)+" "+base+" Z";
     const peak=schematicPeakMinute(anchors);
     const peakX=minutes(peak);
-    return <g data-schematic-curve="illustrative" aria-label={"Curva visual ilustrativa de "+w.label}>
-      <title>{w.schematic.explanation}</title>
+    return <g data-schematic-curve={w.schematic.provenance==="exemplo_visual"?"illustrative":w.schematic.provenance} aria-label={curveOrigin(w)+" · "+w.label}>
+      <title>{curveOrigin(w)+". "+w.schematic.explanation}</title>
       <path d={area} fill={color} opacity=".09"/>
       <path d={line} {...stroke} strokeWidth="2.8" strokeDasharray="6 3"/>
       <circle cx={peakX} cy={top} r="4" fill={color} stroke="var(--background)" strokeWidth="2" vectorEffect="non-scaling-stroke">
@@ -86,10 +89,11 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
   const groups=[...new Map(doses.map(d=>[keyOf(d),d])).values()];
   const labels=(d:EffectDose)=>{
     const chosen=d.windows.find(w=>w.label===endpoint[keyOf(d)]);
-    if(chosen && (viewMode==="curvas"||!chosen.schematic))return chosen;
-    if(viewMode==="curvas")return d.windows.find(w=>w.schematic)??d.windows[0];
-    const reference=d.windows.find(w=>w.onsetRange||w.observedAt);
-    return reference??d.windows.find(w=>!w.schematic)??d.windows.find(w=>w.schematic?.provenance==="perfil_cadastrado");
+    if(chosen && (viewMode==="curvas"||chosen.schematic?.provenance!=="exemplo_visual"))return chosen;
+    const personal=d.windows.find(w=>w.schematic?.provenance==="perfil_cadastrado");
+    if(viewMode==="curvas")return personal??d.windows.find(w=>w.schematic)??d.windows[0];
+    const reference=d.windows.find(w=>!w.schematic&&(w.onsetRange||w.observedAt));
+    return reference??d.windows.find(w=>!w.schematic)??personal??d.windows.find(w=>isCommunity(w));
   };
   const shown=doses.filter(d=>!hidden.includes(keyOf(d))&&(!isolated||isolated===d.id));
   const fit=timelineFit(shown,isolated&&shown.length?shown[0].at:anchor,labels);
@@ -106,7 +110,7 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
   const pick=(t:number)=>{setPinned(t);setHover(null);select(t);};
   return <section aria-label="Linha do tempo dos efeitos" className="mt-4 min-w-0 space-y-3 rounded-xl border bg-card p-3 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-2">
-      <div><h2 className="text-xl font-semibold">Linha do tempo dos efeitos</h2><p className="mt-1 text-xs text-muted-foreground">{viewMode==="curvas"?"Traços pontilhados: formatos visuais ilustrativos, NÃO evolução PK/PD prevista nem percentuais medidos. Outros medicamentos mantêm faixas clínicas quando não há desenho.":"Cada arco acompanha uma tomada. O contorno pontilhado vai do início mais cedo ao fim mais tardio. O contínuo, do início mais tardio ao fim mais cedo. O topo do arco é gráfico."} A altura não mede a intensidade.</p></div>
+      <div><h2 className="text-xl font-semibold">Linha do tempo dos efeitos</h2><p className="mt-1 text-xs text-muted-foreground">{viewMode==="curvas"?"Traços pontilhados representam fases cadastradas, referências comunitárias ou exemplos visuais; a origem acompanha cada leitura.":"Cada arco acompanha uma tomada e seus intervalos de referência. Fases pessoais e referências comunitárias também podem aparecer como curvas identificadas."} A altura não mede a intensidade individual.</p></div>
       <div className="flex flex-wrap gap-2">
       <button type="button" aria-pressed={viewMode==="curvas"} className="rounded border px-2 py-1.5 text-xs" onClick={()=>{setViewMode(viewMode==="curvas"?"faixas":"curvas");setEndpoint({});setManual(null);setHover(null);}}>
         {viewMode==="curvas"?"Ver janelas de referência":"Ver fases cadastradas e exemplos"}</button>
@@ -154,7 +158,8 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
         <span className="text-muted-foreground">Arraste para percorrer. Use a roda ou a pinça para ampliar.</span>
       </div></>}
     {shown.some(d=>d.windows.some(w=>w.label==="Analgesia · dose única"))&&<p className="text-xs text-muted-foreground"><strong>Metadona:</strong> a analgesia de dose única (4–8 h) difere da manutenção da abstinência com dose diária individualizada e estabilizada (objetivo de 24 h). O traço visual de 36 h não prediz eficácia de 10 mg, nem exclui depressão respiratória tardia.</p>}
-    {shown.some(d=>Boolean(labels(d)?.schematic))&&<p className="text-xs font-medium text-muted-foreground" data-testid="schematic-disclaimer">⚠ Curvas pontilhadas representam fases cadastradas ou ilustrações, não parâmetros clínicos medidos. O ápice assinalado é gráfico: não confundir com Cmax plasmática, duração real de efeito ou segurança. Para a janela de evidência, use “Ver janelas de referência”.</p>}
+    {shown.some(d=>Boolean(labels(d)?.schematic))&&<p className="text-xs font-medium text-muted-foreground" data-testid="schematic-disclaimer">Curvas pontilhadas representam fases cadastradas, referências comunitárias ou exemplos visuais, não parâmetros clínicos medidos. O ápice assinalado é gráfico; não estima Cmax, resposta individual nem segurança.</p>}
+    {shown.some(d=>isCommunity(labels(d)))&&<p className="rounded-md border border-amber-500/40 bg-amber-500/5 p-2 text-xs" data-testid="community-reference-notice">Referência comunitária editorial: cronologia subjetiva para visualização, sem validação PK/PD individual. A dose não altera a altura desse desenho. A fonte e as limitações acompanham a leitura.</p>}
     {!shown.length?<p className="text-sm text-muted-foreground">{doses.length?"Selecione um medicamento para ver suas tomadas.":"Nenhuma tomada neste período."}</p>:<>
       <div className="flex flex-wrap items-center gap-2 border-t pt-3"><strong className="text-sm">Leitura em {stamp(cursor)}</strong>
         {pinned!==null&&<button type="button" className="text-xs text-primary underline" onClick={()=>{setPinned(null);setHover(null);if(onReset)onReset();else select(anchor);}}>Voltar à referência</button>}</div>
@@ -170,9 +175,11 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
         const read=(d:EffectDose)=>{const w=labels(d);return w?effectPhase(w,(cursor-d.at)/MIN):noWindow(d);};
         return <div key={k} className="min-w-0 rounded-md border px-3 py-2 text-xs" style={{borderLeft:"3px solid "+g.color}}>
           <div className="flex items-baseline justify-between gap-1"><strong>{g.name}</strong><span className="text-muted-foreground">{group.length} {group.length===1?"tomada":"tomadas"}</span></div>
-          {names.length>1?<select aria-label={"Desfecho de "+g.name} value={labels(primary)?.label??""} onChange={e=>{setEndpoint({...endpoint,[k]:e.target.value});if(windows.find(w=>w.label===e.target.value)?.schematic)setViewMode("curvas");setManual(null);}}
+          {names.length>1?<select aria-label={"Desfecho de "+g.name} value={labels(primary)?.label??""} onChange={e=>{setEndpoint(previous=>({...previous,[k]:e.target.value}));if(windows.find(w=>w.label===e.target.value)?.schematic?.provenance==="exemplo_visual")setViewMode("curvas");setManual(null);}}
             className="my-1 max-w-full rounded border bg-background">{names.map(s=><option key={s}>{s}</option>)}</select>:<p className="mt-1 font-medium">{names[0]??"Registro de administração"}</p>}
           <p>{clock(primary.at)} · {read(primary)}</p>
+          {window?.schematic&&<p className="mt-1 font-medium">{curveOrigin(window)}</p>}
+          {isCommunity(window)&&window&&<p className="mt-1 break-words text-muted-foreground">Fonte: {/^https?:\/\/\S+$/.test(window.source)?<a className="underline" href={window.source} target="_blank" rel="noreferrer">{/psychonautwiki/i.test(window.source)?"PsychonautWiki · cronologia editorial":"Fonte comunitária da cronologia"}</a>:window.source}</p>}
           {window?.onsetRange&&window.endRange&&<p className="mt-1 text-muted-foreground">Início {timeRange(window.onsetRange)} · término {timeRange(window.endRange)}</p>}
           
           {active.length>1&&<p className="mt-1 font-semibold">{active.length} janelas de referência coincidem neste horário.</p>}

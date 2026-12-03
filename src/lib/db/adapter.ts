@@ -102,8 +102,16 @@ export function substanceRowToLegacy(s: SubstanceRow, ws: Workspace, legacyInter
 }
 
 export function doseRowToLog(d: DoseRow): DoseLog {
+  const snapshot = obj<Record<string, unknown>>(d.product_snapshot, {});
+  const product = obj<Record<string, unknown>>(snapshot.product_spec, {});
+  const recordedProduct = Object.fromEntries([
+    ["id", snapshot.id], ["versionAt", snapshot.version_at], ["label", snapshot.label],
+    ["presentation", snapshot.presentation], ["route", snapshot.route],
+    ["release", snapshot.release_type], ["technology", product.technology],
+  ].filter((entry): entry is [string, string] => typeof entry[1] === "string"));
   return {
     id: d.id, formulationId:d.formulation_id, structuredProduct:Boolean((d.product_snapshot as {product_spec?:{version?:number}}|null)?.product_spec?.version), demo: d.demo, substanceId: d.substance_id, sessionId: d.session_id ?? undefined, substanceName: d.substance_name,
+    ...(Object.keys(recordedProduct).length ? { recordedProduct } : {}),
     amount: d.amount, unit: d.unit, formulation: d.formulation, route: d.route, at: d.at, context: d.context, notes: d.notes,
     // Only the legacy adapter combines calculated and observed metadata for inherited readers.
     effects: d.effects, effectiveDose: {...obj<Record<string,unknown>>(d.effective_dose,{}),...exposureMetadata(d.effective_dose,d.meal_context)}, toleranceContext: d.tolerance_context, sourceLabel: d.source_label, externalSourceId: d.external_source_id ?? undefined,

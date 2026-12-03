@@ -35,9 +35,21 @@ with sync_playwright() as pw:
         assert page.locator("g[data-dose]").count()==6
         assert page.locator("g[data-medication]").count()==5
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        assert page.locator("g[data-series]").count()==6
-        assert page.locator('path[data-timeline-part="past"]').count()==6
-        assert page.locator('path[data-timeline-part="projection"]').count()==6
+        assert page.get_by_role("button",name="Dia",exact=True).get_attribute("aria-pressed")=="true"
+        assert page.locator("g[data-series]").count()==7
+        assert page.locator('g[data-curve-layer="pk"]').count()==1
+        assert page.locator('g[data-curve-layer="effects"]').count()==6
+        assert page.locator('path[data-timeline-part="past"]').count()==7
+        assert page.locator('path[data-timeline-part="projection"]').count()==7
+        assert page.locator('[data-dose-marker="daily-2-nasal"]').count()==1
+        assert page.get_by_role("button",name="Metilfenidato IR Intranasal · Ref. comunitária 1",exact=True).count()==1
+        assert page.get_by_role("link",name="Fonte: PsychonautWiki/Journal",exact=True).count()==1
+        detail=page.get_by_text("Tempos e limites desta referência",exact=True)
+        detail.click()
+        assert detail.locator("xpath=..").get_by_text("170–345 min",exact=False).is_visible()
+        detail.click()
+        page.evaluate("window.scrollTo(0,0)")
+        page.screenshot(path=str(output / ("day-mobile.png" if mobile else "day-desktop.png")))
         for title in ["Explorar a linha do tempo diária","Horário da janela clínica","Explorar exposição de Metadona"]:
             plot=page.get_by_role("slider",name=title,exact=True)
             container=plot.locator("xpath=ancestor::section[1]")

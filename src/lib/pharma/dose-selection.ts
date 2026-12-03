@@ -27,10 +27,23 @@ export function preferredExposureUnit(s: {name:string;custom:unknown}|null|undef
  */
 export function canonicalExposureRoute(route:string):string{
  const r=normalize(route);
- if(/intranasal|nasal/.test(r))return "intranasal";
- if(/oral|\bvo\b/.test(r))return "oral";
- if(/intravenosa|intravenous|\biv\b/.test(r))return "intravenous";
- return r;
+ const bare=r.replace(/^via\s+/,"");
+ const aliases:Record<string,string>={in:"intranasal",vo:"oral",iv:"intravenous",im:"intramuscular",sc:"subcutaneous",sl:"sublingual"};
+ if(aliases[bare])return aliases[bare]!;
+ const routes:Array<[string,RegExp]>=[
+  ["intranasal",/\bintranasal\b|\bnasal\b|\binsuflada\b|\binsufflated\b|\bin\b/],
+  ["oral",/\boral\b|\bvo\b|\bper os\b/],
+  ["intravenous",/\bintravenos[ao]\b|\bintravenous\b|\biv\b/],
+  ["intramuscular",/\bintramuscular\b|\bim\b/],
+  ["subcutaneous",/\bsubcutane[ao]\b|\bsubcutaneous\b|\bsc\b/],
+  ["sublingual",/\bsublingual\b|\bsl\b/],
+  ["buccal",/\bbucal\b|\bbuccal\b/],
+  ["transdermal",/\btransdermic[ao]\b|\btransdermal\b|\badesivo\b/],
+  ["rectal",/\bretal\b|\brectal\b/],
+ ];
+ const matches=routes.filter(([,pattern])=>pattern.test(r));
+ // A value naming two routes is ambiguous, not the first regex that happens to match.
+ return matches.length===1?matches[0]![0]:r;
 }
 export function routeFormulationChoice(ws:Pick<Workspace,"formulations">,substanceId:string,route:string){
  const target=canonicalExposureRoute(route);

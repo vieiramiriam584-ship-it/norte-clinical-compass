@@ -15,7 +15,7 @@ const doses=mednames.map((name,i)=>({id:"s"+i,name,amount:"exemplo",color:cols[i
 const full={start:base-hour,end:base+145*hour};
 const lanes=mednames.slice(0,3).map((s,i)=>({id:s,name:s,color:cols[i],lines:[{key:"v"+i,at:base,doseId:"s"+i}],administrations:[base],describe:(t:number)=>["Horário "+t]}));
 const dailyNow=Date.UTC(2026,0,3,19);
-const names=["Tratamento A","Tratamento B","Tratamento C","Tratamento D","Tratamento E","Exposição F"];
+const names=["Tratamento A","Tratamento B","Metilfenidato IR","Tratamento D","Tratamento E","Exposição F"];
 const colors=["#087cbf","#8555be","#c18b00","#268052","#d74954","#c15719"];
 const synthetic=names.map((name,i)=>{
  const id="daily-"+i,at=dailyNow-(10-i*1.3)*hour;
@@ -23,9 +23,15 @@ const synthetic=names.map((name,i)=>{
  if(i===2)rows.push(timelineDose(id+"-repeat",dailyNow-1.5*hour,{substance_id:id,substance_name:name}));
  const profile={...timelineProfile,id:"profile-"+id,halfLifeMin:120+i*120,halfLifeMax:180+i*120,
    comeUpDurationMin:25+i*8,comeUpDurationMax:25+i*8,peakDurationMin:45+i*15,peakDurationMax:45+i*15,offsetDurationMin:90+i*50,offsetDurationMax:90+i*50};
+ if(i===2)Object.assign(profile,{effectOnsetMin:null,effectOnsetMax:null,comeUpDurationMin:null,comeUpDurationMax:null,peakDurationMin:null,peakDurationMax:null,offsetDurationMin:null,offsetDurationMax:null});
  const data=timelineData(rows,profile);
  return {rows,data:{...data,substances:[{...data.substances[0],id,name,generic:name}]}};
 });
+// Different routes intentionally have different evidence: synthetic oral PK and
+// the sourced community-only intranasal fallback. All administrations are fixtures.
+const nasal=timelineDose("daily-2-nasal",dailyNow-.4*hour,{substance_id:"daily-2",substance_name:names[2],route:"Intranasal"});
+synthetic[2].rows.push(nasal);
+synthetic[2].data.logs.push(...timelineData([nasal]).logs);
 const dailyDoses=synthetic.flatMap(s=>s.rows),dailyData={...synthetic[0].data,substances:synthetic.flatMap(s=>s.data.substances),logs:synthetic.flatMap(s=>s.data.logs)};
 const observations=[{id:"note-a",at:dailyNow-3*hour,label:"Foco relatado",kind:"check-in livre",detail:"Relato sintético para testar a leitura no gráfico, separado da estimativa farmacológica."},
  {id:"note-b",at:dailyNow-8*hour,label:"Estado ao acordar",kind:"check-in basal",detail:"Registro sintético de sono e estado geral, sem inferência causal."}];

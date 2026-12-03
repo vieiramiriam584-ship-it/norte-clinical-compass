@@ -1,7 +1,7 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 import {DoseDialog} from "@/components/doses/DoseDialog";
-import type {DoseRow,Workspace} from "@/lib/db/workspace";
+import type {DoseRow,FormulationRow,SubstanceRow,Workspace} from "@/lib/db/workspace";
 
 const state=vi.hoisted(()=>({patientId:"p",record:vi.fn(),update:vi.fn(),error:vi.fn()}));
 vi.mock("@/lib/db/account-patient",()=>({
@@ -34,6 +34,71 @@ beforeEach(()=>{
   // Simulate the server recalculating effective_dose while preserving observed context.
   state.record.mockImplementation(async(_patient,_request,payload)=>({id:"saved",...payload,updated_at:revision,effective_dose:{value:0.1,unit:"mg"}}));
   state.update.mockImplementation(async(_table,id,payload)=>({id,...payload,updated_at:laterRevision,effective_dose:{value:0.1,unit:"mg"}}));
+});
+
+const methylPreset:Partial<DoseRow>={substance_id:"mph",substance_name:"Metilfenidato",formulation_id:"product",
+  formulation:"Comprimido A",route:"Intranasal",amount:"10",unit:"mg",at:"2020-01-02T12:00:00Z"};
+function methylWorkspace(release="IR"):Workspace{
+  return {...ws,effects:[],pdTargets:[],sources:[],
+    substances:[{id:"mph",name:"Metilfenidato",generic:"Methylphenidate",synonyms:[],archived:false,advanced:{},pd_profile:{},custom:[]} as unknown as SubstanceRow],
+    formulations:[{id:"product",substance_id:"mph",label:"Comprimido A",presentation:"Comprimido",route:"Oral",release_type:release,product_spec:null} as unknown as FormulationRow],
+  };
+}
+
+describe("prévia comunitária de metilfenidato intranasal",()=>{
+  it("reconhece IR só no cadastro oral para uma nova exposição IN, sem enviar o snapshot da prévia",async()=>{
+    const workspace=methylWorkspace();
+    render(<DoseDialog ws={workspace} preset={methylPreset} trigger={<button>Abrir exposição</button>}/>);
+    fireEvent.click(screen.getByRole("button",{name:"Abrir exposição"}));
+    expect(screen.getByTestId("dose-community-reference")).toHaveTextContent("Referência visual comunitária disponível");
+    expect(screen.getByTestId("dose-community-reference")).toHaveTextContent("sem estimar concentração plasmática ou intensidade individual");
+    expect(screen.getByRole("link",{name:"Fonte: PsychonautWiki / Journal"})).toHaveAttribute("href","https://psychonautwiki.org/wiki/Methylphenidate");
+    expect(screen.queryByText(/gráfico exigirá conferir o vínculo/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/sem curva numérica/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Via de administração")).toHaveValue("Intranasal");
+    expect(state.record).not.toHaveBeenCalled();expect(state.update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button",{name:"Salvar"}));
+    await waitFor(()=>expect(state.record).toHaveBeenCalledTimes(1));
+    const payload=state.record.mock.calls[0][2];
+    expect(payload).toMatchObject({substance_id:"mph",formulation_id:"product",formulation:"Comprimido A",route:"Intranasal",amount:"10",unit:"mg"});
+    expect(payload).not.toHaveProperty("product_snapshot");
+    expect(payload).not.toHaveProperty("effective_dose");
+    expect(workspace.formulations[0]).toMatchObject({route:"Oral",release_type:"IR",product_spec:null});
+    expect(methylPreset).not.toHaveProperty("product_snapshot");
+  });
+
+  it("mantém a elegibilidade da apresentação IR histórica quando o cadastro atual foi alterado para XR",()=>{
+    const snapshot={id:"product",label:"Comprimido A",presentation:"Comprimido",route:"Oral",release_type:"IR",product_spec:null};
+    const original={...methylPreset,id:"existing",updated_at:revision,product_snapshot:snapshot} as DoseRow;
+    render(<DoseDialog ws={methylWorkspace("XR")} dose={original} trigger={<button>Editar exposição</button>}/>);
+    fireEvent.click(screen.getByRole("button",{name:"Editar exposição"}));
+    expect(screen.getByTestId("dose-community-reference")).toBeInTheDocument();
+    expect(screen.getByLabelText("Apresentação cadastrada")).toBeDisabled();
+    expect(screen.getByLabelText("Via de administração")).toHaveValue("Intranasal");
+    expect(original.product_snapshot).toEqual(snapshot);
+    expect(state.record).not.toHaveBeenCalled();expect(state.update).not.toHaveBeenCalled();
+  });
+
+  it.each(["XR",null])("não substitui a identidade histórica %s pela apresentação IR atual",release=>{
+    const snapshot=release?{id:"product",label:"Comprimido A",presentation:"Comprimido",route:"Oral",release_type:release,product_spec:null}:null;
+    const original={...methylPreset,id:"existing",updated_at:revision,product_snapshot:snapshot} as DoseRow;
+    render(<DoseDialog ws={methylWorkspace()} dose={original} trigger={<button>Editar exposição</button>}/>);
+    fireEvent.click(screen.getByRole("button",{name:"Editar exposição"}));
+    expect(screen.queryByTestId("dose-community-reference")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Via de administração")).toHaveValue("Intranasal");
+    expect(original.product_snapshot).toEqual(snapshot);
+    expect(state.record).not.toHaveBeenCalled();expect(state.update).not.toHaveBeenCalled();
+  });
+
+  it("remove a referência intranasal ao mudar apenas a via real para oral",()=>{
+    render(<DoseDialog ws={methylWorkspace()} preset={methylPreset} trigger={<button>Abrir exposição</button>}/>);
+    fireEvent.click(screen.getByRole("button",{name:"Abrir exposição"}));
+    expect(screen.getByTestId("dose-community-reference")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{name:"Oral"}));
+    expect(screen.queryByTestId("dose-community-reference")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Apresentação cadastrada")).toHaveValue("product");
+    expect(state.record).not.toHaveBeenCalled();expect(state.update).not.toHaveBeenCalled();
+  });
 });
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 

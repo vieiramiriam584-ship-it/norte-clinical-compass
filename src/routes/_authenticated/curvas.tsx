@@ -3,7 +3,7 @@ import {DailyTimeline,type TimelineObservation} from "@/components/curves/DailyT
 import {observedCheckinText} from "@/lib/engine/checkin-narrative";
 import { DoseCurveOverview } from "@/components/curves/DoseCurveOverview";
 import { ProductExposure } from "@/components/curves/ProductExposure";
-import { PlotSurface, TimeControls } from "@/components/curves/TimeNavigation";
+import { PlotSurface, TimeControls, stamp as fmtTick } from "@/components/curves/TimeNavigation";
 import { fitTimes, type TimeRange } from "@/lib/engine/chart-navigation";
 import { EffectTimeline } from "@/components/curves/EffectTimeline";
 import { effectWindows } from "@/lib/engine/effect-window";
@@ -22,7 +22,7 @@ import { Disclaimer, EmptyState, LoadingBlock, PageHeader, Section } from "@/com
 import { useApp } from "@/lib/db/use-app";
 import { PatientAnalysisGate } from "@/components/patients/PatientAnalysisGate";
 import { buildPdModels, buildPkSeries, pdValueAt, phaseMarkers, pkValueAt, sampleTimes, type PkSeries } from "@/lib/engine/curves";
-import { fmtDateTime } from "@/lib/format";
+import { CLINICAL_ZONE } from "@/lib/engine/clinical-workbench";
 import { Slider } from "@/components/ui/slider";
 import { AssessmentView } from "@/components/interactions/AssessmentView";
 import { assessCombination } from "@/lib/engine/interactions";
@@ -45,7 +45,8 @@ function CurvesLanding() {
 
 const H = 3_600_000;
 const PALETTE = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--pk)", "var(--pd)"];
-const fmtTick = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const fmtDateTime = (iso: string | null | undefined) => iso
+  ? new Date(iso).toLocaleString("pt-BR", { timeZone: CLINICAL_ZONE, dateStyle: "short", timeStyle: "short" }) : "—";
 
 export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: string;simpleLanding?:boolean } = {}) {
   const { ws, accountWs, patient, data, isLoading } = useApp();
@@ -79,9 +80,14 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
   const earliest = sourceTimes.length ? Math.min(...sourceTimes) : latest;
   const requestedEnd = endIso ? Date.parse(endIso) : NaN;
   const [now, setNow] = useState(Date.now);
+  useEffect(() => { setNow(Date.now()); }, [ws.doses]);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
+    const refresh = () => setNow(Date.now());
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", onVisible); };
   }, []);
   // Choose display bounds from visible *recorded* exposures and documented effect durations.
   // In the default view, keep "NOW" as the clinical analysis cursor, independently of the future chart horizon.
