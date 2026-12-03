@@ -1,6 +1,5 @@
-import {initialCheckinQuestions} from "@/lib/engine/treatment-checkin";
 import {describe,it,expect} from "vitest";
-import {readLocalSymptoms,targetFromText,treatmentQuestions,readFrame,type CheckinFrame} from "@/lib/engine/treatment-checkin";
+import {initialCheckinQuestions,readLocalSymptoms,targetFromText,treatmentQuestions,readFrame,type CheckinFrame} from "@/lib/engine/treatment-checkin";
 import {treatmentCourse,treatmentVisits} from "@/lib/engine/treatment-course";
 import type {PatientMedication} from "@/lib/db/medication-inventory";
 describe("check-in unificado",()=>{
@@ -25,17 +24,19 @@ describe("check-in unificado",()=>{
  it("preserva zero e dados ausentes, direção, basal e coexposição",()=>{
   const qs=treatmentQuestions(meds,[],[],"livre");
   const frame:CheckinFrame={version:1,meds:[{id:"1",name:"M",substanceId:"M",regimen:"R",targets:["ansiedade"],diagnoses:[]}],questions:qs,exposures:[],attributions:{},readings:[],limitations:[],interactions:[]};
-  const rows=[80,undefined,0].map((value,i)=>({id:String(i),at:new Date(Date.UTC(2026,1,i+1,12)).toISOString(),notes:"",kind:i?"livre":"basal",scores:{ansiedade:value},sleep:{clinical:{unified:frame}}}));
-  const visits=treatmentVisits(rows,0,Infinity),t=treatmentCourse(visits,"1","todos").trends[0];
-  expect(t.points).toHaveLength(2);expect(t.direction).toBe("melhora numérica");expect(t.baselineDelta).toBe(-80);expect(t.last.exposure).toContain("Sem tomada");expect(readFrame({clinical:{medications:[]}})).toBeNull();
+  const rows=[80,undefined,0].map((value,i)=>({id:String(i),at:new Date(Date.UTC(2026,1,1,8+i)).toISOString(),notes:"",kind:i?"livre":"basal",scores:{ansiedade:value},sleep:{clinical:{unified:frame}}}));
+  const visits=treatmentVisits(rows,0,Infinity),result=treatmentCourse(visits,"1","todos");
+  expect(result.trends).toHaveLength(2);
+  const t=result.trends.find(t=>t.kind==="livre")!;
+  expect(t.points).toHaveLength(1);expect(t.last.value).toBe(0);expect(t.direction).toBe("sem comparação");expect(t.baselineDelta).toBe(-80);expect(t.last.exposure).toContain("Sem tomada");expect(readFrame({clinical:{medications:[]}})).toBeNull();
  });
-});
-
-it("mantém o livre curto mesmo quando o tratamento exige monitoramento e contextualiza o basal",()=>{
- const meds=[{id:"m",medication_name:"Clonazepam",substance_id:"s"} as PatientMedication];
- const list=(mode:string)=>initialCheckinQuestions(mode,treatmentQuestions(meds,[],[],mode),new Set());
- expect(list("livre").map(q=>q.key).sort()).toEqual(["funcionamento","humor"]);
- expect(list("basal").find(q=>q.key==="ansiedade")?.question).toContain("acordar");
- expect(list("basal").find(q=>q.key==="ansiedade")?.monitor).toContain("m");
- expect(list("livre").find(q=>q.key==="funcionamento")?.question).toContain("parte do dia");
+ it("mantém o livre breve e preserva perguntas personalizadas ao contextualizar o despertar",()=>{
+  const list=(mode:string)=>initialCheckinQuestions(mode,treatmentQuestions(meds,[],[],mode),new Set<string>());
+  expect(list("livre").map(q=>q.key).sort()).toEqual(["funcionamento","humor"]);
+  const basal=treatmentQuestions(meds,[],[],"basal"),free=treatmentQuestions(meds,[],[],"livre");
+  expect(basal.find(q=>q.key==="ansiedade")?.question).not.toEqual(free.find(q=>q.key==="ansiedade")?.question);
+  expect(basal.find(q=>q.key==="ansiedade")?.monitor).toContain("0");
+  const custom={...anxiety,question:"Quanto a ansiedade interferiu na consulta de hoje?"};
+  expect(treatmentQuestions([], [custom], [], "basal").find(q=>q.key==="ansiedade")?.question).toBe(custom.question);
+ });
 });

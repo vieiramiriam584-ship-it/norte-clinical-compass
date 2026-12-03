@@ -5,6 +5,7 @@ import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Textarea} from "@/components/ui/textarea";
 import {useMutate,updateRow,type CurveRow} from "@/lib/db/workspace";
+import {useVersionedDraft} from "./use-versioned-draft";
 import {
  TIME_UNITS,TEMPORAL_FIELDS,type TemporalField,type TimeUnit,
  timeUnitsOf,convertToMinutes,temporalFieldValue,temporalDisplayPair,
@@ -64,12 +65,11 @@ function IntervalField({field,row,enabled,onToggle,onRange,onUnitChange}:{
 
 export function TemporalRangeEditor({row,expanded=false,simple=false}:{row:CurveRow;expanded?:boolean;simple?:boolean}){
  const mutate=useMutate();
- const [draft,setDraft]=useState<CurveRow>(row);
+ const {draft,setDraft,dirty:changed,revision,stale,accept,reload}=useVersionedDraft(row);
  const [enabled,setEnabled]=useState<Record<string,boolean>>(()=>initialVisibility(row));
  const [saving,setSaving]=useState(false);
  useEffect(()=>{
-  setDraft(row);
-  setEnabled(initialVisibility(row));
+  if(!changed)setEnabled(initialVisibility(row));
  },[row.id,row.updated_at]);
  const set=(changes:Partial<CurveRow>)=>setDraft(old=>({...old,...changes}));
  const setRange=(field:TemporalField,bound:"min"|"max",value:number|null)=>{
@@ -79,11 +79,11 @@ export function TemporalRangeEditor({row,expanded=false,simple=false}:{row:Curve
   // Values are canonically stored in minutes: changing display unit must never rewrite them.
   set({timeline_units:{...timeUnitsOf(draft.timeline_units),[field.key]:unit}});
  };
- const changed=JSON.stringify(draft)!==JSON.stringify(row);
  const problems=validateTemporalRanges(draft);
  const completeness=describeTemporalCompleteness(draft);
  const filledCount=TEMPORAL_FIELDS.filter(f=>hasDocumentedTemporalInterval(draft,f.key)).length;
  const save=async()=>{
+  if(saving)return;
   if(problems.length){toast.error(problems[0]);return;}
   const patch:Record<string,unknown>={
    timeline_units:timeUnitsOf(draft.timeline_units),
@@ -99,7 +99,8 @@ export function TemporalRangeEditor({row,expanded=false,simple=false}:{row:Curve
   }
   setSaving(true);
   try{
-   await mutate(()=>updateRow("pk_curve_profiles",row.id,patch as never,row.updated_at));
+   const saved=await mutate(()=>updateRow("pk_curve_profiles",row.id,patch as never,revision));
+   accept(saved);
    toast.success("Intervalos atualizados. Valores canônicos e unidades individuais preservados.");
   }catch(error){toast.error((error as Error).message)}
   finally{setSaving(false)}
@@ -123,7 +124,8 @@ export function TemporalRangeEditor({row,expanded=false,simple=false}:{row:Curve
    <Badge variant={completeness.pkReady&&!problems.length?"secondary":"outline"}>{completeness.pkReady&&!problems.length?"PK com parâmetros":"PK incompleta"}</Badge>
    <Badge variant={completeness.pdReady&&!problems.length?"secondary":"outline"}>{completeness.pdReady&&!problems.length?"Fases documentadas para o modelo":"Cronologia parcial"}</Badge>
   </div>
-  <div className="mt-5 space-y-5">
+  <fieldset disabled={saving} className="mt-5 space-y-5">
+   {stale&&<div role="status" className="rounded border border-sev-moderate p-3 text-xs">Este perfil recebeu uma alteração enquanto você editava. Seu rascunho foi mantido. <Button type="button" size="sm" variant="outline" onClick={()=>{reload();setEnabled(initialVisibility(row));}}>Descartar rascunho e carregar versão atual</Button></div>}
    <section>
      <h3 className="mb-1 text-sm font-semibold">1. Linha do tempo de efeitos</h3>
      <p className="mb-3 text-xs text-muted-foreground">Preencha mínimo, máximo e unidade. Onset é tempo desde a administração; subida, pico e declínio são durações de fases. Campos desconhecidos permanecem vazios.</p>
@@ -142,6 +144,11 @@ export function TemporalRangeEditor({row,expanded=false,simple=false}:{row:Curve
      <p className="mb-3 text-xs text-muted-foreground">Tmax não é pico subjetivo. Na via IV não há Tmax de absorção extravascular; não preencha um valor artificial.</p>
      <div className="grid gap-2 lg:grid-cols-2">{(simple?["tmax"]:CORE_PK).map(renderField)}</div>
    </section>
+   {simple&&<details className="rounded-lg border border-border/70 p-3">
+     <summary className="cursor-pointer text-sm font-semibold">Mais intervalos: lag, platô, cauda residual e equilíbrio</summary>
+     <div className="mt-3 grid gap-2 lg:grid-cols-2">{["absorption_lag","plateau","after_effects","subjective_total","steady_state"].map(renderField)}</div>
+     {enabled.steady_state&&<label className="mt-3 block text-xs">Fonte do estado de equilíbrio<Input className="mt-1" value={draft.steady_state_source} onChange={e=>set({steady_state_source:e.target.value})} placeholder="Referência específica"/></label>}
+   </details>}
    <details className="rounded-lg border border-border/70 p-3">
      <summary className="cursor-pointer text-sm font-semibold">Fontes, limitações e notas técnicas</summary>
      <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -159,6 +166,6 @@ export function TemporalRangeEditor({row,expanded=false,simple=false}:{row:Curve
      </p>
      <Button disabled={!changed||saving||!!problems.length} onClick={()=>void save()}>{saving?"Salvando…":"Salvar intervalos"}</Button>
    </div>
-  </div>
+  </fieldset>
  </details>;
 }

@@ -1,5 +1,5 @@
 // Motor genérico de formulários e listas CRUD dirigido por especificações de campos.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -37,7 +37,8 @@ export function FieldInput({ spec, value, onChange }: { spec: FieldSpec; value: 
   if (t === "bool") return <div className="flex h-9 items-center"><Switch checked={Boolean(value)} onCheckedChange={onChange} /></div>;
   if (t === "slider") {
     const v = Number(value ?? 0);
-    return <div className="flex items-center gap-3"><Slider value={[v]} min={0} max={100} step={1} onValueChange={(x) => onChange(x[0] ?? 0)} /><span className="font-data w-9 text-right">{v}</span></div>;
+    const present = value !== null && value !== undefined && value !== "";
+    return <div className="flex items-center gap-3"><Slider aria-label={spec.label} aria-valuetext={present ? String(v) : "Não informado"} value={[Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0]} min={0} max={100} step={1} onValueChange={(x) => onChange(x[0] ?? 0)} /><Input aria-label={spec.label + " (0–100)"} className="w-24 shrink-0 font-data" type="number" min={0} max={100} step={1} placeholder="—" value={present ? String(value) : ""} onChange={e => onChange(e.target.value === "" ? null : Number(e.target.value))} /></div>;
   }
   if (t === "list") return <ListText value={Array.isArray(value) ? (value as string[]) : []} onChange={onChange} placeholder={spec.placeholder} />;
   if (t === "multi") {
@@ -114,32 +115,44 @@ export function RowDialog({ table, title, specs, row, defaults, trigger, validat
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState<Values>({});
   const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
   const mutate = useMutate();
   useEffect(() => { if (open) { setValue({ ...(defaults ?? {}), ...(row ?? {}) }); setReason(""); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
-    const errs = validate?.(value) ?? [];
+    if (saveLock.current) return;
+    const sliderErrors = specs.filter(s => s.type === "slider" && value[s.key] !== null && value[s.key] !== undefined && value[s.key] !== "")
+      .filter(s => !Number.isInteger(Number(value[s.key])) || Number(value[s.key]) < 0 || Number(value[s.key]) > 100)
+      .map(s => s.label + ": informe um número inteiro entre 0 e 100, ou deixe em branco.");
+    const errs = [...sliderErrors, ...(validate?.(value) ?? [])];
     if (errs.length) { toast.error(errs.join(" ")); return; }
     const payload: Values = {};
-    for (const s of specs) payload[s.key] = value[s.key] ?? (s.type === "list" || s.type === "multi" ? [] : s.type === "bool" ? false : s.type === "number" || s.type === "date" || s.type === "datetime" ? null : "");
+    for (const s of specs) payload[s.key] = value[s.key] ?? (s.type === "list" || s.type === "multi" ? [] : s.type === "bool" ? false : s.type === "number" || s.type === "slider" || s.type === "date" || s.type === "datetime" ? null : "");
     for (const [k, v] of Object.entries(defaults ?? {})) if (!(k in payload)) payload[k] = v;
     for (const k of Object.keys(value)) if (!(k in payload) && !["id", "user_id", "created_at", "updated_at"].includes(k) && !(row && k in row)) payload[k] = value[k];
     if (reasonField && row) payload["change_reason"] = reason || null;
+    saveLock.current=true;
+    setSaving(true);
     try {
-      const saved = await mutate(() => (row?.["id"] ? updateRow(table, String(row["id"]), payload as never) : insertRow(table, payload as never)));
+      // Use the revision captured when the dialog opened, not a newer prop from a cache refresh.
+      const revision = typeof value.updated_at === "string" ? value.updated_at : undefined;
+      const saved = await mutate(() => (row?.["id"] ? (revision ? updateRow(table, String(row["id"]), payload as never, revision) : updateRow(table, String(row["id"]), payload as never)) : insertRow(table, payload as never)));
       toast.success("Salvo.");
       setOpen(false);
       onSaved?.(saved as Values);
     } catch (e) { toast.error((e as Error).message); }
+    finally { saveLock.current=false;setSaving(false); }
   };
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={v => { if (!saveLock.current) setOpen(v); }}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader><DialogTitle className="font-serif text-xl">{title}</DialogTitle></DialogHeader>
-        <FormGrid specs={specs} value={value} onChange={setValue} />
+        <fieldset disabled={saving}><FormGrid specs={specs} value={value} onChange={setValue} />
         {extra?.(value, setValue)}
         {reasonField && row && <Field label="Motivo da alteração (opcional)"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
-        <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button><Button onClick={save}>Salvar</Button></DialogFooter>
+        </fieldset>
+        <DialogFooter><Button variant="outline" disabled={saving} onClick={() => setOpen(false)}>Cancelar</Button><Button disabled={saving} onClick={() => void save()}>{saving ? "Salvando…" : "Salvar"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

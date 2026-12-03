@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Plus, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,8 @@ import { deleteRow, insertRow, updateRow, useMutate, type EffectRow } from "@/li
 import { ADVERSE_DEFAULTS, CONFIDENCE, EFFECT_DIRECTIONS, EFFECT_PANELS, EFFECT_TAXONOMY, INFORMATION_TYPES } from "@/lib/domain";
 
 type Draft = Pick<EffectRow, "id" | "effect_name" | "category" | "intensity" | "direction" | "panel" | "information_type" | "source_text" | "confidence" | "notes" | "context">;
+const draftOf = (r: EffectRow): Draft => ({id:r.id,effect_name:r.effect_name,category:r.category,intensity:r.intensity,direction:r.direction,panel:r.panel,information_type:r.information_type,source_text:r.source_text,confidence:r.confidence,notes:r.notes,context:r.context});
+type Edit = { baseline: EffectRow; value: Draft };
 
 /** Editor de efeitos 0–100 com sliders. Usado na ficha (substância) e em exposições (dose). */
 export function EffectsEditor({ rows, target, adverse, title, description, defaultType = "referencia", allowedTypes }: {
@@ -16,11 +18,11 @@ export function EffectsEditor({ rows, target, adverse, title, description, defau
   title: string; description?: string; defaultType?: string; allowedTypes?: string[];
 }) {
   const mutate = useMutate();
-  const initial = useMemo(() => rows.map((r) => ({ ...r })), [rows]);
-  const [drafts, setDrafts] = useState<Draft[]>(initial);
-  useEffect(() => setDrafts(initial), [initial]);
+  const [edits, setEdits] = useState<Record<string,Edit>>({});
+  const drafts = rows.map(r => edits[r.id]?.value ?? draftOf(r));
+  const [saving,setSaving]=useState(false);
   const [custom, setCustom] = useState({ name: "", category: "" });
-  const dirtyIds = drafts.filter((d) => { const o = initial.find((x) => x.id === d.id); return o && JSON.stringify(o) !== JSON.stringify({ ...o, ...d }); }).map((d) => d.id);
+  const dirtyIds = drafts.filter(d => edits[d.id] && JSON.stringify(draftOf(edits[d.id]!.baseline)) !== JSON.stringify(d)).map(d => d.id);
   const types = INFORMATION_TYPES.filter((t) => !allowedTypes || allowedTypes.includes(t.value));
 
   const add = async (name: string, category: string) => {
@@ -34,18 +36,36 @@ export function EffectsEditor({ rows, target, adverse, title, description, defau
     } catch (e) { toast.error((e as Error).message); }
   };
   const saveAll = async () => {
+    if(saving)return;
+    const submitted=dirtyIds.map(id=>edits[id]!);
+    if(submitted.some(({value})=>!Number.isInteger(value.intensity)||value.intensity<0||value.intensity>100)){toast.error("As intensidades devem ser números inteiros entre 0 e 100.");return;}
+    setSaving(true);
+    let savedCount=0;
     try {
-      await mutate(async () => { for (const id of dirtyIds) { const d = drafts.find((x) => x.id === id)!; const { id: _id, ...patch } = d; await updateRow("substance_effects", id, patch); } });
-      toast.success(`${dirtyIds.length} efeito(s) salvo(s).`);
-    } catch (e) { toast.error((e as Error).message); }
+      for (const edit of submitted) {
+        const original=draftOf(edit.baseline);
+        const patch=Object.fromEntries(Object.entries(edit.value).filter(([key,next])=>key!=="id"&&JSON.stringify(next)!==JSON.stringify(original[key as keyof Draft])));
+        await mutate(()=>updateRow("substance_effects",edit.value.id,patch,edit.baseline.updated_at));
+        setEdits(old=>{const next={...old};delete next[edit.value.id];return next;});
+        savedCount++;
+      }
+      toast.success(`${savedCount} efeito(s) salvo(s).`);
+    } catch (e) { toast.error((savedCount?`${savedCount} efeito(s) salvo(s). Os demais rascunhos foram mantidos. `:"")+(e as Error).message); }
+    finally{setSaving(false);}
   };
-  const set = (id: string, patch: Partial<Draft>) => setDrafts((ds) => ds.map((d) => (d.id === id ? { ...d, ...patch } : d)));
+  const set = (id: string, patch: Partial<Draft>) => setEdits(old=>{
+    const baseline=old[id]?.baseline??rows.find(r=>r.id===id);
+    if(!baseline)return old;
+    return {...old,[id]:{baseline,value:{...(old[id]?.value??draftOf(baseline)),...patch}}};
+  });
+  const discard=(id:string)=>setEdits(old=>{const next={...old};delete next[id];return next;});
   const groups = types.map((t) => ({ type: t, items: drafts.filter((d) => d.information_type === t.value) })).filter((g) => g.items.length || g.type.value === defaultType);
   const quick = adverse ? { Adversos: ADVERSE_DEFAULTS } : EFFECT_TAXONOMY;
 
   return (
     <Section title={title} description={description ?? "0–100 = intensidade relativa do efeito documentado; não é benefício, segurança ou probabilidade."}
-      actions={<Button size="sm" disabled={!dirtyIds.length} onClick={saveAll}><Save />Salvar efeitos{dirtyIds.length ? ` (${dirtyIds.length})` : ""}</Button>}>
+      actions={<Button size="sm" disabled={!dirtyIds.length||saving} onClick={()=>void saveAll()}><Save />{saving?"Salvando…":"Salvar efeitos"}{dirtyIds.length ? ` (${dirtyIds.length})` : ""}</Button>}>
+      <fieldset disabled={saving}>
       {groups.map(({ type, items }) => (
         <div key={type.value} className="mb-5">
           <p className="eyebrow mb-2">{type.label}</p>
@@ -55,6 +75,8 @@ export function EffectsEditor({ rows, target, adverse, title, description, defau
                 <EffectSlider key={d.id} name={d.effect_name} category={d.category} value={d.intensity} onChange={(v) => set(d.id, { intensity: v })}
                   onRemove={() => mutate(() => deleteRow("substance_effects", d.id)).catch((e) => toast.error(e.message))}
                   meta={<>
+                    <label className="flex items-center gap-1">Intensidade<Input aria-label={"Valor numérico de "+d.effect_name} type="number" min={0} max={100} step={1} className="h-7 w-20" value={d.intensity} onChange={e=>{if(e.target.value!=="")set(d.id,{intensity:Number(e.target.value)});}}/> / 100</label>
+                    {edits[d.id]&&rows.find(r=>r.id===d.id)?.updated_at!==edits[d.id]!.baseline.updated_at&&<span role="status" className="w-full">Este efeito mudou em outra edição. <button className="underline" onClick={()=>discard(d.id)}>Descartar rascunho e recarregar</button></span>}
                     <select aria-label="Direção" className="h-6 rounded border border-input bg-card px-1 text-[11px]" value={d.direction} onChange={(e) => set(d.id, { direction: e.target.value })}>{EFFECT_DIRECTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
                     <select aria-label="Contexto" className="h-6 rounded border border-input bg-card px-1 text-[11px]" value={d.panel} onChange={(e) => set(d.id, { panel: e.target.value })}>{EFFECT_PANELS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
                     <select aria-label="Tipo de informação" className="h-6 rounded border border-input bg-card px-1 text-[11px]" value={d.information_type} onChange={(e) => set(d.id, { information_type: e.target.value })}>{types.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
@@ -85,6 +107,7 @@ export function EffectsEditor({ rows, target, adverse, title, description, defau
           <Button size="sm" variant="outline" onClick={() => { void add(custom.name, custom.category); setCustom({ name: "", category: "" }); }}><Plus />Adicionar</Button>
         </div>
       </div>
+      </fieldset>
     </Section>
   );
 }

@@ -42,7 +42,7 @@ it("troca mg/mL para mg/L e µg/L sem alterar a quantidade física cadastrada",a
 it("salva zero explícito no perfil da apresentação pelo modo simples",async()=>{
  const form={id:"oral",substance_id:"s",route:"Oral",label:"IR"} as FormulationRow;
  const profile={id:"profile",substance_id:"s",formulation_id:"oral"} as CurveRow;
- render(<FormulationProfilePanel form={form} curves={[profile]} mode="pd" simple ws={{effects:[],pdProfiles:[]} as unknown as Workspace}/>);
+ render(<FormulationProfilePanel form={form} curves={[profile]} mode="pd" simple ws={{effects:[],pdProfiles:[],pdTargets:[]} as unknown as Workspace}/>);
  fireEvent.change(screen.getByLabelText("Efeito"),{target:{value:"Alerta"}});
  fireEvent.change(screen.getByLabelText("Intensidade (0–100)"),{target:{value:"0"}});
  fireEvent.click(screen.getByRole("button",{name:"Adicionar efeito"}));

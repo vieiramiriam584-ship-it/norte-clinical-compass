@@ -11,6 +11,7 @@ import { useMedicationInventory } from "@/lib/db/medication-inventory";
 import { buildPatientNarrative } from "@/lib/engine/patient-context";
 import { evaluateClinicalHypotheses } from "@/lib/engine/clinical-hypotheses";
 import { summarizeClinicalTrends, clinicianMedicationObservations } from "@/lib/engine/longitudinal-checkins";
+import { observedCheckinText } from "@/lib/engine/checkin-narrative";
 
 export const Route = createFileRoute("/_authenticated/interpretacao-clinica")({
   head:()=>({meta:[{title:"Inteligência Clínica — Norte Clinical Sync"}]}),
@@ -38,7 +39,7 @@ function ClinicalIntelligence() {
     exposureInputs.map(e=>({id:e.id,at:e.at,name:e.name,dose:e.amount+" "+e.unit,route:e.route})),
     checks.map(c=>{
       const s=obj(c.scores),sl=obj(c.sleep);
-      return {id:c.id,at:c.at,origin:c.kind,text:[c.notes,String(sl.context??""),String(sl.confounders??"")].join(" "),
+      return {id:c.id,at:c.at,origin:c.kind,text:observedCheckinText(c),
         anxiety:number(s.ansiedade),energy:number(s.energia),sleepHours:number(sl.hours),
         sleepQuality:number(s.qualidade_sono),sleepLatencyMin:number(sl.latencyMinutes)};
     })
@@ -51,19 +52,29 @@ function ClinicalIntelligence() {
     <p className="text-sm text-muted-foreground">Este módulo gera hipóteses a partir de observações registradas e duração de tratamento; a <Link to="/inteligencia" className="underline">Inteligência Artificial</Link> é uma ferramenta separada para extrair dados de texto livre. Nenhuma inferência é diagnóstico ou atribuição causal automática.</p>
     <TreatmentCoursePanel ws={ws}/>
     <DiaryIntelligence key={patient.id}/>
-    <Section title="Evolução dos sintomas e do funcionamento" description="Diferenças descritivas entre o basal ao acordar e até sete observações posteriores. Pontuações maiores significam maior intensidade do atributo.">
+    <Section title="Evolução ao despertar" description="Comparação entre o primeiro basal e até sete basais posteriores. Registros livres ficam em uma comparação separada. Pontuações maiores significam maior intensidade do atributo.">
       {!analysis.baseline&&<p className="text-sm">Ainda não há linha basal. Registre um <Link to="/diario" className="underline">check-in basal no diário</Link> para habilitar comparação.</p>}
-      {analysis.baseline&&<p className="text-sm">Linha basal registrada em {new Date(analysis.baseline.at).toLocaleString("pt-BR")} · {analysis.followups.length} check-in(s) após o basal.</p>}
+      {analysis.baseline&&<p className="text-sm">Linha basal registrada em {new Date(analysis.baseline.at).toLocaleString("pt-BR")} · {analysis.followups.length} basal(is) posteriores.</p>}
       {analysis.baseline&&!analysis.trends.length&&<p className="mt-2 text-sm text-muted-foreground">Nenhum indicador comparável foi preenchido antes e depois do basal.</p>}
       <div className="mt-3 grid gap-3 md:grid-cols-2">{analysis.trends.map(t=><article key={t.key} className="rounded-lg border border-border p-3">
         <div className="flex items-center justify-between gap-2 text-sm"><strong>{t.label}</strong>
-          <Badge variant={t.direction==="piora"?"destructive":"outline"}>{t.key==="horas_sono"?"variação":t.direction}</Badge>
+          <Badge variant="outline">{t.key==="horas_sono"?"variação":t.delta===0?"sem variação numérica":t.direction+" numérica"}</Badge>
         </div>
         <div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>Basal: {t.baseline}{t.key==="horas_sono"?" h":"/100"}</span><span>Atual: {t.current}{t.key==="horas_sono"?" h":"/100"} · Δ {t.delta>0?"+":""}{t.delta}</span></div>
         {t.key!=="horas_sono"&&<div className="relative mt-1 h-2 overflow-hidden rounded bg-muted"><div className="h-full rounded bg-primary" style={{width:pct(t.current)+"%"}}/></div>}
         <p className="mt-2 text-xs">{t.comparison}</p><p className="text-xs text-muted-foreground">{t.caveat}</p>
       </article>)}</div>
       <p className="mt-3 text-xs text-muted-foreground">{analysis.limitations.join(" ")}</p>
+    </Section>
+    <Section title="Mudanças nos registros livres" description="Cada registro livre é comparado ao último basal anterior, quando há escalas preenchidas em ambos e intervalo de até 24 h. A janela organiza a leitura e não confirma o mesmo período de vigília.">
+      {!analysis.momentComparisons.length&&<p className="text-sm text-muted-foreground">Ainda não há um registro livre com basal próximo e indicadores em comum. Respostas ausentes continuam sem avaliação.</p>}
+      <div className="space-y-3">{analysis.momentComparisons.slice().reverse().map(comparison=><article key={comparison.checkin.id} className="rounded-lg border border-border p-3 text-sm">
+        <strong>{new Date(comparison.checkin.at).toLocaleString("pt-BR")} · registro livre</strong>
+        <p className="text-xs text-muted-foreground">Basal de referência: {new Date(comparison.baseline.at).toLocaleString("pt-BR")} · intervalo {comparison.elapsedHours} h</p>
+        <div className="mt-2 flex flex-wrap gap-2">{comparison.trends.map(t=><Badge key={t.key} variant="outline">{t.label}: {t.baseline} → {t.current}/100 · Δ {t.delta>0?"+":""}{t.delta}</Badge>)}</div>
+        {observedCheckinText(comparison.checkin)&&<p className="mt-2 whitespace-pre-wrap">{observedCheckinText(comparison.checkin)}</p>}
+        <p className="mt-2 text-xs text-muted-foreground">{comparison.trends[0]?.caveat}</p>
+      </article>)}</div>
     </Section>
     <Section title="Hipóteses clínicas por observação" description="Só são formuladas quando há queixa ou achado documentado. O sistema relaciona temporalidade e mecanismos plausíveis, sem confirmar causalidade.">
       {!hypotheses.length&&<p className="text-sm text-muted-foreground">Sem hipóteses temporais específicas com os dados atuais. Isso não confirma ausência de efeitos.</p>}
