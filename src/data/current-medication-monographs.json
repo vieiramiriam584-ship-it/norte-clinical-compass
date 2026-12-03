@@ -70,6 +70,14 @@
           "foodEffect": "Conferir rótulo da apresentação; a alimentação pode modificar a velocidade de absorção.",
           "manipulationCautions": "Não utilizar via intranasal; esta opção no app é exclusivamente documental.",
           "source": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c0bf0835-6a2f-4067-a158-8b86c4b0668a"
+        },
+        {
+          "label": "Comprimido IR · registro intranasal",
+          "route": "Intranasal",
+          "releaseType": "Imediata (IR)",
+          "presentation": "Comprimido IR (intranasal)",
+          "absorptionNotes": "Há dados humanos de efeitos subjetivos e fisiológicos por esta via. A cinética do comprimido oral não parametriza esta exposição.",
+          "source": "https://pubmed.ncbi.nlm.nih.gov/12927656/"
         }
       ],
       "curves": [
@@ -160,6 +168,20 @@
           "organization": "Frontiers in Psychiatry",
           "study_type": "Revisão sistemática",
           "limitations": "Dados heterogêneos sobre usos não aprovados."
+        },
+        {
+          "title": "Stoops et al. · metilfenidato intranasal em humanos",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/12927656/",
+          "organization": "Drug and Alcohol Dependence",
+          "study_type": "Estudo humano experimental",
+          "limitations": "Desfechos subjetivos e fisiológicos; não fornece uma curva plasmática individual."
+        },
+        {
+          "title": "Erowid · acervo de experiências com metilfenidato",
+          "url": "https://www.erowid.org/pharms/methylphenidate/",
+          "organization": "Erowid",
+          "study_type": "Relatos comunitários",
+          "limitations": "Relatos sem controle de formulação, dose ou seleção dos participantes."
         }
       ],
       "advanced": {

@@ -22,6 +22,7 @@ describe("current medication monographs for recording only",()=>{
  it("records methylphenidate intranasal exposures without pretending oral PK estimates apply",()=>{
   const methyl=data.find(x=>x.name==="Metilfenidato IR")!;
   expect(methyl.routes).toContain("Intranasal");
+  expect(methyl.formulations.some(f=>f.route==="Intranasal" && f.source.includes("12927656"))).toBe(true);
   expect(methyl.routes).toContain("Oral");
   expect(methyl.curves.filter(x=>x.route==="Intranasal")).toHaveLength(0);
   expect(methyl.pk.find(x=>x.route==="Intranasal")?.value_text).toMatch(/não estimável/i);

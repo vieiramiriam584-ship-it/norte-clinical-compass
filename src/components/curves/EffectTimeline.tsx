@@ -45,6 +45,7 @@ function WindowTrace({w,minutes,base,top,color}:{w:EffectWindow;minutes:(m:numbe
     const [a,b]=w.onsetRange.map(minutes), [c,e]=w.endRange.map(minutes);
     const y=(top+base)/2;
     return <g data-clinical-interval="true"><title>{w.detail}</title>
+      <rect x={a} y={y-6} width={Math.max(0,e-a)} height="12" rx="4" fill={color} opacity=".18"/>
       <line x1={a} x2={e} y1={y} y2={y} {...stroke} strokeWidth="2" strokeDasharray="3 4"/>
       <line x1={b} x2={c} y1={y} y2={y} {...stroke} strokeWidth="3"/>
       {[a,e].map((x,i)=><line key={i} x1={x} x2={x} y1={y-5} y2={y+5} {...stroke} strokeWidth="1.5"/>)}
@@ -71,17 +72,24 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
   const [hover,setHover]=useState<number|null>(null),[localPin,setPinned]=useState<number|null>(null);
   const pinned=selectedTime===undefined?localPin:selectedTime;
   const [hidden,setHidden]=useState<string[]>([]),[isolated,setIsolated]=useState("");
-  const [separate,setSeparate]=useState(false);
+  const [separate,setSeparate]=useState(true);
   const [endpoint,setEndpoint]=useState<Record<string,string>>({});
   const [viewMode,setViewMode]=useState<"curvas"|"faixas">("faixas");
   const groups=[...new Map(doses.map(d=>[keyOf(d),d])).values()];
   const labels=(d:EffectDose)=>{
     const chosen=d.windows.find(w=>w.label===endpoint[keyOf(d)]);
     if(chosen && (viewMode==="curvas"||!chosen.schematic))return chosen;
-    return viewMode==="curvas" ? d.windows.find(w=>w.schematic)??d.windows[0] : d.windows.find(w=>w.onsetRange||w.observedAt)??d.windows.find(w=>!w.schematic)??d.windows.find(w=>w.schematic?.provenance==="perfil_cadastrado");
+    if(viewMode==="curvas")return d.windows.find(w=>w.schematic)??d.windows[0];
+    const reference=d.windows.find(w=>w.onsetRange||w.observedAt);
+    const phases=d.windows.find(w=>w.schematic?.provenance==="perfil_cadastrado" && !durationDiscrepancy(w,reference));
+    return phases??reference??d.windows.find(w=>!w.schematic);
   };
   const shown=doses.filter(d=>!hidden.includes(keyOf(d))&&(!isolated||isolated===d.id));
-  const fit=timelineFit(shown,isolated&&shown.length?shown[0].at:anchor,labels), range=manual??fit;
+  const fit=timelineFit(shown,isolated&&shown.length?shown[0].at:anchor,labels);
+  const recent = shown.filter(d=>d.at>=anchor-24*60*MIN && d.at<=anchor);
+  const clinicalFit = fit.end-fit.start>24*60*MIN && recent.length && !isolated && viewMode==="faixas"
+    ? fitTimes(recent.flatMap(d=>[d.at, Math.min(anchor+8*60*MIN,d.at+(labels(d)?lastEffectMinute(labels(d)!):0)*MIN)]),anchor) : fit;
+  const range=manual??clinicalFit;
   const shownKeys=groups.filter(g=>shown.some(d=>keyOf(d)===keyOf(g))).map(keyOf);
   const cursor=hover??pinned??anchor;
   const n=shownKeys.length;
@@ -91,7 +99,7 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
   const pick=(t:number)=>{setPinned(t);setHover(null);select(t);};
   return <section aria-label="Linha do tempo dos efeitos" className="mt-4 min-w-0 space-y-3 rounded-xl border bg-card p-3 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-2">
-      <div><h2 className="text-xl font-semibold">Linha do tempo dos efeitos</h2><p className="mt-1 text-xs text-muted-foreground">{viewMode==="curvas"?"Traços pontilhados: formatos visuais ilustrativos, NÃO evolução PK/PD prevista nem percentuais medidos. Outros medicamentos mantêm faixas clínicas quando não há desenho.":"A largura indica o tempo após a tomada. As extremidades pontilhadas mostram a variação de início e término. Um traço horizontal indica duração; a intensidade do efeito pode variar nesse intervalo."} As alturas organizam a visualização.</p></div>
+      <div><h2 className="text-xl font-semibold">Linha do tempo dos efeitos</h2><p className="mt-1 text-xs text-muted-foreground">{viewMode==="curvas"?"Traços pontilhados: formatos visuais ilustrativos, NÃO evolução PK/PD prevista nem percentuais medidos. Outros medicamentos mantêm faixas clínicas quando não há desenho.":"Curvas mostram as fases cadastradas compatíveis. Faixas mostram os intervalos de referência quando a intensidade fica indeterminada."} As alturas organizam a visualização.</p></div>
       <div className="flex flex-wrap gap-2">
       <button type="button" aria-pressed={viewMode==="curvas"} className="rounded border px-2 py-1.5 text-xs" onClick={()=>{setViewMode(viewMode==="curvas"?"faixas":"curvas");setEndpoint({});setManual(null);setHover(null);}}>
         {viewMode==="curvas"?"Exibir faixas clínicas":"Exibir curvas visuais"}</button>
@@ -111,10 +119,11 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
           {[0,.25,.5,.75,1].map(f=><line key={f} x1={1000*f} x2={1000*f} y2={height} stroke="var(--border)" strokeDasharray="2 4" vectorEffect="non-scaling-stroke"/>)}
           {shownKeys.map((k,i)=>{
             const group=shown.filter(d=>keyOf(d)===k),color=group[0].color;
-            const base=separate?28+(i+1)*(height-36)/n:height-14-i*3;
+            const base=separate?20+(i+1)*(height-36)/n:height-14-i*3;
             const top=separate?base-(height-36)/n*.72:23+i*(height*.47)/Math.max(1,n-1);
             const row=base-(base-top)*.5;
             return <g key={k} data-medication={group[0].name}>
+              {separate&&<text x="8" y={top-3} fill={color} fontSize="12">{group[0].name}</text>}
               {separate&&<line x2="1000" y1={base+3} y2={base+3} stroke="var(--border)" vectorEffect="non-scaling-stroke"/>}
               {group.map(d=>{
                 const w=labels(d);

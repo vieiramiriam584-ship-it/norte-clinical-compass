@@ -70,9 +70,9 @@ with sync_playwright() as pw:
         assert page.locator("g[data-dose]").count()==1
         assert page.locator("g[data-dose]").first.get_attribute("data-dose")=="s4"
         page.get_by_role("combobox",name="Tomada",exact=True).select_option("")
-        page.get_by_role("button",name="Separar medicamentos").click()
-        assert page.locator("g[data-dose]").count()==6
         page.get_by_role("button",name="Sobrepor medicamentos").click()
+        assert page.locator("g[data-dose]").count()==6
+        page.get_by_role("button",name="Separar medicamentos").click()
         assert not errors,errors
         page.evaluate("window.scrollTo(0,0)")
         page.screenshot(path=str(output / ("mobile.png" if mobile else "desktop.png")))

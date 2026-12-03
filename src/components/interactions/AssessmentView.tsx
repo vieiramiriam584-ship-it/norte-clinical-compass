@@ -1,4 +1,5 @@
-import { PairReview } from "./PairReview";
+import {PairStudy} from "./PairStudy";
+import { ConfirmedInterpretation, PairReview } from "./PairReview";
 import type { AssessmentRow } from "@/lib/db/workspace";
 import { Badge } from "@/components/ui/badge";
 import { EmergencyBanner, Section, SeverityBadge } from "@/components/kit";
@@ -35,7 +36,7 @@ export function AssessmentView({ res, review }: { res: AssessmentResult; review?
         <p className="text-sm">{r.statement}</p><p className="mt-2 text-xs text-muted-foreground">Intervalos registrados: {r.intervalsMin.join(' / ')} min. Quantidades por via não equivalem à biodisponibilidade sistêmica.</p>
       </Section>)}
       {res.emergency.length > 0 && <EmergencyBanner items={res.emergency} />}
-      <Section title="Resumo" actions={<SeverityBadge severity={res.maxSeverity} />} description={`Referência: ${fmtDateTime(new Date(res.referenceTime).toISOString())} · motor ${res.engineVersion}`}>
+      <Section title="Resumo" actions={res.maxSeverity==="evidencia_insuficiente"?<Badge variant="outline">Gravidade do par não quantificada</Badge>:<SeverityBadge severity={res.maxSeverity} />} description={`Referência: ${fmtDateTime(new Date(res.referenceTime).toISOString())} · motor ${res.engineVersion}`}>
         <div className="grid gap-4 md:grid-cols-2">
           <div><p className="eyebrow mb-1">Risco potencial (regras e mecanismos)</p>{res.potentialRisks.length ? <ul className="list-disc space-y-0.5 pl-5 text-sm">{res.potentialRisks.map((x) => <li key={x}>{x}</li>)}</ul> : <p className="text-sm text-muted-foreground">Nenhum risco documentado nas regras cadastradas.</p>}</div>
           <div><p className="eyebrow mb-1">Achados observados (registros reais — associação temporal, não causalidade)</p>{res.observed.length ? <ul className="list-disc space-y-0.5 pl-5 text-sm">{res.observed.map((x) => <li key={x}>{x}</li>)}</ul> : <p className="text-sm text-muted-foreground">Nenhum sinal vital ou sintoma registrado na janela.</p>}</div>
@@ -65,7 +66,8 @@ export function AssessmentView({ res, review }: { res: AssessmentResult; review?
           const b=res.participants.filter(x=>x.substance.id===pair.b);
           return <article key={pair.canonicalKey} className="rounded-md border border-border p-3">
             <h3 className="text-sm font-semibold">{pair.labelA} + {pair.labelB}</h3>
-            {review && <PairReview key={[review.patientId,...pair.exposuresA,...pair.exposuresB].join(":")} findingKey={pair.canonicalKey} title={pair.labelA+" + "+pair.labelB} exposures={[...pair.exposuresA,...pair.exposuresB]} original={pair} {...review} time={res.referenceTime} version={res.engineVersion}/> }
+            {review && <ConfirmedInterpretation {...review} findingKey={pair.canonicalKey} exposures={[...pair.exposuresA,...pair.exposuresB]}/>}<PairStudy a={pair.labelA} b={pair.labelB}/>
+            {review && <PairReview key={[review.patientId,...pair.exposuresA,...pair.exposuresB].join(":")} findingKey={pair.canonicalKey} title={pair.labelA+" + "+pair.labelB} exposures={[...pair.exposuresA,...pair.exposuresB]} original={pair} context={[pair.evidence,pair.temporal.status,"menor intervalo "+pair.temporal.intervalMin+" min",...pair.rules.map(r=>r.type+" · "+r.evidenceQuality),...pair.mechanisms,...pair.opposing].join(" · ")} {...review} time={res.referenceTime} version={res.engineVersion}/> }
             <p className="mt-1 text-xs text-muted-foreground">Menor intervalo entre administrações registrado: {Math.round(pair.temporal.intervalMin)} min · {pair.temporal.status}. A coincidência temporal não estima exposição sistêmica nem risco absoluto.</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">{[a,b].map((group,i)=><div key={i} className="rounded border border-border/50 p-2">
               {group.map(x=><div key={x.key} className="mb-1 text-xs">

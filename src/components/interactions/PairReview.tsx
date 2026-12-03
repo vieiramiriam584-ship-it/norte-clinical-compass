@@ -12,8 +12,26 @@ export function splitExplanation(text: string) {
     : { conclusion:text.trim(), reason:"" };
 }
 
-export function PairReview({findingKey, title, exposures, original, patientId, assessments, time, version}:{
-  findingKey:string; title:string; exposures:string[]; original:unknown; patientId:string; assessments:AssessmentRow[]; time:number; version:string;
+export function pairReviewHistory(assessments:AssessmentRow[],patientId:string,findingKey:string,exposures:string[]) {
+  const doseIds=[...new Set(exposures)].sort();
+  return assessments.filter(a=>{
+    const s=a.snapshot;
+    return s && typeof s==="object" && !Array.isArray(s) && s.patient_id===patientId &&
+      s.review_pair===findingKey && [...a.dose_entry_ids].sort().join(",")===doseIds.join(",");
+  }).sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id));
+}
+
+export function ConfirmedInterpretation({assessments,patientId,findingKey,exposures}:{assessments:AssessmentRow[];patientId:string;findingKey:string;exposures:string[]}) {
+  const last=pairReviewHistory(assessments,patientId,findingKey,exposures)[0];
+  if(!last)return null;
+  const details=last.findings;
+  if(details && typeof details==="object" && !Array.isArray(details) && details.restored===true)return null;
+  return <div className="my-2 rounded-md border-l-2 border-primary bg-muted p-2"><strong>Interpretação clínica confirmada</strong><p>{last.note}</p>
+    <small>Para estas administrações · {fmtDateTime(last.reference_time??last.created_at)}</small></div>;
+}
+
+export function PairReview({findingKey, title, exposures, original, context, patientId, assessments, time, version}:{
+  findingKey:string; title:string; exposures:string[]; original:unknown; context?:string; patientId:string; assessments:AssessmentRow[]; time:number; version:string;
 }) {
   const mutate = useMutate();
   const prepare = useServerFn(prepareInteractionReview);
@@ -24,16 +42,12 @@ export function PairReview({findingKey, title, exposures, original, patientId, a
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const doseIds = [...new Set(exposures)].sort();
-  const history = assessments.filter(a=>{
-    const s=a.snapshot;
-    return s && typeof s==="object" && !Array.isArray(s) && s.patient_id===patientId &&
-      s.review_pair===findingKey && [...a.dose_entry_ids].sort().join(",")===doseIds.join(",");
-  }).sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id));
+  const history = pairReviewHistory(assessments, patientId, findingKey, doseIds);
   const last=history[0];
   async function interpret() {
     setBusy(true);setError("");
     try {
-      const response=await prepare({data:{text:input}});
+      const response=await prepare({data:{text:input,context:[title,context].filter(Boolean).join(" · ").slice(0,1600)}});
       if(!response.ok)throw new Error();
       setDraft(response.draft);
     }catch{
@@ -65,7 +79,7 @@ export function PairReview({findingKey, title, exposures, original, patientId, a
         onChange={e=>{setInput(e.target.value);setDraft(null);}}/></label>
       <Button size="sm" variant="secondary" disabled={!input.trim()||busy} onClick={()=>setDraft(splitExplanation(input))}>Organizar localmente</Button>
       <Button size="sm" variant="outline" disabled={!input.trim()||busy} onClick={interpret}>Interpretar com IA</Button>
-      <small>A IA recebe apenas o texto digitado neste campo. Omita identificadores do paciente.</small>
+      <small>A IA recebe o texto digitado, o nome do par e a síntese automática. Omita identificadores do paciente.</small>
       {draft&&<><label>Interpretação clínica<textarea className="block w-full rounded border bg-background p-2" value={draft.conclusion} onChange={e=>setDraft({...draft,conclusion:e.target.value})}/></label>
         <label>Justificativa<textarea className="block w-full rounded border bg-background p-2" value={draft.reason} onChange={e=>setDraft({...draft,reason:e.target.value})}/></label>
         <Button disabled={busy||!draft.conclusion.trim()} onClick={()=>save()}>Confirmar revisão destas administrações</Button></>}

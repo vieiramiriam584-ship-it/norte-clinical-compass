@@ -1,3 +1,4 @@
+import { InteractionOverview } from "@/components/interactions/InteractionOverview";
 import { DoseCurveOverview } from "@/components/curves/DoseCurveOverview";
 import { ProductExposure } from "@/components/curves/ProductExposure";
 import { PlotSurface, TimeControls } from "@/components/curves/TimeNavigation";
@@ -46,12 +47,13 @@ const fmtTick = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-d
 
 export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: string;simpleLanding?:boolean } = {}) {
   const { ws, accountWs, patient, data, isLoading } = useApp();
+  const [allDoses,setAllDoses]=useState(true);
   const [advanced,setAdvanced]=useState(false);
   const [overlay,setOverlay]=useState(false);
   const [expanded,setExpanded]=useState(false);
   useEffect(()=>{if(!expanded)return;const exit=(e:KeyboardEvent)=>{if(e.key==="Escape")setExpanded(false);};window.addEventListener("keydown",exit);return ()=>window.removeEventListener("keydown",exit);},[expanded]);
   const [hours, setHours] = useState(24);
-  const [windowMode,setWindowModeState]=useState<CurveWindowMode>("residual");
+  const [windowMode,setWindowModeState]=useState<CurveWindowMode>(simpleLanding?"evolucao":"residual");
   const [explored,setExplored]=useState<TimeRange|null>(null);
   const [showProduct,setShowProduct]=useState(false);
   function setWindowMode(mode:CurveWindowMode) { setExplored(null); setWindowModeState(mode); }
@@ -203,7 +205,7 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
     const r: Record<string, number | number[]> = { t };
     for (const s of [...visiblePk,...visibleAggregates]) {
       r[s.key]=+pkValueAt(s,data,t).toFixed(4);
-      if(overlay || showAdvancedCharts) r[`${s.key}:band`]=[+pkValueAt(s,data,t,"low").toFixed(4),+pkValueAt(s,data,t,"high").toFixed(4)];
+      if(overlay || showAdvancedCharts || (simpleLanding && allDoses)) r[`${s.key}:band`]=[+pkValueAt(s,data,t,"low").toFixed(4),+pkValueAt(s,data,t,"high").toFixed(4)];
     }
     for (const a of approximations) r[a.key]=relativeCurveAt(a.est.profile,(t-a.est.startMs)/60_000);
     for (const m of visiblePd) {
@@ -214,7 +216,7 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
       r[layer.key]=+Math.max(...layer.group.map(m=>pdValueAt(m,t)/m.intensity)).toFixed(4);
     }
     return r;
-  }), [times, visiblePk, visibleAggregates, visiblePd, data, approximations,overlay,showAdvancedCharts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [times, visiblePk, visibleAggregates, visiblePd, data, approximations,overlay,showAdvancedCharts,simpleLanding,allDoses]); // eslint-disable-line react-hooks/exhaustive-deps
   const relativeYMax=mode==="pd"?1:rows.reduce((largest,r)=>
     visibleAggregates.reduce((peak,layer)=>Math.max(peak,Number(r[layer.key]??0)),largest),1);
   const chartYMax=Math.ceil(relativeYMax*4)/4;
@@ -295,6 +297,40 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
   const symLines = symptoms.map((s) => <ReferenceLine key={s.id} x={Date.parse(s.at)} stroke="var(--sev-moderate)" strokeOpacity={0.6} />);
 
   if (isLoading) return <LoadingBlock />;
+  const combinedChart = (
+<PlotSurface label="Horário da exposição sobreposta" range={range} fit={fullPkFit} onView={navigatePk} cursor={cursorMs}
+            onPick={setCursorValue} insetLeft={58} insetRight={16} className={(expanded?"h-[55vh]":"h-72 sm:h-96")+" curve-plot w-full rounded-xl border"}>
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={rows} margin={{left:14,right:16,top:14,bottom:16}}>
+                <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
+                <XAxis dataKey="t" type="number" scale="time" domain={[startMs,endMs]} allowDataOverflow ticks={Array.from({length:5},(_,i)=>startMs+(endMs-startMs)*i/4)} tickFormatter={fmtTick} minTickGap={42} tick={{fontSize:10}} height={34} />
+                <YAxis yAxisId="pk" domain={[0,chartYMax]} tick={{fontSize:10}} width={44} tickFormatter={v=>String(Math.round(Number(v)*100))} label={{value:"índice relativo",angle:-90,position:"insideLeft",fontSize:10}} />
+                <YAxis yAxisId="pd" orientation="right" domain={[0,100]} hide />
+                <Tooltip content={({active,label})=>{
+                  const t=Number(label);
+                  if(!active||!Number.isFinite(t))return null;
+                  return <div className="max-h-64 max-w-[65vw] overflow-auto rounded border bg-background p-2 text-xs">
+                    <strong>{fmtTick(t)}</strong>{lanes.map(l=><div key={l.id}><strong>{l.name}</strong>{l.describe(t).map((v,i)=><p key={i}>{v}</p>)}</div>)}
+                  </div>;
+                }}/>
+                {(mode==="pk" || mode==="ambos") && visiblePk.flatMap(s=>[
+                  <Area key={s.key+":band"} yAxisId="pk" dataKey={s.key+":band"} stroke="none" fill={colorForSeries(s)} fillOpacity={0.11} isAnimationActive={false} legendType="none"/>,
+                  <Line key={s.key} yAxisId="pk" dataKey={s.key} name={s.label} stroke={colorForSeries(s)} strokeWidth={2.6} dot={false} isAnimationActive={false}/>,
+                ])}
+                {(mode==="pk" || mode==="ambos") && visibleAggregates.map(s=><Line key={s.key} yAxisId="pk" dataKey={s.key}
+                  name={s.label} stroke={colorBySubstance(s.substanceId)} strokeWidth={3.4} strokeDasharray="11 3"
+                  dot={false} isAnimationActive={false}/>)}
+                {mode!=="pd" && approximations.map(a=><Line key={a.key} yAxisId="pk" dataKey={a.key} name={a.est.substance.name+" · proxy PK ilustrativo"} stroke={colorBySubstance(a.est.substance.id)} strokeDasharray="8 4" dot={false} isAnimationActive={false}/>)}
+                {(mode==="pd" || mode==="ambos") && visiblePd.map(m=><Line key={m.key} yAxisId="pk" dataKey={m.key+":relative"} name={m.effect+" · "+m.substanceName} stroke={colorBySubstance(m.substanceId)} strokeWidth={1.5} strokeOpacity={0.68} strokeDasharray="4 4" dot={false} isAnimationActive={false}/>)}
+                {(mode==="pd" || mode==="ambos") && continuity.map(layer=><Line key={layer.key} yAxisId="pk"
+                  dataKey={layer.key} name={layer.label} stroke={colorBySubstance(layer.substanceId)}
+                  strokeWidth={3.2} strokeDasharray="8 3" dot={false} isAnimationActive={false}/>)}
+                {keysBySubstance.map(key=><Scatter tooltipType="none" key={"events:"+key} yAxisId="pk" name={"Registro · "+(doses.find(d=>keyOf(d)===key)?.substance_name||key)} data={visibleDoses.filter(d=>keyOf(d)===key).map(d=>({t:Date.parse(d.at),level:0.035}))} dataKey="level" fill={colorBySubstance(key)}/>)}
+                {cursorLines.map((l) => cloneElement(l, { yAxisId: "pk" }))}
+              </ComposedChart>
+            </ResponsiveContainer>
+          </PlotSurface>
+  );
   return (
     <div>
       <PageHeader eyebrow="Motor PK/PD" title={sessionId ? (ws.journal.find(j=>j.id===sessionId)?.title || "Sessão") : "Curvas e interações"} description={sessionId ? "Gráfico, exposições, fases, observações e interações da sessão selecionada." : "Exposições registradas com fases farmacocinéticas estimadas e avaliação contextual no cursor."} />
@@ -307,13 +343,27 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
         <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setWindowMode("evolucao"); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>}
       {simpleLanding && <>
-        {!advanced && <DoseCurveOverview items={[...doses].reverse().map(d=>{
+        {!advanced && <div className="my-3 flex flex-wrap gap-2" aria-label="Visualização das curvas">
+          <Button aria-pressed={allDoses} variant={allDoses?"default":"outline"} onClick={()=>setAllDoses(true)}>Todas juntas</Button>
+          <Button aria-pressed={!allDoses} variant={!allDoses?"default":"outline"} onClick={()=>setAllDoses(false)}>Por tomada</Button>
+        </div>}
+        {!advanced && allDoses && <Section title="Sobreposição das tomadas" description="Cada cor identifica uma substância. Toque no gráfico para analisar as interações naquele horário.">
+          {doses.length ? <>
+            <TimeControls range={range} fit={fullPkFit} onView={navigatePk} now={now}/>
+            {combinedChart}
+            <div className="mt-2 flex flex-wrap gap-3 text-xs">{lanes.map(l=><span key={l.id}><i className="mr-1 inline-block h-2 w-2 rounded-full" style={{background:l.color}}/>{l.name} · {l.administrations.length} tomada(s){l.lines.length?"":" · apenas registro"}</span>)}</div>
+            <p className="mt-2 text-xs text-muted-foreground">100% é o pico relativo de cada perfil. O traço pontilhado indica aproximação. A soma só aparece quando o modelo admite superposição.</p>
+            {cursorValue!==null&&<Button size="sm" variant="ghost" onClick={()=>setCursorValue(null)}>Voltar ao horário de referência</Button>}
+          </> : <p>Nenhuma tomada neste período.</p>}
+        </Section>}
+        {!advanced && !allDoses && <DoseCurveOverview items={[...doses].reverse().map(d=>{
           const log=data.logs.find(l=>l.id===d.id),sub=data.substances.find(s=>s.id===log?.substanceId);
           return {id:d.id,at:Date.parse(d.at),label:[d.substance_name,d.is_unknown_dose?"":d.amount+" "+d.unit,fmtTick(Date.parse(d.at))].filter(Boolean).join(" · "),
             color:colorBySubstance(keyOf(d)),profile:doseCurves.get(d.id)?.profile??approximations.find(a=>a.id===d.id)?.est.profile??null,
             windows:log&&sub?effectWindows(log,sub,doseEffects.filter(m=>m.doseId===d.id)):[]};
         })}/>}
-        <Button variant="outline" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>{advanced?"Voltar à curva por tomada":"Comparar tomadas e ver análise avançada"}</Button>
+        {!advanced && <InteractionOverview result={assessment} patientId={patient?.id} assessments={ws.assessments}/>}
+        <Button variant="outline" aria-expanded={advanced} onClick={()=>{if(advanced)setMode("pk");setAdvanced(!advanced);}}>{advanced?"Voltar à visão geral":"Abrir análise avançada"}</Button>
       </>}
       {(!simpleLanding||advanced) && <>
       <div className={expanded?"fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8":""}>
@@ -347,38 +397,7 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
             <span className="text-xs text-muted-foreground">Arraste para percorrer. Amplie com a roda do mouse ou a pinça.</span>
           </div>
           {!overlay ? <MedicationLanes lanes={lanes} rows={rows} start={startMs} end={endMs} now={now} cursor={cursorMs} onView={navigatePk} fit={fullPkFit} onSelect={setCursorValue}/> :
-          <PlotSurface label="Horário da exposição sobreposta" range={range} fit={fullPkFit} onView={navigatePk} cursor={cursorMs}
-            onPick={setCursorValue} insetLeft={58} insetRight={16} className={(expanded?"h-[55vh]":"h-72 sm:h-96")+" curve-plot w-full rounded-xl border"}>
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={rows} margin={{left:14,right:16,top:14,bottom:16}}>
-                <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
-                <XAxis dataKey="t" type="number" scale="time" domain={[startMs,endMs]} allowDataOverflow tickCount={7} tickFormatter={fmtTick} minTickGap={42} tick={{fontSize:10}} height={34} />
-                <YAxis yAxisId="pk" domain={[0,chartYMax]} tick={{fontSize:10}} width={44} tickFormatter={v=>String(Math.round(Number(v)*100))} label={{value:"índice relativo",angle:-90,position:"insideLeft",fontSize:10}} />
-                <YAxis yAxisId="pd" orientation="right" domain={[0,100]} hide />
-                <Tooltip content={({active,label})=>{
-                  const t=Number(label);
-                  if(!active||!Number.isFinite(t))return null;
-                  return <div className="max-h-64 max-w-[65vw] overflow-auto rounded border bg-background p-2 text-xs">
-                    <strong>{fmtTick(t)}</strong>{lanes.map(l=><div key={l.id}><strong>{l.name}</strong>{l.describe(t).map((v,i)=><p key={i}>{v}</p>)}</div>)}
-                  </div>;
-                }}/>
-                {(mode==="pk" || mode==="ambos") && visiblePk.flatMap(s=>[
-                  <Area key={s.key+":band"} yAxisId="pk" dataKey={s.key+":band"} stroke="none" fill={colorForSeries(s)} fillOpacity={0.11} isAnimationActive={false} legendType="none"/>,
-                  <Line key={s.key} yAxisId="pk" dataKey={s.key} name={s.label} stroke={colorForSeries(s)} strokeWidth={2.6} dot={false} isAnimationActive={false}/>,
-                ])}
-                {(mode==="pk" || mode==="ambos") && visibleAggregates.map(s=><Line key={s.key} yAxisId="pk" dataKey={s.key}
-                  name={s.label} stroke={colorBySubstance(s.substanceId)} strokeWidth={3.4} strokeDasharray="11 3"
-                  dot={false} isAnimationActive={false}/>)}
-                {mode!=="pd" && approximations.map(a=><Line key={a.key} yAxisId="pk" dataKey={a.key} name={a.est.substance.name+" · proxy PK ilustrativo"} stroke={colorBySubstance(a.est.substance.id)} strokeDasharray="8 4" dot={false} isAnimationActive={false}/>)}
-                {(mode==="pd" || mode==="ambos") && visiblePd.map(m=><Line key={m.key} yAxisId="pk" dataKey={m.key+":relative"} name={m.effect+" · "+m.substanceName} stroke={colorBySubstance(m.substanceId)} strokeWidth={1.5} strokeOpacity={0.68} strokeDasharray="4 4" dot={false} isAnimationActive={false}/>)}
-                {(mode==="pd" || mode==="ambos") && continuity.map(layer=><Line key={layer.key} yAxisId="pk"
-                  dataKey={layer.key} name={layer.label} stroke={colorBySubstance(layer.substanceId)}
-                  strokeWidth={3.2} strokeDasharray="8 3" dot={false} isAnimationActive={false}/>)}
-                {keysBySubstance.map(key=><Scatter tooltipType="none" key={"events:"+key} yAxisId="pk" name={"Registro · "+(doses.find(d=>keyOf(d)===key)?.substance_name||key)} data={visibleDoses.filter(d=>keyOf(d)===key).map(d=>({t:Date.parse(d.at),level:0.035}))} dataKey="level" fill={colorBySubstance(key)}/>)}
-                {cursorLines.map((l) => cloneElement(l, { yAxisId: "pk" }))}
-              </ComposedChart>
-            </ResponsiveContainer>
-          </PlotSurface>}
+          combinedChart}
           <details className="my-3 rounded border p-2 text-xs"><summary>Como interpretar os picos destas administrações</summary>
             {doses.map(d=>{
               const at=Date.parse(d.at),profile=doseCurves.get(d.id)?.profile??approximations.find(a=>a.id===d.id)?.est.profile;
