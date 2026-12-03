@@ -3,7 +3,7 @@ import type { CurveProfile, DoseLog, Substance } from "@/lib/pharma/types";
 import { estimateCurve, matchCurveProfile, phaseAt, quantitativeProfileReason, type CurveEstimate, type CurvePhase } from "@/lib/pharma/curve-engine";
 import { canonicalExposureRoute } from "@/lib/pharma/dose-selection";
 import { pdValueAt, type PdModel } from "./curves";
-import { effectPhase, referenceWindows, temporalProxy } from "./effect-window";
+import { communityTimelineSource, effectPhase, referenceWindows, temporalProxy } from "./effect-window";
 
 const MIN = 60_000;
 export interface TimeInterval { startMs: number; endMs: number; uncertain?: boolean }
@@ -122,12 +122,15 @@ export function buildExposureTiming(ws: Workspace, log: DoseLog, substance: Subs
   let effectComplete = true, residualComplete = true;
   const routes = new Set((substance.curveProfiles ?? []).map(p => canonicalExposureRoute(p.route)).filter(Boolean));
   const unambiguousGlobalPd = routes.size === 1 && substance.curveProfiles?.length === 1;
+  if (!unambiguousGlobalPd && ws.pdProfiles.some(p => p.substance_id === substance.id && !p.curve_profile_id)) {
+    limitations.push("Perfis PD gerais sem vínculo inequívoco com via/apresentação não definem intensidade nem cronologia de efeitos nesta exposição.");
+  }
   for (const model of models) {
     const specific = ws.pdProfiles.find(p => p.substance_id === substance.id && p.effect_name === model.effect && p.curve_profile_id === profile?.id);
     const routeSpecific = profile && (model.kind === "modelo_de_fases" ? model.source.trim() === profile.effectTimelineSource?.trim() : Boolean(specific) || unambiguousGlobalPd);
     const oralOnlyMethylphenidateSource = canonicalExposureRoute(log.route) === "intranasal" && /metilfenidat|methylphenidat/i.test(substance.name + " " + substance.generic)
       && /dailymed|medicines\.org\.uk|accessdata\.fda\.gov/i.test(model.source);
-    if (!routeSpecific || oralOnlyMethylphenidateSource || !model.source?.trim() || !validModel(model)) {
+    if (!routeSpecific || oralOnlyMethylphenidateSource || communityTimelineSource(model.source) || !model.source?.trim() || !validModel(model)) {
       limitations.push(`Efeito ${model.effect}: faltam fases válidas, fonte ou vínculo inequívoco com via/apresentação; cronologia excluída da avaliação.`);
       continue;
     }
@@ -176,7 +179,7 @@ export function buildExposureTiming(ws: Workspace, log: DoseLog, substance: Subs
     });
   }
   // Reference ranges may contextualize timing, but discrete study assessments and drawings are not continuous effect windows.
-  for (const window of referenceWindows(log, substance).filter(w => !w.schematic)) {
+  for (const window of referenceWindows(log, substance).filter(w => !w.schematic && w.evidence !== "community" && !communityTimelineSource(w.source))) {
     const onset = window.onsetRange ?? [window.onset, window.onset];
     const end = window.endRange ?? (window.end == null ? null : [window.end, window.end]);
     effectPhases.push({ label: window.label, phase: effectPhase(window, elapsedMin), source: window.source, basis: "referencia_temporal",

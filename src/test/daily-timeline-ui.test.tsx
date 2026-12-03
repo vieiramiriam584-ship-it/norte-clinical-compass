@@ -13,6 +13,8 @@ function mount(rows:DailyDose[],profile:CurveProfile=proxy){return render(<Daily
 describe("leitura da linha do tempo diária",()=>{
  it("abre uma soma PK explícita quando não há fases clínicas completas, sem esconder a hipótese",()=>{
    const {container}=mount([timelineDose("first",now-6*H),timelineDose("second",now-1.25*H)]);
+   expect(screen.getByRole("button",{name:"Dia"})).toHaveAttribute("aria-pressed","true");
+   fireEvent.click(screen.getByRole("button",{name:"Exposição PK"}));
    expect(screen.getByRole("button",{name:"Exposição PK"})).toHaveAttribute("aria-pressed","true");
    expect(screen.getByText(/Mostrando PK estimada/)).toBeInTheDocument();
    const card=screen.getByRole("article");
@@ -46,9 +48,79 @@ describe("leitura da linha do tempo diária",()=>{
  });
  it("efeito com fases documentadas tem sua própria aba e não assume a escala PK",()=>{
    const {container}=mount([timelineDose("first",now-3*H),timelineDose("second",now-H,{amount:"40"})],timelineProfile);
+   fireEvent.click(screen.getByRole("button",{name:"Efeitos"}));
    expect(screen.getByRole("button",{name:"Efeitos"})).toHaveAttribute("aria-pressed","true");
    expect(within(screen.getByRole("article")).getByText("Envelope temporal de fases · não magnitude clínica")).toBeInTheDocument();
    expect(container.querySelectorAll("g[data-series]")).toHaveLength(1);
    expect(Number(screen.getByRole("article").textContent?.match(/(\d+)%/)?.[1])).toBeLessThanOrEqual(100);
+ });
+ it("o dia reúne uma série oral PK e uma série intranasal de fases, identificando cada origem",()=>{
+   const rows=[timelineDose("oral",now-2*H),timelineDose("nasal",now-.5*H,{route:"Intranasal",formulation:"Comprimido IR intranasal"})];
+   const data=timelineData(rows,proxy);
+   data.substances[0].curveProfiles!.push({...timelineProfile,id:"nasal-phases",route:"Intranasal",formulation:"Comprimido IR intranasal",source:"",effectTimelineSource:"",model:"temporal_proxy",
+     tmaxMin:null,tmaxMax:null,halfLifeMin:null,halfLifeMax:null,absorptionRatePerMinute:null,modelSource:"",superpositionValidated:false});
+   const {container}=render(<DailyTimeline data={data} doses={rows} models={[]} observations={[]} now={now} anchor={now} selectedTime={null} onSelectTime={()=>{}} colorFor={()=>"#087cbf"}/>);
+   expect(screen.getByRole("button",{name:"Dia"})).toHaveAttribute("aria-pressed","true");
+   expect(container.querySelectorAll('g[data-curve-layer="pk"]')).toHaveLength(1);
+   expect(container.querySelectorAll('g[data-curve-layer="effects"]')).toHaveLength(1);
+   expect(container.querySelectorAll('[data-dose-marker]')).toHaveLength(2);
+   expect(screen.getByRole("button",{name:/Substância sintética Oral · PK/})).toBeInTheDocument();
+   expect(screen.getByRole("button",{name:/Substância sintética Intranasal · Fases/})).toBeInTheDocument();
+   expect(screen.getByText(/fases configuradas sem fonte/)).toBeInTheDocument();
+   fireEvent.click(screen.getByRole("button",{name:"Exposição PK"}));
+   expect(container.querySelectorAll('g[data-curve-layer="pk"]')).toHaveLength(1);
+   expect(container.querySelectorAll('g[data-curve-layer="effects"]')).toHaveLength(0);
+   expect(screen.getByText("Tomada registrada · PK não calculada")).toBeInTheDocument();
+   fireEvent.click(screen.getByRole("button",{name:"Ver curva de efeitos"}));
+   expect(screen.getByRole("button",{name:"Efeitos"})).toHaveAttribute("aria-pressed","true");
+   expect(container.querySelectorAll('g[data-curve-layer="effects"]')).toHaveLength(1);
+ });
+ it("uma tomada sem modelo mantém marcador, motivo visível e acesso à ficha",()=>{
+   const row=timelineDose("unmodeled",now-.1*H,{route:"Intranasal",formulation:"Comprimido IR intranasal"});
+   const {container}=mount([row]);
+   expect(container.querySelector('[data-dose-marker="unmodeled"]')).toBeInTheDocument();
+   expect(container.querySelectorAll('g[data-series]')).toHaveLength(0);
+   const article=screen.getByRole("article");
+   expect(within(article).getByText("Tomada registrada · fases não calculadas")).toBeInTheDocument();
+   expect(within(article).getByRole("link",{name:"Revisar perfil de curva"})).toHaveAttribute("href","/substancias/synthetic-s");
+   fireEvent.click(screen.getByRole("button",{name:/Substância sintética Intranasal · Registro/}));
+   expect(container.querySelector('[data-dose-marker="unmodeled"]')).not.toBeInTheDocument();
+   fireEvent.click(screen.getByRole("button",{name:"Mostrar todas as séries"}));
+   expect(container.querySelector('[data-dose-marker="unmodeled"]')).toBeInTheDocument();
+ });
+ it("identifica a evidência comunitária de fases pessoais e oferece origem e edição",()=>{
+   const row=timelineDose("personal-community",now-.5*H,{route:"Intranasal"});
+   const profile={...timelineProfile,route:"Intranasal",effectTimelineSource:"https://psychonautwiki.org/wiki/Methylphenidate",model:"temporal_proxy" as const,
+     tmaxMin:null,tmaxMax:null,halfLifeMin:null,halfLifeMax:null,absorptionRatePerMinute:null,modelSource:"",superpositionValidated:false};
+   const {container}=mount([row],profile),card=screen.getByRole("article");
+   expect(screen.getByRole("button",{name:/Intranasal · Ref\. comunitária/})).toBeInTheDocument();
+   expect(screen.getByText(/Referência comunitária: tempos editoriais/)).toBeInTheDocument();
+   expect(screen.queryByText(/fases configuradas sem fonte/)).not.toBeInTheDocument();
+   expect(within(card).getByText("Referência comunitária · índice temporal visual")).toBeInTheDocument();
+   expect(within(card).getByRole("link",{name:"Fonte: PsychonautWiki/Journal"})).toHaveAttribute("href",profile.effectTimelineSource);
+   expect(within(card).getByRole("link",{name:"Editar fases pessoais"})).toHaveAttribute("href","/substancias/synthetic-s");
+   fireEvent.click(within(card).getByText("Tempos e limites desta referência"));
+   expect(within(card).getByText(/Onset, come-up, duração do pico/)).toBeVisible();
+   expect(container.querySelectorAll('g[data-curve-layer="effects"]')).toHaveLength(1);
+   expect(container.querySelectorAll('g[data-curve-layer="pk"]')).toHaveLength(0);
+ });
+ it("os tempos documentais permanecem visíveis junto à PK, sem virarem uma curva PD",()=>{
+   const row=timelineDose("clonidine-reference",now-H,{substance_name:"Clonidina IR"}),data=timelineData([row],proxy);
+   data.substances[0].name="Clonidina IR";data.substances[0].generic="Clonidina";
+   const {container}=render(<DailyTimeline data={data} doses={[row]} models={[]} observations={[]} now={now} anchor={now} selectedTime={null} onSelectTime={()=>{}} colorFor={()=>"#087cbf"}/>);
+   fireEvent.click(screen.getByRole("button",{name:"Exposição PK"}));
+   expect(screen.getByText("Referências de efeito · separadas da curva PK")).toBeInTheDocument();
+   expect(container.querySelectorAll('[data-reference-marker]')).toHaveLength(2);
+   expect(container.querySelectorAll('g[data-curve-layer="effects"]')).toHaveLength(0);
+ });
+ it("recupera a última tomada fora da janela mesmo quando sua série está oculta",()=>{
+   const row=timelineDose("older-than-window",now-30*H);
+   const {container}=mount([row]);
+   expect(container.querySelector('[data-dose-marker="older-than-window"]')).not.toBeInTheDocument();
+   fireEvent.click(screen.getByRole("button",{name:/Substância sintética Oral · PK/}));
+   fireEvent.click(screen.getByRole("button",{name:"Ir à última tomada"}));
+   expect(container.querySelector('[data-dose-marker="older-than-window"]')).toBeInTheDocument();
+   expect(screen.queryByText(/A última tomada está fora desta janela/)).not.toBeInTheDocument();
+   expect(screen.queryByRole("button",{name:"Mostrar todas as séries"})).not.toBeInTheDocument();
  });
 });

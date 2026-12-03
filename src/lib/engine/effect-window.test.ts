@@ -106,6 +106,12 @@ describe("apresentação e coerência da duração",()=>{
     expect(windowFor("Metilfenidato","oral","Concerta")[0]?.endRange).toEqual([720,720]);
     expect(windowFor("Metilfenidato","oral","Ritalina LA")[0]?.endRange).toEqual([480,480]);
     expect(windowFor("Metilfenidato","oral","XR")).toEqual([]);
-    expect(windowFor("Metilfenidato","intranasal","IR")).toEqual([]);
+    const nasal=windowFor("Metilfenidato","intranasal","IR");
+    expect(nasal).toHaveLength(1);
+    expect(nasal[0]?.schematic?.provenance).toBe("referencia_comunitaria");
+    expect(nasal[0]?.endRange).toBeUndefined();
+    expect(nasal[0]?.detail).toMatch(/170–345.*120–240/);
+    expect(windowFor("Metilfenidato","intranasal","XR")).toEqual([]);
+    expect(windowFor("Metilfenidato","intranasal","")).toEqual([]);
   });
 });

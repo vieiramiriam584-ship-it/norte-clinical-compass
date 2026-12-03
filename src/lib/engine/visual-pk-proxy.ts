@@ -1,6 +1,7 @@
 import type { CurveProfile, DoseLog, Substance } from "@/lib/pharma/types";
 import { matchVisualCurveProfile, relativeCurveAt } from "@/lib/pharma/curve-engine";
 import { validateCurveProfile } from "@/lib/pharma/pharmacology-validation";
+import { canonicalExposureRoute } from "@/lib/pharma/dose-selection";
 
 /** Read-only visual fallback. NEVER feed these values to clinical risk/interaction
  * estimators or label them as measured pharmacokinetic concentrations.
@@ -23,7 +24,7 @@ export function visualPkProxyForDose(substance: Substance, log: DoseLog): Visual
       validateCurveProfile(profile).length) return null;
   const text=(profile.label+" "+profile.formulation+" "+substance.name+" "+substance.generic).toLowerCase();
   if (/metilfenidat|methylphenidat/.test(text)
-    && /intranasal|nasal/i.test(log.route)
+    && canonicalExposureRoute(log.route) === "intranasal"
     && /dailymed|medicines\.org\.uk/i.test(profile.source)) return null;
   // Retain the existing prohibition against treating community subjective tables
   // as human plasma PK evidence.

@@ -47,7 +47,7 @@ it("alterna desenho didático e faixa clínica, sem confundir 36 h com eficácia
   expect(container.querySelectorAll('[data-schematic-curve="illustrative"]')).toHaveLength(2);
 });
 
-it("desenha três arcos IR orais mesmo com fases de 288 min e mantém a via nasal fora da referência oral",()=>{
+it("desenha três arcos IR orais e mostra a referência nasal própria sem transferir a janela oral",()=>{
   const start=Date.UTC(2026,11,2), minute=60000;
   const oral=effectWindows({route:"oral",formulation:"IR"} as DoseLog,{name:"Metilfenidato IR"} as Substance,[]);
   const nasal=effectWindows({route:"intranasal",formulation:"IR"} as DoseLog,{name:"Metilfenidato IR"} as Substance,[]);
@@ -61,6 +61,35 @@ it("desenha três arcos IR orais mesmo com fases de 288 min e mantém a via nasa
   const contours=arcs.map(arc=>arc.querySelector("path[stroke-dasharray]")?.getAttribute("d"));
   expect(new Set(contours).size).toBe(3);
   expect(contours.every(path=>path?.includes(" C "))).toBe(true);
-  expect(container.querySelector('[data-dose="3"] path')).toBeNull();
+  expect(container.querySelector('[data-dose="3"] [data-clinical-interval]')).toBeNull();
+  expect(container.querySelector('[data-dose="3"] [data-schematic-curve="referencia_comunitaria"] path')).not.toBeNull();
   expect(oral[0].endRange).toEqual([180,240]);
+});
+
+it("exibe a cronologia comunitária no modo inicial com fonte e qualidade visíveis",()=>{
+  const at=Date.UTC(2026,11,2,12),minute=60000;
+  const windows=effectWindows({route:"IN",formulation:"Comprimido IR"} as DoseLog,{name:"Metilfenidato IR"} as Substance,[]);
+  const doses=[{id:"nasal",name:"Metilfenidato IR",at,color:"orange",amount:"registrada",windows}];
+  const {container}=render(<EffectTimeline doses={doses} anchor={at+60*minute} now={at+60*minute} select={()=>{}}/>);
+  expect(container.querySelector('[data-schematic-curve="referencia_comunitaria"]')).not.toBeNull();
+  expect(screen.getByTestId("community-reference-notice")).toHaveTextContent("sem validação PK/PD individual");
+  expect(screen.getByRole("link",{name:"PsychonautWiki · cronologia editorial"})).toHaveAttribute("href","https://psychonautwiki.org/wiki/Methylphenidate");
+  expect(screen.getByRole("button",{name:"Ver fases cadastradas e exemplos"})).toHaveAttribute("aria-pressed","false");
+  expect(container.querySelector('[data-schematic-curve="illustrative"]')).toBeNull();
+});
+
+it("prioriza fases pessoais e permite selecionar a referência comunitária sem habilitar exemplos",()=>{
+  const at=Date.UTC(2026,11,2,12),minute=60000;
+  const [community]=effectWindows({route:"IN",formulation:"IR"} as DoseLog,{name:"Metilfenidato IR"} as Substance,[]);
+  const personal={...community,label:"Fases pessoais",source:"Ficha pessoal",evidence:undefined,
+    onset:10,peak:30,plateauEnd:60,end:300,
+    schematic:{provenance:"perfil_cadastrado" as const,points:[[0,0],[10,0],[30,1],[60,1],[300,0]] as const,explanation:"Fases pessoais"}};
+  const doses=[{id:"nasal",name:"Metilfenidato IR",at,color:"orange",windows:[community,personal]}];
+  const {container}=render(<EffectTimeline doses={doses} anchor={at+60*minute} now={at+60*minute} select={()=>{}}/>);
+  expect(container.querySelector('[data-schematic-curve="perfil_cadastrado"]')).not.toBeNull();
+  expect(screen.queryByTestId("community-reference-notice")).toBeNull();
+  fireEvent.change(screen.getByRole("combobox",{name:"Desfecho de Metilfenidato IR"}),{target:{value:community.label}});
+  expect(container.querySelector('[data-schematic-curve="referencia_comunitaria"]')).not.toBeNull();
+  expect(screen.getByTestId("community-reference-notice")).toBeInTheDocument();
+  expect(screen.getByRole("button",{name:"Ver fases cadastradas e exemplos"})).toHaveAttribute("aria-pressed","false");
 });

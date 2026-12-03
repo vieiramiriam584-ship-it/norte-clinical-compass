@@ -3,6 +3,7 @@ import { buildReferenceSubstances } from "@/lib/pharma/catalog-seeds";
 import { withCocaineReference } from "@/lib/pharma/cocaine-reference";
 import { substanceChildren } from "@/lib/migration/mapping";
 import { buildPdModels } from "@/lib/engine/curves";
+import { effectWindows } from "@/lib/engine/effect-window";
 import { visualPkProxyForDose } from "@/lib/engine/visual-pk-proxy";
 import { supplementLibraryProfiles } from "@/lib/pharma/library-curve-bridge";
 import { matchCurveProfile, matchVisualCurveProfile } from "@/lib/pharma/curve-engine";
@@ -41,7 +42,8 @@ describe("cocaine route-specific integration",()=>{
   expect(visualPkProxyForDose(cocaine,log)).not.toBeNull();
   const data={substances:[cocaine],logs:[log]} as AppData;
   const ws={effects:[],pdProfiles:[]} as unknown as Parameters<typeof buildPdModels>[0];
-  expect(buildPdModels(ws,data,[log.id]).models.some(m=>m.kind==="modelo_de_fases")).toBe(true);
+  expect(buildPdModels(ws,data,[log.id]).models).toEqual([]);
+  expect(effectWindows(log,cocaine,[]).some(w=>w.schematic?.provenance==="perfil_cadastrado"&&w.evidence==="community")).toBe(true);
   expect(matchVisualCurveProfile(cocaine,{...log,formulationId:"coc-form-2"})).toBeNull();
   expect(matchVisualCurveProfile(cocaine,{...log,formulation:"solução nasal tópica"})).toBeNull();
   expect(matchVisualCurveProfile(cocaine,{...log,route:"Intravenosa"})).toBeNull();

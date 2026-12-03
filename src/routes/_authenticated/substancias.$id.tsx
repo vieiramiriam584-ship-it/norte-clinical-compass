@@ -152,7 +152,7 @@ function SubstancePage() {
           {formPanel("pk")}
           <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">Integração e perfis históricos / sem vínculo</summary>
           <ClinicalIntegrationSummary ws={ws} substanceId={id}/>
-          {ws.curves.filter(p=>p.substance_id===id&&!p.formulation_id).map(p=><TemporalRangeEditor key={p.id} row={p}/>)}</details>
+          {ws.curves.filter(p=>p.substance_id===id&&!p.formulation_id).map(p=><TemporalRangeEditor key={p.id} row={p} substance={s}/>)}</details>
           <details className="rounded-xl border border-border bg-card/70 p-4">
             <summary className="cursor-pointer text-sm font-semibold">Dados ADME especializados <span className="font-normal text-muted-foreground">(opcional; não necessários para preencher as curvas)</span></summary>
             <div className="mt-4"><Section title="Parâmetros farmacocinéticos" description="Nenhum valor é preenchido automaticamente. Valores numéricos sem fonte ficam sinalizados.">

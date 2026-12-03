@@ -6,6 +6,7 @@ import {Input} from "@/components/ui/input";
 import {Textarea} from "@/components/ui/textarea";
 import {useMutate,updateRow,type CurveRow} from "@/lib/db/workspace";
 import {useVersionedDraft} from "./use-versioned-draft";
+import {fillEmptyMethylphenidateNasalTiming,METHYLPHENIDATE_NASAL_REFERENCE,type MethylphenidateIdentity} from "@/lib/pharma/methylphenidate-nasal-reference";
 import {
  TIME_UNITS,TEMPORAL_FIELDS,type TemporalField,type TimeUnit,
  timeUnitsOf,convertToMinutes,temporalFieldValue,temporalDisplayPair,
@@ -16,6 +17,10 @@ import {
 const CORE_PK=["tmax","absorption_lag"];
 const CORE_EFFECT=["effect_onset","come_up","peak_duration","offset_duration"];
 const EXTRA_EFFECT=["plateau","after_effects","effect_duration","subjective_total"];
+const EDITORIAL_FIELDS=[
+ ["Onset","onset","min"],["Come-up","comeup","min"],["Peak · duração","peak","min"],
+ ["Offset · duração","offset","h"],["Total editorial","total","h"],["After-effects","afterEffects","h"],
+] as const;
 const initialVisibility = (row:CurveRow):Record<string,boolean> =>
  Object.fromEntries(TEMPORAL_FIELDS.map(f=>[f.key,CORE_EFFECT.includes(f.key)||isOptionalTemporalFieldActive(row,f)]));
 
@@ -63,7 +68,7 @@ function IntervalField({field,row,enabled,onToggle,onRange,onUnitChange}:{
  </div>;
 }
 
-export function TemporalRangeEditor({row,expanded=false,simple=false}:{row:CurveRow;expanded?:boolean;simple?:boolean}){
+export function TemporalRangeEditor({row,expanded=false,simple=false,substance}:{row:CurveRow;expanded?:boolean;simple?:boolean;substance?:MethylphenidateIdentity}){
  const mutate=useMutate();
  const {draft,setDraft,dirty:changed,revision,stale,accept,reload}=useVersionedDraft(row);
  const [enabled,setEnabled]=useState<Record<string,boolean>>(()=>initialVisibility(row));
@@ -82,6 +87,16 @@ export function TemporalRangeEditor({row,expanded=false,simple=false}:{row:Curve
  const problems=validateTemporalRanges(draft);
  const completeness=describeTemporalCompleteness(draft);
  const filledCount=TEMPORAL_FIELDS.filter(f=>hasDocumentedTemporalInterval(draft,f.key)).length;
+ const editorial=fillEmptyMethylphenidateNasalTiming(draft,substance);
+ const hasCommunityTiming=(draft.effect_timeline_source??"").includes(METHYLPHENIDATE_NASAL_REFERENCE.sourceUrl)
+  ||(draft.effect_timeline_source??"").includes(METHYLPHENIDATE_NASAL_REFERENCE.datasetUrl)
+  ||(draft.effect_timeline_limitations??"").includes(METHYLPHENIDATE_NASAL_REFERENCE.provenanceMarker);
+ const addEditorialReference=()=>{
+  if(stale||!editorial.eligible||!editorial.filledFields.length)return;
+  const next={...draft,...editorial.patch};
+  setDraft(next);setEnabled(initialVisibility(next));
+  toast.success("Referência adicionada ao rascunho. Revise os tempos e use Salvar intervalos para gravar.");
+ };
  const save=async()=>{
   if(saving)return;
   if(problems.length){toast.error(problems[0]);return;}
@@ -126,6 +141,19 @@ export function TemporalRangeEditor({row,expanded=false,simple=false}:{row:Curve
   </div>
   <fieldset disabled={saving} className="mt-5 space-y-5">
    {stale&&<div role="status" className="rounded border border-sev-moderate p-3 text-xs">Este perfil recebeu uma alteração enquanto você editava. Seu rascunho foi mantido. <Button type="button" size="sm" variant="outline" onClick={()=>{reload();setEnabled(initialVisibility(row));}}>Descartar rascunho e carregar versão atual</Button></div>}
+   {editorial.eligible&&<section className="space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3" aria-label="Referência editorial intranasal">
+     <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">Tempos de referência · metilfenidato intranasal IR</h3><Badge variant="outline">{hasCommunityTiming?"Origem comunitária ou mista":"Comunitária · visual"}</Badge></div>
+     <p className="text-xs leading-relaxed text-muted-foreground">Intervalos editoriais do PsychonautWiki e do dataset original do Journal. A altura do desenho é normalizada; eficácia, intensidade individual e PK permanecem dimensões separadas.</p>
+     <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-3">
+       {EDITORIAL_FIELDS.map(([label,key,unit])=>{const range=METHYLPHENIDATE_NASAL_REFERENCE.durationsMinutes[key];const divisor=unit==="h"?60:1;return <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-medium">{range.min/divisor}–{range.max/divisor} {unit}</dd></div>})}
+     </dl>
+     <p className="text-xs leading-relaxed">A soma das fases é 170–345 min e diverge do total editorial de 120–240 min. O rascunho preserva essa discrepância para revisão; o total não encurta as fases automaticamente.</p>
+     <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs"><a className="underline" href={METHYLPHENIDATE_NASAL_REFERENCE.sourceUrl} target="_blank" rel="noreferrer">Página de referência</a><a className="underline" href={METHYLPHENIDATE_NASAL_REFERENCE.datasetUrl} target="_blank" rel="noreferrer">Dataset e versão consultados</a></div>
+     <p className="text-xs text-muted-foreground">{editorial.filledFields.length?editorial.filledFields.length+" limite(s) vazio(s) disponível(is) para completar no rascunho.":"Nenhum limite vazio compatível para completar."} {editorial.preservedFields.length>0&&editorial.preservedFields.length+" limite(s) existente(s) preservado(s)."} Fonte e limitações comunitárias acompanham o preenchimento; a gravação usa o botão Salvar intervalos.</p>
+     <p className="text-xs leading-relaxed">A confiança anteriormente cadastrada é preservada, mas não valida os campos comunitários. Após o preenchimento, a origem comunitária ou mista fica explícita e esses tempos continuam sendo apenas uma referência visual.</p>
+     {!!editorial.conflicts.length&&<div role="status" className="space-y-1 text-xs">{editorial.conflicts.map(message=><p key={message}>{message}</p>)}</div>}
+     <Button type="button" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal text-center" disabled={stale||!editorial.filledFields.length} onClick={addEditorialReference}>Preencher campos temporais vazios no rascunho</Button>
+   </section>}
    <section>
      <h3 className="mb-1 text-sm font-semibold">1. Linha do tempo de efeitos</h3>
      <p className="mb-3 text-xs text-muted-foreground">Preencha mínimo, máximo e unidade. Onset é tempo desde a administração; subida, pico e declínio são durações de fases. Campos desconhecidos permanecem vazios.</p>

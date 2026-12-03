@@ -4,6 +4,7 @@ import { validateCurveProfile } from "./pharmacology-validation";
 import { firstOrderRelative } from "./pk-models";
 import { findPairRules } from "./interaction-rules";
 import { cocainePresentationKey, isCocaineName } from "./cocaine-exposure";
+import { canonicalExposureRoute } from "./dose-selection";
 
 export type CurvePhase = "pré-absorção modelada" | "absorção ascendente modelada" | "janela de Tmax plasmático" | "declínio PK inicial" | "cauda PK residual modelada" | "não estimável";
 export type TemporalStatus = "sobreposição estimada" | "sem sobreposição estimada" | "inconclusiva";
@@ -90,17 +91,11 @@ function doseToUnit(value: number, from: string, to: string): number | null {
 
 type ReleaseFamily = "immediate" | "extended" | "delayed" | "controlled" | "osmotic" | "depot" | "transdermal" | "unknown";
 
-function canonicalRoute(value: string): string {
-  const route = norm(value);
-  if (/intranasal|\bnasal\b|nasal/.test(route)) return "intranasal";
-  if (/transdermic|transdermal|adesivo/.test(route)) return "transdermal";
-  if (/intravenosa|intravenous|\biv\b/.test(route)) return "intravenous";
-  if (/intramuscular|intramuscular/.test(route)) return "intramuscular";
-  if (/subcutanea|subcutaneous|\bsc\b/.test(route)) return "subcutaneous";
-  if (/sublingual/.test(route)) return "sublingual";
-  if (/bucal|buccal/.test(route)) return "buccal";
-  if (/oral|\bvo\b/.test(route)) return "oral";
-  return route;
+const canonicalRoute = canonicalExposureRoute;
+
+/** The exposure form appends this display note; it is not part of product identity. */
+function presentationLabel(value: string): string {
+  return norm(value).replace(/\s*[—–-]\s*uso intranasal\s*\(nao aprovado\)\s*$/, "").trim();
 }
 
 function releaseFamily(value: string): ReleaseFamily {
@@ -108,16 +103,16 @@ function releaseFamily(value: string): ReleaseFamily {
   if (/transdermic|transdermal|adesivo/.test(text)) return "transdermal";
   if (/depot|implante/.test(text)) return "depot";
   if (/oros|osmotic|\bconcerta\b/.test(text)) return "osmotic";
-  if (/\b(dr|retardad|enteric|ent[ée]rica)\b/.test(text)) return "delayed";
+  if (/\b(dr|retardad[ao]|enteric|enteric[ao])\b/.test(text)) return "delayed";
   if (/\b(oros|cr|controlled|controlada)\b/.test(text)) return "controlled";
-  if (/\b(er|xr|xl|sr|la|mr|prolongada|estendida|extended|long acting|longa acao|modified release)\b/.test(text)) return "extended";
+  if (/\b(er|xr|xl|sr|la|lp|mr|prolongada|estendida|extended|long acting|longa acao|modified release)\b/.test(text)) return "extended";
   if (/\b(ir|imediata|immediate)\b/.test(text)) return "immediate";
   return "unknown";
 }
 
 function formulationTokens(value: string): string[] {
-  const text = norm(value)
-    .replace(/\b(ir|er|xr|xl|sr|dr|oros|imediata|immediate|prolongada|estendida|retardada|controlada|controlled|extended)\b/g, " ")
+  const text = presentationLabel(value)
+    .replace(/\b(ir|er|xr|xl|sr|la|lp|mr|dr|oros|imediata|immediate|prolongada|estendida|retardada|controlada|controlled|extended)\b/g, " ")
     .replace(/\b(oral|via oral|vo)\b/g, " ")
     .replace(/[()]/g, " ");
   return text.split(/[^a-z0-9]+/).filter((token) => token.length >= 2);
@@ -132,6 +127,50 @@ function formulationsCompatible(profile: CurveProfile, log: DoseLog): boolean {
   return [...smaller].every((token) => larger.has(token));
 }
 
+function recordedRelease(log: DoseLog): ReleaseFamily | "conflict" {
+  const frozen=log.recordedProduct;
+  const families=[...new Set([log.formulation,frozen?.label,frozen?.presentation,frozen?.release,frozen?.technology]
+    .filter((v):v is string=>typeof v==="string").map(releaseFamily).filter(f=>f!=="unknown"))];
+  return families.length>1?"conflict":families[0]??"unknown";
+}
+
+function recordedIdentityCompatible(profile: CurveProfile, log: DoseLog): boolean {
+  if(log.formulationId&&log.recordedProduct?.id&&log.formulationId!==log.recordedProduct.id)return false;
+  const profileFamilies=[...new Set([profile.release,profile.formulation].map(releaseFamily).filter(f=>f!=="unknown"))];
+  if(profileFamilies.length>1)return false;
+  const recorded=recordedRelease(log);
+  return recorded!=="conflict"&&(recorded==="unknown"||profileFamilies.length===0||recorded===profileFamilies[0]);
+}
+
+/** A frozen presentation can identify a visual reference without inventing a database FK.
+ * The actual administration route is checked by the caller; the product's original route
+ * remains historical metadata and never changes an intranasal event back to oral.
+ */
+function documentaryPresentationMatches(substance:Substance,profile:CurveProfile,log:DoseLog):boolean {
+  if(!recordedIdentityCompatible(profile,log))return false;
+  const labels=[log.formulation,log.recordedProduct?.label,log.recordedProduct?.presentation]
+    .filter((v):v is string=>typeof v==="string"&&Boolean(v.trim())).map(presentationLabel);
+  const form=presentationLabel(profile.formulation);
+  if(!form||!labels.length)return false;
+  const recorded=recordedRelease(log),modeled=releaseFamily(profile.release||profile.formulation);
+  // A generic structured tablet must not be assigned IR/XR solely from today's card.
+  if(log.structuredProduct&&recorded==="unknown"&&modeled!=="unknown")return false;
+  if(labels.includes(form))return true;
+  // Token equality permits release abbreviations (e.g. LP/XR), but does not
+  // equate a generic tablet with a chewable, crushed, solution or other product.
+  const referenceTokens=new Set(formulationTokens(form));
+  if(recorded!=="unknown"&&recorded!=="conflict"&&modeled===recorded&&labels.some(label=>{
+    const tokens=new Set(formulationTokens(label));
+    return referenceTokens.size>0&&tokens.size===referenceTokens.size&&[...tokens].every(token=>referenceTokens.has(token));
+  }))return true;
+  // Documentary aliases produced by the methylphenidate exposure editor. The IR
+  // identity must come from this event, never from the route or the current card.
+  return canonicalRoute(log.route)==="intranasal"&&recorded==="immediate"&&modeled==="immediate"&&
+    /metilfenidat|methylphenidat/.test(norm(substance.name+" "+substance.generic))&&
+    /comprimido ir.*intranasal/.test(form)&&
+    labels.some(label=>/^(metilfenidato|methylphenidate)(?: ir)? intranasal$/.test(label));
+}
+
 /**
  * A curve is selected only when route + formulation + release family identify
  * exactly one compatible profile. A generic "tablet" record must not silently
@@ -139,21 +178,22 @@ function formulationsCompatible(profile: CurveProfile, log: DoseLog): boolean {
  */
 export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProfile | null {
   const route = canonicalRoute(log.route);
-  const form = norm(log.formulation);
+  const form = presentationLabel(log.formulation);
   if (!route) return null;
+  if(recordedRelease(log)==="conflict"||(log.formulationId&&log.recordedProduct?.id&&log.formulationId!==log.recordedProduct.id))return null;
   // Historical diaries often omit formulation. Only allow a *single* route-specific
   // source-backed profile as an illustrative hypothesis; never choose among IR/ER.
   if (log.formulationId) {
     const bound=(substance.curveProfiles??[]).filter(p=>p.formulationId===log.formulationId && canonicalRoute(p.route)===route);
-    if(bound.length||log.structuredProduct)return bound.length===1?bound[0]:null;
+    if(bound.length||log.structuredProduct)return bound.length===1&&recordedIdentityCompatible(bound[0]!,log)?bound[0]!:null;
     // Imported reference profiles often predate the formulation FK. A selected
     // formulation can identify an unbound profile only by its exact presentation
     // and route, never merely by a shared route or a generic release family.
     const selected=substance.formulations?.find(f=>f.id===log.formulationId);
-    if(selected && canonicalRoute(selected.route??"")===route && norm(selected.presentation)===form){
-      const exact=(substance.curveProfiles??[]).filter(p=>!p.formulationId && canonicalRoute(p.route)===route && norm(p.formulation)===form);
+    if(selected && canonicalRoute(selected.route??"")===route && presentationLabel(selected.presentation)===form){
+      const exact=(substance.curveProfiles??[]).filter(p=>!p.formulationId && canonicalRoute(p.route)===route && presentationLabel(p.formulation)===form && recordedIdentityCompatible(p,log));
       if(exact.length===1){
-        const recorded=releaseFamily(log.formulation), profileRelease=releaseFamily(exact[0]!.release||exact[0]!.formulation);
+        const recorded=recordedRelease(log), profileRelease=releaseFamily(exact[0]!.release||exact[0]!.formulation);
         if(recorded==="unknown"||profileRelease==="unknown"||recorded===profileRelease)return exact[0]!;
       }
       if(exact.length>1)return null;
@@ -162,26 +202,27 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
   // Canonical documentary aliases in the cocaine catalog: "Pó" and the
   // current explicit powder presentation are the same record, not a different route.
   if(!log.structuredProduct && isCocaineName([substance.name,substance.generic].join(" "))) {
-    const key=cocainePresentationKey(log.route,log.formulation);
+    const key=cocainePresentationKey(route,log.formulation);
     if(key){
       const matches=(substance.curveProfiles??[]).filter(p=>
-        cocainePresentationKey(p.route,p.formulation)===key &&
-        (!log.formulationId||!p.formulationId||p.formulationId===log.formulationId));
+        cocainePresentationKey(canonicalRoute(p.route),p.formulation)===key &&
+        (!log.formulationId||!p.formulationId||p.formulationId===log.formulationId)&&recordedIdentityCompatible(p,log));
       if(matches.length)return matches.length===1?matches[0]!:null;
     }
   }
   if (!form) {
-    const candidates = (substance.curveProfiles ?? []).filter(p => canonicalRoute(p.route) === route);
+    const candidates = (substance.curveProfiles ?? []).filter(p => canonicalRoute(p.route) === route&&recordedIdentityCompatible(p,log));
     if (candidates.length !== 1) return null; // Even a placeholder XR profile makes formulation ambiguous.
     const candidate = candidates[0]!;
     return candidate.source && candidate.tmaxMin != null && candidate.halfLifeMin != null &&
       validateCurveProfile(candidate).length === 0 ? candidate : null;
   }
 
-  const logRelease = releaseFamily(log.formulation);
+  const logRelease = recordedRelease(log);
   const candidates = (substance.curveProfiles ?? []).filter((profile) => {
     if (log.formulationId && profile.formulationId && profile.formulationId!==log.formulationId) return false;
     if (!profile.route || canonicalRoute(profile.route) !== route) return false;
+    if(!recordedIdentityCompatible(profile,log))return false;
     // Read-only compatibility for legacy text labels. This is specific to unapproved
     // methylphenidate intranasal tablet records; it never authorizes oral PK extrapolation.
     const legacyMethylphenidateNasal = route === "intranasal" &&
@@ -192,7 +233,7 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
     if (!formulationsCompatible(profile, log) && !legacyMethylphenidateNasal) return false;
     const profileRelease = releaseFamily(profile.release || profile.formulation);
     // A generic tablet record must not silently be assigned an IR profile.
-    const exactFormulation = norm(profile.formulation) === form;
+    const exactFormulation = presentationLabel(profile.formulation) === form;
     const explicitlyImmediatePowder = route === "intranasal" && /\bpo\b|\bpo\b/.test(form) && profileRelease === "immediate";
     return legacyMethylphenidateNasal || profileRelease === "unknown" ||
       (logRelease !== "unknown" && profileRelease === logRelease) ||
@@ -210,28 +251,34 @@ export function matchCurveProfile(substance: Substance, log: DoseLog): CurveProf
 export function matchVisualCurveProfile(substance: Substance, log: DoseLog): CurveProfile | null {
   const strict=matchCurveProfile(substance,log);
   if(strict)return strict;
+  const route=canonicalRoute(log.route);
+  if(!route||recordedRelease(log)==="conflict"||(log.formulationId&&log.recordedProduct?.id&&log.formulationId!==log.recordedProduct.id))return null;
+  // An explicitly bound profile that failed compatibility/uniqueness takes
+  // precedence over an unrelated unbound reference. Do not escape that conflict.
+  if(log.formulationId&&(substance.curveProfiles??[]).some(p=>p.formulationId===log.formulationId&&canonicalRoute(p.route)===route))return null;
+  const documentary=(substance.curveProfiles??[]).filter(p=>!p.formulationId&&canonicalRoute(p.route)===route&&documentaryPresentationMatches(substance,p,log));
+  if(documentary.length>1)return null;
+  if(documentary.length===1)return validateCurveProfile({...documentary[0]!,model:"temporal_proxy",superpositionValidated:false}).length===0?documentary[0]!:null;
   // A versioned product snapshot must not silently inherit quantitative PK.
   // For the documentary cocaine presentation alone, an explicit, matching local
   // formulation may display the unscaled reference shape, even with no FK on
   // the imported curve. Never relax the strict quantitative matcher.
   if(isCocaineName([substance.name,substance.generic].join(" "))) {
-    const key=cocainePresentationKey(log.route,log.formulation);
+    const key=cocainePresentationKey(route,log.formulation);
     const form=log.formulationId?substance.formulations?.find(f=>f.id===log.formulationId):undefined;
-    const explicit=!log.formulationId || (form && cocainePresentationKey(form.route??"",form.presentation)===key);
+    const explicit=!log.formulationId || (form && cocainePresentationKey(canonicalRoute(form.route??""),form.presentation)===key);
     if(key && explicit && (!log.structuredProduct || form)){
       const matches=(substance.curveProfiles??[]).filter(p=>
-        cocainePresentationKey(p.route,p.formulation)===key &&
-        (!log.formulationId||!p.formulationId||p.formulationId===log.formulationId));
+        cocainePresentationKey(canonicalRoute(p.route),p.formulation)===key &&
+        (!log.formulationId||!p.formulationId||p.formulationId===log.formulationId)&&recordedIdentityCompatible(p,log));
       if(matches.length===1 && validateCurveProfile({...matches[0]!,model:"temporal_proxy",superpositionValidated:false}).length===0)return matches[0]!;
       if(matches.length>1)return null;
     }
   }
   if(log.structuredProduct)return null;
-  const route=canonicalRoute(log.route);
-  if(!route)return null;
   const sameRoute=(substance.curveProfiles??[]).filter(p=>
     canonicalRoute(p.route)===route &&
-    (!log.formulationId||!p.formulationId||p.formulationId===log.formulationId));
+    (!log.formulationId||!p.formulationId||p.formulationId===log.formulationId)&&recordedIdentityCompatible(p,log));
   if(sameRoute.length!==1)return null;
   const sole=sameRoute[0]!;
   if(!log.formulation)return validateCurveProfile({...sole,model:"temporal_proxy",superpositionValidated:false}).length===0?sole:null;
@@ -304,7 +351,7 @@ export function relativeCurveAt(profile: CurveProfile, elapsedMinutes: number, a
 export function quantitativeProfileReason(profile: CurveProfile): string {
   if (!profile.source?.trim()) return 'Fonte PK específica ausente.';
   if (/psychonautwiki|erowid|tripsit|reddit/i.test(profile.source)) return 'Fonte comunitária descreve efeitos, não valida PK plasmática.';
-  if (/intranasal|nasal/i.test(profile.route) && /dailymed|medicines\.org\.uk/i.test(profile.source) && /metilfenidat|methylphenidat/i.test(profile.label + ' ' + profile.formulation))
+  if (canonicalRoute(profile.route) === "intranasal" && /dailymed|medicines\.org\.uk/i.test(profile.source) && /metilfenidat|methylphenidat/i.test(profile.label + ' ' + profile.formulation))
     return 'Bula de produto oral não sustenta PK de comprimido por via intranasal.';
   if (profile.tmaxMin == null || profile.tmaxMax == null || profile.halfLifeMin == null || profile.halfLifeMax == null) return 'Parâmetros plasmáticos insuficientes.';
   if (profile.model !== 'first_order' || !profile.absorptionRatePerMinute || !profile.modelSource?.trim()) return 'Modelo quantitativo indisponível: Tmax e meia-vida não identificam Ka; proxy exploratório não é PK fundamentada.';
