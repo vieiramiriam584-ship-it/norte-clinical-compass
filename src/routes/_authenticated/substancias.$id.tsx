@@ -29,7 +29,9 @@ import {
 import { download } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/substancias/$id")({
-  validateSearch:(input:Record<string,unknown>):{aba?:"perfil"}=>input.aba==="perfil"?{aba:"perfil"}:{},
+  validateSearch:(input:Record<string,unknown>):{aba?:"perfil"|"formulacoes"|"doses"|"pk"|"pd"|"curvas"}=>
+    typeof input.aba === "string" && ["perfil","formulacoes","doses","pk","pd","curvas"].includes(input.aba)
+      ? {aba:input.aba as "perfil"|"formulacoes"|"doses"|"pk"|"pd"|"curvas"} : {},
   head: () => ({ meta: [{ title: "Ficha da substância — Norte Clinical Sync" }] }),
   component: SubstancePage,
 });

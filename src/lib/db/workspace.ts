@@ -12,7 +12,10 @@ export type Insert<T extends TableName> = PublicTables[T]["Insert"];
 export type Update<T extends TableName> = PublicTables[T]["Update"];
 
 export type SubstanceRow = Row<"substances">;
-export type MealContext = {state?:string; type?:string; minutes_before?:string; caffeine?:string; caffeine_mg?:string; caffeine_minutes?:string};
+export type MealContext = {state?:string; type?:string; minutes_before?:string; caffeine?:string; caffeine_mg?:string; caffeine_minutes?:string;
+  treatment?:import("@/lib/engine/treatment-exposure").TreatmentSelection;
+  exposure_observations?:import("@/integrations/supabase/types").Json;
+};
 export type DoseRow = Omit<Row<"dose_entries">, "meal_context"> & { meal_context: MealContext };
 export function asDoseRow(row: Row<"dose_entries">): DoseRow {
   return { ...row, meal_context: row.meal_context && typeof row.meal_context === "object" && !Array.isArray(row.meal_context) ? row.meal_context as MealContext : {} };

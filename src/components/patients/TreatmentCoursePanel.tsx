@@ -7,10 +7,10 @@ import {treatmentCourse,treatmentVisits} from "@/lib/engine/treatment-course";
 import {observedCheckinStatements,observedCheckinText} from "@/lib/engine/checkin-narrative";
 import type {Workspace} from "@/lib/db/workspace";
 import {reviewTreatment} from "@/lib/ai/treatment-synthesis.functions";
-export function TreatmentCoursePanel({ws,start,end}:{ws:Workspace;start?:string;end?:string}){
+export function TreatmentCoursePanel({ws,start,end,referenceTime=Date.now()}:{ws:Workspace;start?:string;end?:string;referenceTime?:number}){
  const review=useServerFn(reviewTreatment);
  const [days,setDays]=useState(30),[med,setMed]=useState(""),[kind,setKind]=useState("todos");
- const until=end?Math.min(Date.now(),new Date(end+"T23:59:59.999").getTime()):Date.now();
+ const until=end?Math.min(referenceTime,new Date(end+"T23:59:59.999").getTime()):referenceTime;
  const visits=treatmentVisits(ws.checkins,start?new Date(start+"T00:00:00").getTime():until-days*86400000,until);
  const meds=new Map(visits.flatMap(v=>v.frame.meds.map(m=>[m.id,m.name] as const)));
  const id=meds.has(med)?med:meds.keys().next().value??"";

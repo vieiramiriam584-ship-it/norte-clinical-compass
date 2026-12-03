@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cocaineSampleMetadata, exposureMetadata, formatCocaineExposure, isCocaineName, parsePercent } from "@/lib/pharma/cocaine-exposure";
+import {doseRowToLog} from "@/lib/db/adapter";
+import type {DoseRow} from "@/lib/db/workspace";
 
 describe("cocaine sample data provenance",()=>{
   it("calculates percent on the supplied sample mass without treating it as systemic exposure",()=>{
@@ -34,5 +36,20 @@ describe("cocaine sample data provenance",()=>{
     const result=exposureMetadata({cocaine:cocaineSampleMetadata("37","mg","","unknown",""),perceivedIntensity:"fraca"});
     expect(result.cocaine?.declaredSampleMg).toBe(37);
     expect(result.perceivedIntensity).toBe("fraca");
+  });
+  it("retains observations when the server replaces effective_dose with its calculation",()=>{
+    const cocaine=cocaineSampleMetadata("37","mg","Composição informada","reported","40");
+    const row={effective_dose:{mass_mg:37},meal_context:{state:"Em jejum",exposure_observations:{version:1,cocaine,perceivedIntensity:"forte"}}} as unknown as DoseRow;
+    expect(exposureMetadata(row.effective_dose,row.meal_context)).toEqual({cocaine,perceivedIntensity:"forte"});
+    const legacy=doseRowToLog(row);
+    expect(exposureMetadata(legacy.effectiveDose)).toEqual({cocaine,perceivedIntensity:"forte"});
+    expect(legacy.effectiveDose).toHaveProperty("mass_mg",37);
+    expect(row.effective_dose).toEqual({mass_mg:37});
+    expect(row.meal_context.state).toBe("Em jejum");
+  });
+  it("honors deliberately cleared observations without reviving legacy values",()=>{
+    const old={cocaine:cocaineSampleMetadata("37","mg","","unknown",""),perceivedIntensity:"forte"};
+    expect(exposureMetadata(old,{}).cocaine).toBeDefined();
+    expect(exposureMetadata(old,{exposure_observations:{version:1,perceivedIntensity:""}})).toEqual({cocaine:undefined,perceivedIntensity:""});
   });
 });

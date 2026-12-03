@@ -61,9 +61,13 @@ export function parsePercent(input: string): number | null {
   const n = Number(text.replace(",", "."));
   return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
 }
-export function exposureMetadata(value: unknown): {cocaine?: CocaineExposureMetadata; perceivedIntensity?: ReportedIntensity} {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const v = value as Record<string, unknown>;
+/** Observations are stored separately from effective_dose, which the database recalculates.
+ * A versioned observational envelope is authoritative, including intentionally cleared fields.
+ * Historical records without the envelope continue to read their legacy metadata. */
+export function exposureMetadata(value: unknown, mealContext?: unknown): {cocaine?: CocaineExposureMetadata; perceivedIntensity?: ReportedIntensity} {
+  const obj=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
+  const observed=obj(obj(mealContext).exposure_observations);
+  const v = observed.version===1?observed:obj(value);
   return {
     cocaine: v.cocaine && typeof v.cocaine === "object" && !Array.isArray(v.cocaine) && (v.cocaine as {type?:string}).type==="cocaine_sample"
       ? v.cocaine as CocaineExposureMetadata : undefined,

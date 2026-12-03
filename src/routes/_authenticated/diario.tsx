@@ -117,6 +117,7 @@ function JournalPage() {
             return <article key={c.id} className="rounded border border-border p-3 text-sm">
               <p className="font-data text-xs text-muted-foreground">{fmtDateTime(c.at)} · {c.kind}</p>
               <p className="mt-1 font-semibold">{c.kind==="basal"?"Basal ao despertar":c.kind==="livre"?"Check-in livre":"Check-in legado"} · {stateLabel[c.overall]||c.overall||"Estado não informado"}</p>
+              <MoodCheckinDialog entry={c} trigger={<Button size="sm" variant="outline" className="mt-2">Editar check-in</Button>}/>
               {(purpose||typeof clinical.free_prompt==="string")&&<p className="text-xs text-muted-foreground">{[purpose,promptLabel[String(clinical.free_prompt??"")]].filter(Boolean).join(" · ")}</p>}
               {summary?<p className="mt-2 whitespace-pre-wrap text-xs">{summary}</p>:<>
                 <p className="text-xs text-muted-foreground">{Object.entries(scores).filter(([,v])=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=100).map(([k,v])=>(frame?.questions.find(q=>q.key===k)?.label||CLINICAL_SCORE_FIELDS[k]?.label||k.replace(/_/g," "))+": "+String(v)+"/100").join(" · ")}</p>

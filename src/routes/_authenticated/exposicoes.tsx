@@ -97,11 +97,11 @@ function ExposuresPage() {
                       <button className="min-w-0 flex-1 text-left" onClick={() => setOpenId(d.id)}>
                         <p className="truncate font-medium hover:text-primary">{d.substance_name} <span className="font-data text-sm font-normal">{d.is_unknown_dose ? "· quantidade desconhecida" : `· ${d.amount} ${d.unit}`}</span></p>
                         <p className="truncate text-xs text-muted-foreground">{[d.formulation, d.route, d.context, d.symptoms].filter(Boolean).join(" · ") || "—"}</p>
-                        {exposureMetadata(d.effective_dose).cocaine && <p className="text-xs text-muted-foreground" data-testid="cocaine-exposure-summary">
-                          {formatCocaineExposure(exposureMetadata(d.effective_dose).cocaine!)}
+                        {exposureMetadata(d.effective_dose,d.meal_context).cocaine && <p className="text-xs text-muted-foreground" data-testid="cocaine-exposure-summary">
+                          {formatCocaineExposure(exposureMetadata(d.effective_dose,d.meal_context).cocaine!)}
                         </p>}
-                        {exposureMetadata(d.effective_dose).perceivedIntensity && <p className="text-xs text-muted-foreground">
-                          Intensidade relatada: {INTENSITY_OPTIONS.find(x=>x.value===exposureMetadata(d.effective_dose).perceivedIntensity)?.label ?? "Não informada"}.
+                        {exposureMetadata(d.effective_dose,d.meal_context).perceivedIntensity && <p className="text-xs text-muted-foreground">
+                          Intensidade relatada: {INTENSITY_OPTIONS.find(x=>x.value===exposureMetadata(d.effective_dose,d.meal_context).perceivedIntensity)?.label ?? "Não informada"}.
                         </p>}
                       </button>
                       <div className="flex flex-wrap gap-1">

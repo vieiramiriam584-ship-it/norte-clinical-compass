@@ -1,4 +1,6 @@
 import type { CheckinFrame, Question } from "@/lib/engine/treatment-checkin";
+import { object, readFrame } from "@/lib/engine/treatment-checkin";
+import type { CheckinRow } from "@/lib/db/workspace";
 
 export type CheckinMode = "basal" | "livre";
 
@@ -46,6 +48,75 @@ export function emptyCheckinDraft(): CheckinDraft {
     confounders: "", clinicalNote: "", effectSummary: "", morningDose: "", perceived: {}, readings: [],
     activity: "", change: "", doseRef: "", additional: false,
   };
+}
+
+/** Preserve actual observations when reopening; missing values remain unanswered. */
+export function draftFromCheckin(row: CheckinRow): CheckinDraft {
+  const sleep = object(row.sleep), clinical = object(sleep.clinical), frame = readFrame(row.sleep);
+  const string = (value: unknown) => typeof value === "string" ? value : "";
+  const numeric = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? String(value) : "";
+  // An explicit null is a cleared reference; do not resurrect the legacy column.
+  const reference = Object.hasOwn(clinical, "reference_dose_id")
+    ? string(clinical.reference_dose_id) : row.dose_entry_id ?? "";
+  return { ...emptyCheckinDraft(),
+    purpose: string(clinical.purpose) && clinical.purpose !== "Basal" ? String(clinical.purpose) : reference ? "Pós-dose" : "Rápido",
+    overall: row.overall === "nao_avaliado" ? "" : row.overall, notes: row.notes,
+    scores: Object.fromEntries(Object.entries(object(row.scores)).filter(([, v]) => typeof v === "number").map(([k, v]) => [k, numeric(v)])),
+    unrated: Object.fromEntries(Object.entries(object(clinical.unrated)).filter((entry): entry is [string, string] => typeof entry[1] === "string")),
+    hours: numeric(sleep.hours), latency: numeric(sleep.latencyMinutes), wakeUps: numeric(sleep.awakenings),
+    bedtime: string(sleep.bedtime), waking: string(sleep.waking), sleepStatus: string(sleep.status) || "nao_informado",
+    restorative: string(sleep.restorative) || "nao_avaliado", sleepContext: string(sleep.context), confounders: string(sleep.confounders),
+    clinicalNote: string(clinical.note), effectSummary: string(clinical.effect_summary), morningDose: string(clinical.morning_dose_context),
+    perceived: { ...frame?.attributions }, readings: frame?.readings.map(item => ({ ...item })) ?? [],
+    activity: string(clinical.activity), change: string(clinical.change), doseRef: reference,
+  };
+}
+
+/** The original wording and scale remain authoritative while correcting the same kind. */
+export function checkinQuestionsForEdit(current: Question[], row: CheckinRow | null, mode: CheckinMode) {
+  if (!row || (row.kind === "basal" ? "basal" : "livre") !== mode) {
+    return { questions: current, legacyQuestionKeys: new Set<string>() };
+  }
+  const historical = readFrame(row.sleep)?.questions ?? [];
+  const questions = [...historical, ...current.filter(q => !historical.some(old => old.key === q.key))];
+  const responses = Object.entries(object(row.scores)).filter(([, value]) => value === null || typeof value === "number").map(([key]) => key);
+  const unrated = Object.entries(object(object(object(row.sleep).clinical).unrated))
+    .filter(([, value]) => typeof value === "string").map(([key]) => key);
+  const legacyQuestionKeys = new Set([...responses, ...unrated].filter(key => !questions.some(q => q.key === key)));
+  for (const key of legacyQuestionKeys) questions.push({ key, label: key.replace(/_/g, " "),
+    question: "Pontuação registrada anteriormente (0–100); consulte o significado da escala original.",
+    direction: "down", targets: [], monitor: [], adverse: [] });
+  return { questions, legacyQuestionKeys };
+}
+
+/** Call only with the patient-scoped workspace. Future/archived doses cannot be references. */
+export function eligibleCheckinDoses<T extends { id: string; at: string; demo: boolean; archived: boolean }>(
+  doses: T[], at: string, now = Date.now(),
+): T[] {
+  const until = Math.min(Date.parse(at), now);
+  return doses.filter(d => !d.demo && !d.archived && Date.parse(d.at) <= until)
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+
+/** Hidden sleep fields and unchanged legacy values survive a correction intact. */
+export function checkinSleepChanges(draft: CheckinDraft, includeSleep: boolean, original: CheckinRow | null, mode: CheckinMode) {
+  const previous = original && (original.kind === "basal" ? "basal" : "livre") === mode ? draftFromCheckin(original) : null;
+  const changes: Record<string, unknown> = {};
+  const set = (field: keyof CheckinDraft, key: string, value: unknown) => {
+    if (!previous || draft[field] !== previous[field]) changes[key] = value;
+  };
+  if (includeSleep) {
+    set("hours", "hours", checkinNumber(draft.hours));
+    set("latency", "latencyMinutes", checkinNumber(draft.latency));
+    set("wakeUps", "awakenings", checkinNumber(draft.wakeUps));
+    set("bedtime", "bedtime", draft.bedtime || null);
+    set("waking", "waking", draft.waking || null);
+    set("sleepStatus", "status", draft.sleepStatus);
+    set("restorative", "restorative", draft.restorative);
+    set("sleepContext", "context", draft.sleepContext.trim());
+  }
+  set("confounders", "confounders", draft.confounders.trim());
+  return changes;
 }
 
 export function checkinNumber(value: string): number | null {

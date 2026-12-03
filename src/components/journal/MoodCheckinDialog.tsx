@@ -5,17 +5,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { currentUser, insertRow, useMutate } from "@/lib/db/workspace";
+import { currentUser, insertRow, updateRow, useMutate, type CheckinRow, type Insert } from "@/lib/db/workspace";
 import { assignCheckin, usePatientMutate } from "@/lib/db/patients";
 import { useApp } from "@/lib/db/use-app";
 import { useMedicationInventory } from "@/lib/db/medication-inventory";
 import { requireAccountPatient } from "@/lib/db/account-patient";
-import { patientTargets, treatmentQuestions, readLocalSymptoms } from "@/lib/engine/treatment-checkin";
+import { object, patientTargets, treatmentQuestions, readLocalSymptoms, readFrame } from "@/lib/engine/treatment-checkin";
 import { checkinContext } from "@/lib/engine/checkin-context";
 import { interpretWithAI } from "@/lib/ai/interpret.functions";
 import { fromLocalInput, toLocalInput, localTimeZone } from "@/lib/format";
 import {
-  checkinNumber, emptyCheckinDraft, FREE_CHECKIN_PURPOSES, hasCheckinResponse,
+  checkinNumber, emptyCheckinDraft, draftFromCheckin, FREE_CHECKIN_PURPOSES, hasCheckinResponse,
+  checkinQuestionsForEdit, checkinSleepChanges, eligibleCheckinDoses,
   summarizeCheckinForm, visibleCheckinQuestions, type CheckinDraft, type CheckinMode,
 } from "./checkin-form";
 
@@ -25,10 +26,11 @@ const emptyDrafts = (): Record<CheckinMode, CheckinDraft> => ({
 });
 
 export function MoodCheckinDialog({
-  trigger, relatedDoseIds = [], patientId, includeSleep = true, initialMode = "livre",
+  trigger, relatedDoseIds = [], patientId, includeSleep = true, initialMode = "livre", entry,
 }: {
   trigger: ReactNode; relatedDoseIds?: string[]; patientId?: string;
   includeSleep?: boolean; initialMode?: CheckinMode;
+  entry?: CheckinRow;
 }) {
   const interpretText = useServerFn(interpretWithAI);
   const mutate = useMutate(), patientMutate = usePatientMutate();
@@ -36,6 +38,7 @@ export function MoodCheckinDialog({
   const inventory = useMedicationInventory(patient?.id ?? "");
   const [open, setOpen] = useState(false);
   const [draftPatientId, setDraftPatientId] = useState<string | null>(null);
+  const [editingEntry, setEditingEntry] = useState<CheckinRow | null>(null);
   const [mode, setMode] = useState<CheckinMode>(initialMode);
   const [at, setAt] = useState(new Date().toISOString());
   // Switching the kind must never silently submit answers from the other form.
@@ -56,20 +59,28 @@ export function MoodCheckinDialog({
     setPending(null);
     setOpen(false);
     setDraftPatientId(null);
+    setEditingEntry(null);
     setDrafts(emptyDrafts());
   };
   const day = toLocalInput(at).slice(0, 10);
+  const originalFrame = editingEntry ? readFrame(editingEntry.sleep) : null;
+  const originalClinical = object(object(editingEntry?.sleep).clinical);
+  const capturedContext = Object.hasOwn(originalClinical, "context_at_creation")
+    ? originalClinical.context_at_creation : originalClinical.unified;
+  const capturedFrame = readFrame({ clinical: { unified: capturedContext } });
   const medications = (inventory.data?.medications ?? []).filter(m =>
-    m.status === "ativo" && (!m.start_date || m.start_date <= day) && (!m.end_date || m.end_date >= day));
+    (m.status === "ativo" || Boolean(editingEntry && originalFrame?.meds.some(old => old.id === m.id)))
+      && (!m.start_date || m.start_date <= day) && (!m.end_date || m.end_date >= day));
   const activePerceptions = Object.fromEntries(Object.entries(perceived).filter(([id]) => medications.some(m => m.id === id)));
   const patientChanged = open && (!draftPatientId || patient?.id !== draftPatientId || Boolean(patientId && patientId !== draftPatientId));
+  const entryUnavailable = Boolean(open && editingEntry && !ws.checkins.some(c => c.id === editingEntry.id));
   const targets = patientTargets(ws, patient?.id ?? "");
-  const questions = treatmentQuestions(medications, targets, ws.effects, mode);
+  const currentQuestions = treatmentQuestions(medications, targets, ws.effects, mode);
+  const { questions, legacyQuestionKeys } = checkinQuestionsForEdit(currentQuestions, editingEntry, mode);
   const shown = visibleCheckinQuestions(questions, mode, draft, new Set(targets.map(t => t.key)));
-  const earlier = ws.doses.filter(d => !d.demo && !d.archived && Date.parse(d.at) <= Date.parse(at))
-    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const earlier = eligibleCheckinDoses(ws.doses, at);
   const referenceDose = mode === "livre" && purpose === "Pós-dose"
-    ? earlier.find(d => d.id === (doseRef || relatedDoseIds[0])) : undefined;
+    ? earlier.find(d => d.id === doseRef) : undefined;
   const purposeKey = FREE_CHECKIN_PURPOSES.find(p => p.value === purpose)?.key ?? "estado_atual";
   const summary = summarizeCheckinForm(draft, questions, mode, includeSleep, medications);
 
@@ -118,7 +129,9 @@ export function MoodCheckinDialog({
       toast.error("O prontuário ativo mudou. Feche e reabra o check-in para registrar no paciente correto.");
       return;
     }
+    if (entryUnavailable) { toast.error("Este check-in não está disponível no prontuário ativo. Feche e reabra o registro."); return; }
     if (!Number.isFinite(Date.parse(at))) { toast.error("Informe quando esta observação ocorreu."); return; }
+    if (Date.parse(at) > Date.now()) { toast.error("O horário observado não pode estar no futuro."); return; }
     if (mode === "livre" && purpose === "Pós-dose" && !referenceDose) {
       toast.error("Vincule uma administração registrada antes deste check-in.");
       return;
@@ -151,20 +164,25 @@ export function MoodCheckinDialog({
       const { id: activeId } = await requireAccountPatient();
       if (patientId && patientId !== activeId) throw new Error("O paciente informado não é o perfil ativo.");
       if (draftPatientId !== activeId || patient?.id !== activeId) throw new Error("O prontuário ativo mudou. Reabra o check-in.");
+      if (editingEntry && !ws.checkins.some(c => c.id === editingEntry.id)) throw new Error("Este check-in não pertence ao prontuário ativo.");
+      const previousReference = editingEntry ? draftFromCheckin(editingEntry).doseRef : "";
+      const linkedDoseIds = [...new Set([...relatedDoseIds, ...(editingEntry?.related_dose_ids ?? [])])]
+        .filter(id => earlier.some(d => d.id === id) && (id !== previousReference || id === referenceDose?.id));
       const frame = checkinContext(ws, data, at, medications, questions, activePerceptions, readings,
-        referenceDose ? [...new Set([...relatedDoseIds, referenceDose.id])] : relatedDoseIds,
+        referenceDose ? [...new Set([...linkedDoseIds, referenceDose.id])] : linkedDoseIds,
         { kind: mode, purpose: mode === "basal" ? "Basal" : purpose });
+      if (editingEntry) frame.limitations.push("Contexto recalculado durante a edição com o cadastro farmacológico e os tratamentos disponíveis; o contexto original foi preservado.");
       const user = await currentUser();
-      const saved = await mutate(() => insertRow("checkins", {
+      const previousSleep = editingEntry ? object(editingEntry.sleep) : {}, previousClinical = object(previousSleep.clinical);
+      const payload: Insert<"checkins"> = {
         user_id: user.id, at, kind: mode, overall: overall || "nao_avaliado", notes: notes.trim(),
-        timezone: localTimeZone(), certainty: "autorrelato",
-        scores: Object.fromEntries(parsed),
+        timezone: editingEntry?.at === at ? editingEntry.timezone : localTimeZone(), certainty: editingEntry?.certainty || "autorrelato",
+        scores: { ...Object.fromEntries(Object.entries(editingEntry ? object(editingEntry.scores) : {}).filter(([, value]) => typeof value !== "number")), ...Object.fromEntries(parsed) } as Insert<"checkins">["scores"],
         sleep: {
-          ...sleep, bedtime: includeSleep && bedtime || null, waking: includeSleep && waking || null,
-          status: includeSleep ? sleepStatus : "nao_informado",
-          restorative: includeSleep ? restorative : "nao_avaliado",
-          context: includeSleep ? sleepContext.trim() : "", confounders: confounders.trim(),
+          ...previousSleep, ...checkinSleepChanges(draft, includeSleep, editingEntry, mode),
           clinical: {
+            ...previousClinical,
+            ...(editingEntry ? { context_at_creation: capturedContext ?? null } : {}),
             form_version: 2, reference_dose_id: referenceDose?.id ?? null,
             purpose: mode === "basal" ? "Basal" : purpose,
             morning_dose_context: mode === "basal" ? morningDose : null,
@@ -177,9 +195,16 @@ export function MoodCheckinDialog({
               value && !scores[key]?.trim() && questions.some(q => q.key === key))),
             note: clinicalNote.trim(), unified: JSON.parse(JSON.stringify(frame)),
           },
-        },
+        } as Insert<"checkins">["sleep"],
+        dose_entry_id: referenceDose?.id ?? null,
         related_dose_ids: frame.exposures.map(d => d.id),
-      }));
+      };
+      if (editingEntry) {
+        const { user_id: _owner, ...changes } = payload;
+        await mutate(() => updateRow("checkins", editingEntry.id, { ...changes, change_reason: "Correção de check-in e recálculo do contexto clínico" }, editingEntry.updated_at));
+        finish(); toast.success("Check-in atualizado; análises recalculadas."); return;
+      }
+      const saved = await mutate(() => insertRow("checkins", payload));
       try {
         await patientMutate(() => assignCheckin(activeId, saved.id));
       } catch (error) {
@@ -227,23 +252,37 @@ export function MoodCheckinDialog({
   return <Dialog open={open} onOpenChange={value => {
     if (saveLock.current || busy || reading) return;
     if (value && !pending) {
-      setAt(new Date().toISOString());
+      const source = entry ? ws.checkins.find(c => c.id === entry.id) : null;
+      if (entry && (!source || !patient || patientId && patientId !== patient.id)) {
+        toast.error("Este check-in não pertence ao prontuário ativo.");
+        return;
+      }
+      // Capture both content and revision once; cache refreshes cannot advance the CAS baseline.
+      const snapshot = source ? structuredClone(source) : null;
+      const openingMode = snapshot?.kind === "basal" ? "basal" : snapshot ? "livre" : initialMode;
+      const observedAt = snapshot?.at ?? new Date().toISOString();
+      setAt(observedAt);
       setDraftPatientId(patient?.id ?? null);
-      setMode(initialMode);
-      setDrafts(emptyDrafts());
+      setEditingEntry(snapshot);
+      setMode(openingMode);
+      const next = emptyDrafts();
+      if (snapshot) next[openingMode] = draftFromCheckin(snapshot);
+      else next.livre.doseRef = eligibleCheckinDoses(ws.doses, observedAt).find(d => d.id === relatedDoseIds[0])?.id ?? "";
+      setDrafts(next);
     }
     setOpen(value);
   }}>
     <DialogTrigger asChild>{trigger}</DialogTrigger>
     <DialogContent className="max-h-[92dvh] max-w-2xl overflow-y-auto">
       <DialogHeader>
-        <DialogTitle>{mode === "basal" ? "Check-in basal · ao acordar" : "Check-in livre · durante o dia"}</DialogTitle>
+        <DialogTitle>{editingEntry ? "Editar · " : ""}{mode === "basal" ? "Check-in basal · ao acordar" : "Check-in livre · durante o dia"}</DialogTitle>
         <DialogDescription>{mode === "basal"
           ? "Registre como acordou, seu descanso e o contexto do tratamento."
           : "Um registro breve do momento, do que mudou ou de algo que aconteceu."}</DialogDescription>
       </DialogHeader>
       {pending ? <p role="status">O registro já foi salvo. Tente concluir o vínculo ao prontuário.</p>
         : patientChanged ? <p role="alert">O prontuário ativo mudou. Feche e reabra o check-in para registrar no paciente correto. Este rascunho não foi transferido para outro paciente.</p>
+          : entryUnavailable ? <p role="alert">Este check-in não está disponível no prontuário ativo. Feche e reabra o registro.</p>
           : <fieldset disabled={busy || reading} className="min-w-0 space-y-4">
         <div className="flex flex-wrap gap-2">
           <Button type="button" aria-pressed={mode === "basal"} variant={mode === "basal" ? "default" : "outline"} onClick={() => setMode("basal")}>Basal / despertar</Button>
@@ -251,6 +290,7 @@ export function MoodCheckinDialog({
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm">Quando ocorreu esta observação?<Input type="datetime-local" className="mt-1" value={toLocalInput(at)}
+            max={toLocalInput(new Date().toISOString())}
             onChange={e => e.target.value && setAt(fromLocalInput(e.target.value))}/></label>
           <label className="text-sm">{mode === "basal" ? "Como você acordou?" : "Como você está agora?"}
             <select className={selectClass} value={overall} onChange={e => patch({ overall: e.target.value })}>
@@ -265,6 +305,22 @@ export function MoodCheckinDialog({
           <Button type="button" variant="outline" onClick={() => void inventory.refetch()}>Tentar carregar tratamentos</Button>
         </div>}
         <p className="text-xs text-muted-foreground">Responda o que observou. Um campo em branco continua sem avaliação; zero é uma resposta válida.</p>
+        {editingEntry && <p className="rounded border p-2 text-xs text-muted-foreground">A correção atualiza este check-in. O contexto farmacológico será recalculado; a captura original é preservada. Alterações feitas em outra edição serão sinalizadas antes de sobrescrever.</p>}
+        {editingEntry && !includeSleep && <p className="text-xs text-muted-foreground">Os dados de sono já salvos serão mantidos nesta correção; este formulário não os edita.</p>}
+        {editingEntry && capturedContext != null && <details className="space-y-2 rounded-lg border p-3">
+          <summary className="cursor-pointer text-sm font-medium">Contexto capturado originalmente</summary>
+          {capturedFrame ? <div className="space-y-2 text-xs">
+            {capturedFrame.context && <p>{capturedFrame.context.kind === "basal" ? "Basal" : "Livre"} · {capturedFrame.context.purpose} · {toLocalInput(capturedFrame.context.observedAt).replace("T", " ")}</p>}
+            {capturedFrame.meds.map(med => <div key={med.id}>
+              <p className="font-medium">{med.name} · {med.regimen}</p>
+              {capturedFrame.attributions[med.id] && <p>Percepção registrada: {capturedFrame.attributions[med.id]}</p>}
+            </div>)}
+            {capturedFrame.exposures.map(dose => <p key={dose.id}>{dose.name} · {dose.dose} · {toLocalInput(dose.at).replace("T", " ")}<br/>{dose.pk} · {dose.pd}</p>)}
+            {capturedFrame.interactions.map((text, index) => <p key={index}>{text}</p>)}
+            {capturedFrame.limitations.map((text, index) => <p className="text-muted-foreground" key={index}>{text}</p>)}
+          </div> : <p className="text-xs text-muted-foreground">A captura histórica foi preservada, mas não tem formato compatível com esta visualização.</p>}
+          <p className="text-xs text-muted-foreground">Esta captura permite conferir o que estava disponível no registro original; a análise atual usa as informações disponíveis nesta correção.</p>
+        </details>}
         {mode === "basal" ? <>
           {includeSleep && sleepFields}
           <div className="space-y-2 rounded-lg bg-muted/40 p-3 text-xs">
@@ -283,6 +339,7 @@ export function MoodCheckinDialog({
           </div>
         </> : <section className="space-y-3 rounded-lg border p-3" aria-label="Contexto do momento">
           <label className="block text-sm">O que você quer registrar?<select className={selectClass} value={purpose} onChange={e => patch({ purpose: e.target.value })}>
+            {!FREE_CHECKIN_PURPOSES.some(item => item.value === purpose) && <option value={purpose}>{purpose} (registro anterior)</option>}
             {FREE_CHECKIN_PURPOSES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select></label>
           {purpose === "Pós-dose" && <label className="block text-xs">Administração de referência
@@ -293,6 +350,7 @@ export function MoodCheckinDialog({
               </option>)}
             </select>
             <span className="mt-1 block text-muted-foreground">Vincula um registro existente; não cria outra administração.</span>
+            {doseRef && !referenceDose && <span role="alert" className="mt-1 block">A referência anterior está indisponível ou ocorreu depois deste momento. Escolha uma tomada deste prontuário ou altere o objetivo do check-in para retirar a referência.</span>}
           </label>}
           <label className="block text-xs">O que estava fazendo e como isso foi afetado?
             <Input value={activity} maxLength={1000} onChange={e => patch({ activity: e.target.value })} placeholder="Trabalhando, descansando, tentando começar uma tarefa…"/>
@@ -314,7 +372,7 @@ export function MoodCheckinDialog({
             <div className="min-w-0 flex-1">
               <strong>{question.label}</strong>
               <p>{question.question}</p>
-              <p className="mt-1 text-muted-foreground">0 = {question.direction === "up" ? "capacidade mínima" : "ausente"} · 100 = {question.direction === "up" ? "capacidade máxima" : "intensidade máxima"}</p>
+              <p className="mt-1 text-muted-foreground">0 = {legacyQuestionKeys.has(question.key) ? "menor valor da escala original" : question.direction === "up" ? "capacidade mínima" : "ausente"} · 100 = {legacyQuestionKeys.has(question.key) ? "maior valor da escala original" : question.direction === "up" ? "capacidade máxima" : "intensidade máxima"}</p>
               {mode === "basal" && <p className="text-muted-foreground">
                 {[...new Set([...question.targets, ...question.monitor, ...question.adverse])].map(id => medications.find(m => m.id === id)?.medication_name).filter(Boolean).join(" · ")}
               </p>}
@@ -385,8 +443,8 @@ export function MoodCheckinDialog({
       </fieldset>}
       <DialogFooter>
         <Button type="button" variant="outline" disabled={busy || reading} onClick={() => setOpen(false)}>Cancelar</Button>
-        <Button disabled={busy || reading || (!pending && patientChanged) || inventory.isLoading || inventory.isError} onClick={() => void save()}>
-          {pending ? "Concluir vínculo" : busy ? "Salvando…" : "Salvar check-in"}
+        <Button disabled={busy || reading || (!pending && (patientChanged || entryUnavailable)) || inventory.isLoading || inventory.isError} onClick={() => void save()}>
+          {pending ? "Concluir vínculo" : busy ? "Salvando…" : editingEntry ? "Salvar correção do check-in" : "Salvar check-in"}
         </Button>
       </DialogFooter>
     </DialogContent>
