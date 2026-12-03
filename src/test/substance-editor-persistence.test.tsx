@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RowDialog, type FieldSpec } from "@/components/forms";
 import { PdProfileFields, ProfileTab, SafetyTab } from "@/components/substances/ProfileTab";
 import { FormulationProfilePanel } from "@/components/substances/FormulationWorkspace";
@@ -13,7 +13,18 @@ vi.mock("@/lib/db/workspace", () => ({
   updateRow: update, insertRow: insert, deleteRow: vi.fn(),
   useMutate: () => async (fn: () => Promise<unknown>) => fn(),
 }));
-beforeEach(() => { update.mockReset(); insert.mockReset(); });
+// jsdom does not measure element sizes; these tests exercise persistence, not layout.
+class TestResizeObserver implements ResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", TestResizeObserver);
+  update.mockReset();
+  insert.mockReset();
+});
+afterEach(() => { vi.unstubAllGlobals(); });
 
 const specs: FieldSpec[] = [{ key: "peak_intensity", label: "Intensidade", type: "slider" }];
 
