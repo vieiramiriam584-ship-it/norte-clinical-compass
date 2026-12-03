@@ -210,6 +210,10 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
             </div>
           </div>}
           <Field label="Via de administração" hint="Via e tipo de liberação (IR/XR) são dimensões independentes.">
+            {isMethylphenidate(sub) && !historical && <div className="mb-2 flex gap-2">{["Oral","Intranasal"].map(route=><Button type="button" key={route} size="sm"
+              variant={canonicalExposureRoute(v.route||"")===canonicalExposureRoute(route)?"default":"outline"}
+              onClick={()=>{const form=v.substance_id?routeFormulationChoice(ws,v.substance_id,route):null;
+                set({route,formulation_id:form?.id??null,formulation:form?exposureFormulationLabel(sub,form):route==="Intranasal"?"Comprimido IR (intranasal)":""});}}>{route}</Button>)}</div>}
             <Input list="dose-routes" value={v.route ?? ""} onChange={e=>{
               const route=e.target.value;
               const form=v.substance_id?routeFormulationChoice(ws,v.substance_id,route):null;
@@ -242,7 +246,7 @@ export function DoseDialog({ ws, dose, trigger, onSaved, preset, presetPatientId
             <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-xs md:col-span-2">
               <strong>Metilfenidato de comprimido IR por via intranasal (não aprovada).</strong> A via é apenas documental.
               Não há curva quantitativa validada para esta apresentação/via; não reutilize o Tmax oral.
-              Pode produzir lesão de mucosa e toxicidade sistêmica e elevar o risco de uso problemático.
+              <a className="underline" href="https://pubmed.ncbi.nlm.nih.gov/12927656/" target="_blank" rel="noreferrer">Estudo humano por via intranasal</a>. Pode produzir lesão de mucosa e toxicidade sistêmica e elevar o risco de uso problemático.
             </p>}
           {v.substance_id && <p className="text-xs text-muted-foreground md:col-span-2">
             {compat.length

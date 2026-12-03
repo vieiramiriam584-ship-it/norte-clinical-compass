@@ -12,8 +12,8 @@ export function splitExplanation(text: string) {
     : { conclusion:text.trim(), reason:"" };
 }
 
-export function PairReview({findingKey, title, exposures, original, patientId, assessments, time, version}:{
-  findingKey:string; title:string; exposures:string[]; original:unknown; patientId:string; assessments:AssessmentRow[]; time:number; version:string;
+export function PairReview({findingKey, title, exposures, original, context, patientId, assessments, time, version}:{
+  findingKey:string; title:string; exposures:string[]; original:unknown; context?:string; patientId:string; assessments:AssessmentRow[]; time:number; version:string;
 }) {
   const mutate = useMutate();
   const prepare = useServerFn(prepareInteractionReview);
@@ -33,7 +33,7 @@ export function PairReview({findingKey, title, exposures, original, patientId, a
   async function interpret() {
     setBusy(true);setError("");
     try {
-      const response=await prepare({data:{text:input}});
+      const response=await prepare({data:{text:input,context:[title,context].filter(Boolean).join(" · ").slice(0,1600)}});
       if(!response.ok)throw new Error();
       setDraft(response.draft);
     }catch{
@@ -65,7 +65,7 @@ export function PairReview({findingKey, title, exposures, original, patientId, a
         onChange={e=>{setInput(e.target.value);setDraft(null);}}/></label>
       <Button size="sm" variant="secondary" disabled={!input.trim()||busy} onClick={()=>setDraft(splitExplanation(input))}>Organizar localmente</Button>
       <Button size="sm" variant="outline" disabled={!input.trim()||busy} onClick={interpret}>Interpretar com IA</Button>
-      <small>A IA recebe apenas o texto digitado neste campo. Omita identificadores do paciente.</small>
+      <small>A IA recebe o texto digitado, o nome do par e a síntese automática. Omita identificadores do paciente.</small>
       {draft&&<><label>Interpretação clínica<textarea className="block w-full rounded border bg-background p-2" value={draft.conclusion} onChange={e=>setDraft({...draft,conclusion:e.target.value})}/></label>
         <label>Justificativa<textarea className="block w-full rounded border bg-background p-2" value={draft.reason} onChange={e=>setDraft({...draft,reason:e.target.value})}/></label>
         <Button disabled={busy||!draft.conclusion.trim()} onClick={()=>save()}>Confirmar revisão destas administrações</Button></>}

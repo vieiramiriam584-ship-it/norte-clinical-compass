@@ -303,7 +303,7 @@ export function CurvesPage({ sessionId,simpleLanding=false }: { sessionId?: stri
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={rows} margin={{left:14,right:16,top:14,bottom:16}}>
                 <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
-                <XAxis dataKey="t" type="number" scale="time" domain={[startMs,endMs]} allowDataOverflow tickCount={7} tickFormatter={fmtTick} minTickGap={42} tick={{fontSize:10}} height={34} />
+                <XAxis dataKey="t" type="number" scale="time" domain={[startMs,endMs]} allowDataOverflow ticks={Array.from({length:5},(_,i)=>startMs+(endMs-startMs)*i/4)} tickFormatter={fmtTick} minTickGap={42} tick={{fontSize:10}} height={34} />
                 <YAxis yAxisId="pk" domain={[0,chartYMax]} tick={{fontSize:10}} width={44} tickFormatter={v=>String(Math.round(Number(v)*100))} label={{value:"índice relativo",angle:-90,position:"insideLeft",fontSize:10}} />
                 <YAxis yAxisId="pd" orientation="right" domain={[0,100]} hide />
                 <Tooltip content={({active,label})=>{

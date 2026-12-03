@@ -3,9 +3,9 @@ import {expect,it,vi} from "vitest";
 import type { AssessmentRow } from "@/lib/db/workspace";
 import {PairReview} from "@/components/interactions/PairReview";
 
-const {insert}=vi.hoisted(()=>({insert:vi.fn()}));
+const {insert,prepare}=vi.hoisted(()=>({insert:vi.fn(),prepare:vi.fn()}));
 vi.mock("@/lib/db/workspace",()=>({insertRow:insert,useMutate:()=>async(fn:()=>Promise<unknown>)=>fn()}));
-vi.mock("@tanstack/react-start",()=>({useServerFn:()=>vi.fn()}));
+vi.mock("@tanstack/react-start",()=>({useServerFn:()=>prepare}));
 vi.mock("@/lib/ai/interpret.functions",()=>({prepareInteractionReview:vi.fn()}));
 
 it("grava a interpretação confirmada e recupera somente para o mesmo paciente e exposições",async()=>{
@@ -28,4 +28,14 @@ it("grava a interpretação confirmada e recupera somente para o mesmo paciente 
   expect(screen.queryByText("Fase incerta")).toBeNull();
   next.rerender(<PairReview {...props} assessments={[row]} exposures={["outra"]}/>);
   expect(screen.queryByText("Fase incerta")).toBeNull();
+});
+
+it("envia o contexto do achado e permite revisar o rascunho antes de salvar",async()=>{
+  prepare.mockResolvedValue({ok:true,draft:{conclusion:"Janela incerta",reason:"Via divergente"}});
+  render(<PairReview findingKey="a:b" title="A + B" exposures={["1"]} original={{}} context="sobreposição inconclusiva" patientId="paciente-restrito" assessments={[]} time={1000} version="1"/>);
+  fireEvent.click(screen.getByText("Verificar / editar interpretação"));
+  fireEvent.change(screen.getByLabelText("O que você corrigiria e por quê?"),{target:{value:"A via foi intranasal."}});
+  fireEvent.click(screen.getByText("Interpretar com IA"));
+  await waitFor(()=>expect(prepare).toHaveBeenCalledWith({data:{text:"A via foi intranasal.",context:"A + B · sobreposição inconclusiva"}}));
+  expect(await screen.findByDisplayValue("Janela incerta")).toBeTruthy();
 });
