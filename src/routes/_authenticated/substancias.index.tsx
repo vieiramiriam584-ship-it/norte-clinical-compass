@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { CreateFromLibrary } from "@/components/substances/CreateFromLibrary";
+import {CatalogAuditPanel} from "@/components/substances/ProfileAuditPanel";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Archive, ArchiveRestore, Copy, Download, FileUp, Plus, Search } from "lucide-react";
@@ -91,6 +92,7 @@ function SubstancesPage() {
           <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImport(f); e.target.value = ""; }} />
         </>} />
       <ErrorBlock error={error} />
+      {!isLoading&&<CatalogAuditPanel rows={ws.curves} forms={ws.formulations} substances={ws.substances}/> }
       <div className="mb-4 grid gap-2 md:grid-cols-[1fr_200px_180px_auto]">
         <div className="relative"><Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="Nome, sinônimo, classe, receptor, transportador, mecanismo, efeito, via…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <select className="h-9 rounded-md border border-input bg-card px-2 text-sm" value={cat} onChange={(e) => setCat(e.target.value)}><option value="">Todas as categorias</option>{categories.map((c) => <option key={c}>{c}</option>)}</select>

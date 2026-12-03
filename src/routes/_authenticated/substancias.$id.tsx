@@ -29,9 +29,11 @@ import {
 import { download } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/substancias/$id")({
-  validateSearch:(input:Record<string,unknown>):{aba?:"perfil"|"formulacoes"|"doses"|"pk"|"pd"|"curvas"}=>
-    typeof input.aba === "string" && ["perfil","formulacoes","doses","pk","pd","curvas"].includes(input.aba)
-      ? {aba:input.aba as "perfil"|"formulacoes"|"doses"|"pk"|"pd"|"curvas"} : {},
+  validateSearch:(input:Record<string,unknown>):{aba?:"perfil"|"formulacoes"|"doses"|"pk"|"pd"|"curvas";form?:string}=>({
+    ...(typeof input.aba === "string" && ["perfil","formulacoes","doses","pk","pd","curvas"].includes(input.aba)
+      ? {aba:input.aba as "perfil"|"formulacoes"|"doses"|"pk"|"pd"|"curvas"} : {}),
+    ...(typeof input.form==="string"&&input.form.trim()?{form:input.form}:{}),
+  }),
   head: () => ({ meta: [{ title: "Ficha da substância — Norte Clinical Sync" }] }),
   component: SubstancePage,
 });
@@ -50,9 +52,9 @@ const sourceSpecs: FieldSpec[] = [
 
 function SubstancePage() {
   const { id } = Route.useParams();
-  const [formId,setFormId]=useState("");
+  const {aba,form}=Route.useSearch();
+  const [formId,setFormId]=useState(form??"");
   const [simple,setSimple]=useState(true);
-  const {aba}=Route.useSearch();
   const [activeTab,setActiveTab]=useState<string>(aba??"pd");
   const simpleTabs=["perfil","formulacoes","doses","pk","pd","curvas"];
   const { ws, isLoading } = useApp();
