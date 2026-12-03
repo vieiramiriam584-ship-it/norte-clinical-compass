@@ -36,13 +36,31 @@ it("alterna desenho didático e faixa clínica, sem confundir 36 h com eficácia
   }));
   const {container}=render(<EffectTimeline doses={doses} anchor={base+4*h} now={base+4*h} select={select}/>);
   expect(container.querySelectorAll('[data-schematic-curve="illustrative"]')).toHaveLength(0);
-  fireEvent.click(screen.getByRole("button",{name:"Exibir curvas visuais"}));
+  fireEvent.click(screen.getByRole("button",{name:"Ver fases cadastradas e exemplos"}));
   expect(container.querySelectorAll('[data-schematic-curve="illustrative"]')).toHaveLength(2);
   expect(screen.getByTestId("schematic-disclaimer").textContent).toMatch(/não parâmetros clínicos/);
   expect(Number(screen.getByRole("slider").getAttribute("aria-valuemax"))).toBeGreaterThan(base+34*h);
-  fireEvent.click(screen.getByRole("button",{name:"Exibir faixas clínicas"}));
+  fireEvent.click(screen.getByRole("button",{name:"Ver janelas de referência"}));
   expect(container.querySelectorAll('[data-schematic-curve="illustrative"]')).toHaveLength(0);
   expect(screen.getByText(/analgesia de dose única/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button",{name:"Exibir curvas visuais"}));
+  fireEvent.click(screen.getByRole("button",{name:"Ver fases cadastradas e exemplos"}));
   expect(container.querySelectorAll('[data-schematic-curve="illustrative"]')).toHaveLength(2);
+});
+
+it("desenha três arcos IR orais mesmo com fases de 288 min e mantém a via nasal fora da referência oral",()=>{
+  const start=Date.UTC(2026,11,2), minute=60000;
+  const oral=effectWindows({route:"oral",formulation:"IR"} as DoseLog,{name:"Metilfenidato IR"} as Substance,[]);
+  const nasal=effectWindows({route:"intranasal",formulation:"IR"} as DoseLog,{name:"Metilfenidato IR"} as Substance,[]);
+  const configured={...oral[0],label:"Fases da ficha",end:288,onsetRange:undefined,endRange:undefined,
+    schematic:{provenance:"perfil_cadastrado" as const,points:[[0,0],[90,1],[288,0]] as const,explanation:"Fases da ficha"}};
+  const doses=[620,695,1080,1100].map((m,i)=>({id:String(i),name:"Metilfenidato IR",at:start+m*minute,
+    color:"orange",windows:i===3?nasal:[configured,...oral]}));
+  const {container}=render(<EffectTimeline doses={doses} anchor={start+1351*minute} now={start+1351*minute} select={()=>{}}/>);
+  const arcs=Array.from(container.querySelectorAll("[data-clinical-interval]"));
+  expect(arcs).toHaveLength(3);
+  const contours=arcs.map(arc=>arc.querySelector("path[stroke-dasharray]")?.getAttribute("d"));
+  expect(new Set(contours).size).toBe(3);
+  expect(contours.every(path=>path?.includes(" C "))).toBe(true);
+  expect(container.querySelector('[data-dose="3"] path')).toBeNull();
+  expect(oral[0].endRange).toEqual([180,240]);
 });
