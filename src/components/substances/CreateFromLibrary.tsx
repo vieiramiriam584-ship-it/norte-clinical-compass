@@ -107,7 +107,7 @@ export function CreateFromLibrary({ open, onOpenChange }: { open: boolean; onOpe
       });
       onOpenChange(false); setQuery(""); setChosen(null); setName("");
       toast.success("Ficha disponível para revisão. Nenhuma fonte foi aprovada automaticamente.");
-      navigate({to:"/substancias/$id",params:{id}});
+      navigate({to:"/substancias/$id",params:{id},search:{aba:"perfil"}});
     } catch(error) {toast.error((error as Error).message);}
     finally {setBusy(false);}
   }

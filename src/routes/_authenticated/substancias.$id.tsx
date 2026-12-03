@@ -29,6 +29,7 @@ import {
 import { download } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/substancias/$id")({
+  validateSearch:(input:Record<string,unknown>):{aba?:"perfil"}=>input.aba==="perfil"?{aba:"perfil"}:{},
   head: () => ({ meta: [{ title: "Ficha da substância — Norte Clinical Sync" }] }),
   component: SubstancePage,
 });
@@ -49,8 +50,9 @@ function SubstancePage() {
   const { id } = Route.useParams();
   const [formId,setFormId]=useState("");
   const [simple,setSimple]=useState(true);
-  const [activeTab,setActiveTab]=useState("pd");
-  const simpleTabs=["doses","pk","pd","curvas"];
+  const {aba}=Route.useSearch();
+  const [activeTab,setActiveTab]=useState<string>(aba??"pd");
+  const simpleTabs=["perfil","formulacoes","doses","pk","pd","curvas"];
   const { ws, isLoading } = useApp();
   const mutate = useMutate();
   const navigate = useNavigate();
@@ -63,7 +65,7 @@ function SubstancePage() {
   const formulations = ws.formulations.filter((x) => x.substance_id === id);
   const selectedForm=formulations.find(f=>f.id===formId)??formulations[0];
   const formSelector=<FormulationSelector forms={formulations} value={selectedForm?.id??""} onChange={setFormId}/>;
-  const formPanel=(mode:"pk"|"pd"|"curvas")=>selectedForm?<FormulationProfilePanel key={id+":"+selectedForm.id+":"+mode} form={selectedForm} curves={ws.curves.filter(c=>c.substance_id===id)} mode={mode} ws={ws} simple={simple}/>:<Section title="Cadastre uma apresentação primeiro"><Button onClick={()=>{setSimple(false);setActiveTab("formulacoes");}}>Abrir formulações</Button></Section>;
+  const formPanel=(mode:"pk"|"pd"|"curvas")=>selectedForm?<FormulationProfilePanel key={id+":"+selectedForm.id+":"+mode} form={selectedForm} curves={ws.curves.filter(c=>c.substance_id===id)} mode={mode} ws={ws} simple={simple}/>:<Section title="Cadastre uma apresentação primeiro"><Button onClick={()=>{setActiveTab("formulacoes");}}>Abrir formulações</Button></Section>;
   const srcOpts = sources.map((x) => ({ value: x.id, label: x.title.slice(0, 60) }));
   const fOpts = formulations.map((x) => ({ value: x.id, label: x.label || x.presentation }));
   const refEffects = ws.effects.filter((e) => e.substance_id === id && !e.dose_entry_id);
@@ -136,10 +138,10 @@ function SubstancePage() {
         </TabsList></div>
         <TabsContent value="integrado"><PharmacologyOverview s={s} ws={ws}/></TabsContent>
         <TabsContent value="perfil" className="space-y-4">
-          <ProfileTab s={s} />
-          <Section title="Aliases de busca"><ChildTable table="substance_aliases" title="Aliases" rows={ws.aliases.filter((a) => a.substance_id === id) as never} specs={aliasSpecs}
+          <ProfileTab s={s} simple={simple} />
+          {!simple&&<Section title="Aliases de busca"><ChildTable table="substance_aliases" title="Aliases" rows={ws.aliases.filter((a) => a.substance_id === id) as never} specs={aliasSpecs}
             defaults={{ substance_id: id, kind: "sinonimo" }} validate={(v) => { v["normalized"] = normalize(String(v["alias"] ?? "")); return v["alias"] ? [] : ["Informe o alias."]; }}
-            columns={[{ key: "alias", label: "Alias" }, { key: "kind", label: "Tipo" }]} /></Section>
+            columns={[{ key: "alias", label: "Alias" }, { key: "kind", label: "Tipo" }]} /></Section>}
         </TabsContent>
         <TabsContent value="doses"><DosesTab s={s} formulations={formulations} simple={simple} /></TabsContent>
         <TabsContent value="formulacoes"><FormulationsTab s={s} rows={formulations} onConfigure={fid=>{setFormId(fid);setActiveTab("pk");}}/></TabsContent>

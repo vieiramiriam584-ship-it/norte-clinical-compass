@@ -15,6 +15,8 @@ import {
 } from "@/lib/pharma/dose-profiles";
 
 const numberFromInput = (value: string): number | null => value.trim() === "" ? null : Number(value);
+const CLINICAL_FIELDS = [["starting","Dose inicial"],["maintenance","Manutenção ou alvo"],["frequency","Frequência"],["titration","Titulação"],["maximum","Dose máxima e contexto"],["adjustments","Ajustes especiais"]] as const;
+const SIMPLE_CLINICAL_FIELDS = new Set(["starting","maintenance","frequency","maximum"]);
 
 function Numeric({ label, value, onChange }: { label: string; value: number | null; onChange: (v: number | null) => void }) {
   return (
@@ -46,6 +48,7 @@ export function DosesTab({ s, formulations, simple=false }: { simple?:boolean; s
     })));
 
   const save = async () => {
+    if(saving)return;
     const errors = validateDoseProfiles(profiles);
     if (errors.length) { toast.error(errors[0]); return; }
     const advanced = withDoseProfiles(s.advanced, profiles);
@@ -64,6 +67,12 @@ export function DosesTab({ s, formulations, simple=false }: { simple?:boolean; s
     } catch (e) { toast.error((e as Error).message); }
     finally { setSaving(false); }
   };
+
+  const clinicalField=(p:DoseProfile,k:typeof CLINICAL_FIELDS[number][0],label:string)=><div className="rounded border p-2" key={k}>
+    <label>{label}<Input value={p[k]??""} onChange={e=>update(p.id,{[k]:e.target.value,schema_version:2,origins:{...p.origins,[k]:"Personalizado"}})}/></label>
+    {!!p[k]&&<label>Origem<select value={p.origins?.[k]??"Não documentado"} onChange={e=>update(p.id,{origins:{...p.origins,[k]:e.target.value}})}>{["Documentado","Inferido","Personalizado","Não documentado"].map(v=><option key={v}>{v}</option>)}</select></label>}
+    {p.origins?.[k]==="Inferido"&&<Input aria-label="Regra de inferência" value={p.rules?.[k]??""} onChange={e=>update(p.id,{rules:{...p.rules,[k]:e.target.value}})}/>}
+  </div>;
 
   return (
     <Section title="Doses por indicação, via e formulação"
@@ -129,9 +138,8 @@ export function DosesTab({ s, formulations, simple=false }: { simple?:boolean; s
           </div>
           {p.mode === "clinico" ? (
             <div className="mt-4 space-y-2"><div className="grid gap-3 sm:grid-cols-2">
-            {([["starting","Dose inicial"],["maintenance","Manutenção ou alvo"],["frequency","Frequência"],["titration","Titulação"],["maximum","Dose máxima e contexto"],["adjustments","Ajustes especiais"]] as const).filter(([k])=>!simple||["starting","maintenance","frequency","maximum"].includes(k)).map(([k,label])=><div className="rounded border p-2" key={k}><label>{label}<Input value={p[k]??""} onChange={e=>update(p.id,{[k]:e.target.value,schema_version:2,origins:{...p.origins,[k]:"Personalizado"}})}/></label>
-            {!!p[k]&&<label>Origem<select value={p.origins?.[k]??"Não documentado"} onChange={e=>update(p.id,{origins:{...p.origins,[k]:e.target.value}})}>{["Documentado","Inferido","Personalizado","Não documentado"].map(v=><option key={v}>{v}</option>)}</select></label>}
-            {p.origins?.[k]==="Inferido"&&<Input aria-label="Regra de inferência" value={p.rules?.[k]??""} onChange={e=>update(p.id,{rules:{...p.rules,[k]:e.target.value}})}/>}</div>)}</div>
+            {CLINICAL_FIELDS.filter(([k])=>!simple||SIMPLE_CLINICAL_FIELDS.has(k)).map(([k,label])=>clinicalField(p,k,label))}</div>
+            {simple&&<details className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Titulação e ajustes especiais</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">{CLINICAL_FIELDS.filter(([k])=>!SIMPLE_CLINICAL_FIELDS.has(k)).map(([k,label])=>clinicalField(p,k,label))}</div></details>}
             {[p.clinical_min,p.clinical_usual,p.clinical_max].some(v=>v!=null)&&<details><summary>Valores legados · origem não validada</summary><p>Mínima {p.clinical_min??"—"} · usual {p.clinical_usual??"—"} · máxima {p.clinical_max??"—"} {p.dose_unit}</p></details>}</div>
           ) : (
             <div className="mt-4 space-y-3">

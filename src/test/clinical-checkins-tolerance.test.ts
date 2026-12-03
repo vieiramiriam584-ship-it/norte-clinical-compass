@@ -8,7 +8,7 @@ describe("inteligência clínica longitudinal",()=>{
     const one={id:"a",at:t(19),kind:"livre",notes:"",scores:{ansiedade:70},sleep:{}};
     expect(summarizeClinicalTrends([one]).trends).toHaveLength(0);
     const basal={id:"b",at:t(18),kind:"basal",notes:"",scores:{ansiedade:80,humor:20},sleep:{hours:4}};
-    const later={id:"c",at:t(20),kind:"livre",notes:"",scores:{ansiedade:40},sleep:{hours:7}};
+    const later={id:"c",at:t(20),kind:"basal",notes:"",scores:{ansiedade:40},sleep:{hours:7}};
     const result=summarizeClinicalTrends([later,basal],Date.parse(t(21)));
     expect(result.baseline?.id).toBe("b");
     expect(result.trends.find(x=>x.key==="ansiedade")).toMatchObject({baseline:80,current:40,delta:-40,direction:"melhora"});

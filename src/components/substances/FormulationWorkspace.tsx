@@ -3,10 +3,11 @@ import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {Badge} from "@/components/ui/badge";
 import {Input} from "@/components/ui/input";
-import {Section} from "@/components/kit";
+import {ConfirmButton,Section} from "@/components/kit";
 import {ChildTable,RowDialog,type FieldSpec} from "@/components/forms";
 import {TemporalRangeEditor} from "./TemporalRangeEditor";
-import {type CurveRow,type FormulationRow,type Workspace,type PdProfileRow,insertRow,updateRow,useMutate} from "@/lib/db/workspace";
+import {type CurveRow,type FormulationRow,type Workspace,type PdProfileRow,type PkParamRow,deleteRow,insertRow,updateRow,useMutate} from "@/lib/db/workspace";
+import {useVersionedDraft} from "./use-versioned-draft";
 import {profilesForFormulation,initialFormulationProfile,linkFormulationProfile,pdRangeErrors} from "@/lib/pharma/formulation-workspace";
 import {curveRowToProfile,substanceRowToLegacy} from "@/lib/db/adapter";
 import {configuredEffectWindow} from "@/lib/engine/effect-window";
@@ -55,8 +56,8 @@ export function FormulationProfilePanel({form,curves,mode,ws,simple=false}:{simp
   </Section>}
   {bound.length>1&&<div className="rounded border p-3 text-sm"><p>Há múltiplos perfis vinculados. Escolha um para editar; o motor não fará uma seleção clínica arbitrária.</p><select className="mt-2 h-9 w-full rounded border bg-background" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Selecione</option>{bound.map(c=><option key={c.id} value={c.id}>{c.label||c.id}</option>)}</select></div>}
   {profile&&mode==="pk"&&<TemporalRangeEditor key={profile.id} row={profile} expanded simple={simple}/>}
-  {!simple&&mode==="pk"&&<AdmeEditor form={form} ws={ws}/>}
-  {mode==="pd"&&<>{!simple&&<TargetSelection form={form} ws={ws}/>}{profile&&<PotentialProfiles key={profile.id} form={form} profile={profile} ws={ws} simple={simple}/>}</>}
+  {mode==="pk"&&<details open={!simple||undefined} className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Biodisponibilidade e outros parâmetros ADME</summary><div className="mt-3"><AdmeEditor form={form} ws={ws}/></div></details>}
+  {mode==="pd"&&<><details open={!simple||undefined} className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Alvos moleculares desta apresentação</summary><div className="mt-3"><TargetSelection form={form} ws={ws}/></div></details>{profile&&<PotentialProfiles key={profile.id} form={form} profile={profile} ws={ws} simple={simple}/>}</>}
   {profile&&mode==="curvas"&&<><ProfilePreview profile={profile} form={form} ws={ws} ambiguous={bound.length>1}/><details className="rounded border p-3"><summary className="cursor-pointer text-sm font-semibold">Editar intervalos compartilhados</summary><TemporalRangeEditor row={profile} expanded simple={simple}/></details></>}
  </div>;
 }
@@ -65,29 +66,35 @@ function QuickAdmeRow({form,parameter,ws}:{form:FormulationRow;parameter:typeof 
  const mutate=useMutate();
  const matching=ws.pkParams.filter(r=>r.substance_id===form.substance_id&&r.formulation_id===form.id&&r.parameter===parameter.key);
  const row=matching.length===1?matching[0]:undefined;
- const [lo,setLo]=useState(row?.range_min==null?"":String(row.range_min));
- const [hi,setHi]=useState(row?.range_max==null?"":String(row.range_max));
- const [unit,setUnit]=useState(row?.unit||parameter.unit);
- const [source,setSource]=useState(row?.source_text??"");
+ const toDraft=(value?:PkParamRow)=>({id:form.id+":"+parameter.key,updated_at:value?.updated_at??"",recordId:value?.id??null,
+  lo:value?.range_min==null?"":String(value.range_min),hi:value?.range_max==null?"":String(value.range_max),
+  unit:value?.unit||parameter.unit,source:value?.source_text??"",valueNumeric:value?.value_numeric??null});
+ const {draft,setDraft,baseline,dirty,revision,stale,accept,reload}=useVersionedDraft(toDraft(row));
+ const {lo,hi,unit,source}=draft;
+ const set=(patch:Partial<typeof draft>)=>setDraft(old=>({...old,...patch}));
  const [busy,setBusy]=useState(false);
  async function save(){
+  if(busy)return;
   setBusy(true);try{
+   if(stale)throw Error("Esta referência mudou durante a edição. Seu rascunho foi mantido; recarregue para comparar.");
    const min=lo.trim()===""?null:Number(lo),max=hi.trim()===""?null:Number(hi);
    if([min,max].some(v=>v!==null&&(!Number.isFinite(v)||v<0||(unit==="%"&&v>100)))||(min!==null&&max!==null&&min>max))throw Error("Confira os limites e a unidade.");
    if(!row&&min===null&&max===null)throw Error("Preencha pelo menos um limite.");
-   if(row?.value_numeric!=null&&unit!==row.unit)throw Error("Há valor pontual com a unidade anterior. Edite a referência completa para evitar alterar sua interpretação.");
+   if(baseline.valueNumeric!==null&&unit!==baseline.unit)throw Error("Há valor pontual com a unidade anterior. Edite a referência completa para evitar alterar sua interpretação.");
    const values={range_min:min,range_max:max,unit,source_text:source};
-   await mutate(()=>row?updateRow("pharmacokinetic_parameters",row.id,values,row.updated_at):insertRow("pharmacokinetic_parameters",{...values,substance_id:form.substance_id,formulation_id:form.id,formulation_label:form.label,route:form.route,parameter:parameter.key,category:parameter.category,confidence:"desconhecida",data_nature:"nao_classificado"}));
+   const saved=await mutate(()=>baseline.recordId?updateRow("pharmacokinetic_parameters",baseline.recordId,values,revision):insertRow("pharmacokinetic_parameters",{...values,substance_id:form.substance_id,formulation_id:form.id,formulation_label:form.label,route:form.route,parameter:parameter.key,category:parameter.category,confidence:"desconhecida",data_nature:"nao_classificado"}));
+   accept(toDraft(saved));
    toast.success(parameter.label+" salvo.");
   }catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
  }
  if(matching.length>1)return <p className="text-xs text-muted-foreground">{parameter.label}: múltiplas referências; edite na tabela especializada abaixo.</p>;
- return <div className="rounded border p-2"><p className="text-sm font-medium">{parameter.label}</p><div className="mt-1 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(64px,90px)] gap-1">
- <Input aria-label={parameter.label+" mínimo"} placeholder="Mín." inputMode="decimal" type="number" step="any" value={lo} onChange={e=>setLo(e.target.value)}/>
- <Input aria-label={parameter.label+" máximo"} placeholder="Máx." inputMode="decimal" type="number" step="any" value={hi} onChange={e=>setHi(e.target.value)}/>
- <Input aria-label={parameter.label+" unidade"} value={unit} onChange={e=>setUnit(e.target.value)}/>
- </div><div className="mt-1 flex gap-1"><Input aria-label={parameter.label+" fonte"} placeholder="Fonte" value={source} onChange={e=>setSource(e.target.value)}/><Button variant="outline" size="sm" disabled={busy} onClick={()=>void save()}>Salvar</Button></div>
- {row?.value_numeric!=null&&<p className="mt-1 text-xs text-muted-foreground">Valor pontual preservado: {row.value_numeric} {row.unit}</p>}</div>;
+ return <fieldset disabled={busy} className="rounded border p-2"><p className="text-sm font-medium">{parameter.label}</p><div className="mt-1 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(64px,90px)] gap-1">
+ <Input aria-label={parameter.label+" mínimo"} placeholder="Mín." inputMode="decimal" type="number" step="any" value={lo} onChange={e=>set({lo:e.target.value})}/>
+ <Input aria-label={parameter.label+" máximo"} placeholder="Máx." inputMode="decimal" type="number" step="any" value={hi} onChange={e=>set({hi:e.target.value})}/>
+ <Input aria-label={parameter.label+" unidade"} value={unit} onChange={e=>set({unit:e.target.value})}/>
+ </div><div className="mt-1 flex gap-1"><Input aria-label={parameter.label+" fonte"} placeholder="Fonte" value={source} onChange={e=>set({source:e.target.value})}/><Button variant="outline" size="sm" disabled={busy||!dirty} onClick={()=>void save()}>Salvar</Button></div>
+ {stale&&<p role="status" className="mt-1 text-xs">A referência mudou; seu rascunho foi mantido. <button className="underline" onClick={reload}>Descartar rascunho e recarregar</button></p>}
+ {baseline.valueNumeric!==null&&<p className="mt-1 text-xs text-muted-foreground">Valor pontual preservado: {baseline.valueNumeric} {baseline.unit}</p>}</fieldset>;
 }
 
 function AdmeEditor({form,ws}:{form:FormulationRow;ws:Workspace}){
@@ -98,7 +105,7 @@ function AdmeEditor({form,ws}:{form:FormulationRow;ws:Workspace}){
   {key:"source_text",label:"Fonte"},{key:"confidence",label:"Confiança",type:"select",options:[...CONFIDENCE]},{key:"limitations",label:"Condições / limitações",type:"textarea"}
  ];
  return <Section title="4. Parâmetros ADME desta apresentação" description="Biodisponibilidade, ligação proteica, Vd, clearance, metabolismo e demais dados. Tmax e meia-vida são registrados uma única vez na linha do tempo.">
-  <div className="grid gap-2 md:grid-cols-2">{PK_PARAMETERS.filter(p=>["bioavailability","protein_binding","vd","clearance","cmax","absorption_half_life"].includes(p.key)).map(p=><QuickAdmeRow key={p.key+":"+rows.filter(r=>r.parameter===p.key).map(r=>r.updated_at).join("|")} form={form} parameter={p} ws={ws}/>)}</div>
+  <div className="grid gap-2 md:grid-cols-2">{PK_PARAMETERS.filter(p=>["bioavailability","protein_binding","vd","clearance","cmax","absorption_half_life"].includes(p.key)).map(p=><QuickAdmeRow key={p.key} form={form} parameter={p} ws={ws}/>)}</div>
   <details className="mt-3"><summary className="cursor-pointer text-sm font-medium">Outros parâmetros e referências detalhadas</summary>
   <ChildTable table="pharmacokinetic_parameters" title="Parâmetro" rows={rows as never} specs={specs} defaults={{substance_id:form.substance_id,formulation_id:form.id,formulation_label:form.label,route:form.route,confidence:"desconhecida",data_nature:"nao_classificado"}}
    validate={v=>{const p=PK_PARAMETERS.find(x=>x.key===v.parameter);if(!v.parameter)return ["Escolha o parâmetro."];if(p){v.category=p.category;if(!v.unit)v.unit=p.unit;}const vals=[v.range_min,v.range_max,v.value_numeric].filter(x=>x!=null&&x!=="").map(Number);if(vals.some(x=>!Number.isFinite(x)||x<0||(v.unit==="%"&&x>100)))return ["Confira os valores e a unidade."];if(v.range_min!=null&&v.range_max!=null&&Number(v.range_min)>Number(v.range_max))return ["Mínimo maior que máximo."];return [];}}
@@ -108,37 +115,70 @@ function AdmeEditor({form,ws}:{form:FormulationRow;ws:Workspace}){
 
 function TargetSelection({form,ws}:{form:FormulationRow;ws:Workspace}){
  const mutate=useMutate();
- const spec=productSpecOf(form.product_spec);
+ const {draft,setDraft,revision,stale,accept,reload}=useVersionedDraft(form);
+ const spec=productSpecOf(draft.product_spec);
  const all=ws.pdTargets.filter(t=>t.substance_id===form.substance_id);
  const raw=spec.pharmacodynamicTargetIds;
  const configured=Array.isArray(raw)?raw.filter((x):x is string=>typeof x==="string"):null;
- const [ids,setIds]=useState<string[]>(configured??all.map(t=>t.id));
- const [context,setContext]=useState(typeof spec.pharmacodynamicContext==="string"?spec.pharmacodynamicContext:"");
+ const ids=configured??all.map(t=>t.id);
+ const context=typeof spec.pharmacodynamicContext==="string"?spec.pharmacodynamicContext:"";
+ const setSpec=(patch:Record<string,unknown>)=>setDraft(old=>{
+  const raw=old.product_spec&&typeof old.product_spec==="object"&&!Array.isArray(old.product_spec)?old.product_spec:{};
+  return {...old,product_spec:{...raw,...patch} as never};
+ });
  const [busy,setBusy]=useState(false);
  async function save(){
+  if(busy)return;
   setBusy(true);try{
-   if(form.product_spec&&typeof form.product_spec==="object"&&"version" in form.product_spec&&form.product_spec.version!==1)throw Error("Versão desconhecida do produto.");
-   const raw=form.product_spec&&typeof form.product_spec==="object"&&!Array.isArray(form.product_spec)?form.product_spec:{};
-   await mutate(()=>updateRow("substance_formulations",form.id,{product_spec:{...raw,pharmacodynamicTargetIds:ids,pharmacodynamicContext:context} as never},form.updated_at));
+   if(draft.product_spec&&typeof draft.product_spec==="object"&&"version" in draft.product_spec&&draft.product_spec.version!==1)throw Error("Versão desconhecida do produto.");
+   const raw=draft.product_spec&&typeof draft.product_spec==="object"&&!Array.isArray(draft.product_spec)?draft.product_spec:{};
+   const saved=await mutate(()=>updateRow("substance_formulations",form.id,{product_spec:{...raw,pharmacodynamicTargetIds:ids,pharmacodynamicContext:context} as never},revision));
+   accept(saved);
    toast.success("Contexto farmacodinâmico da apresentação salvo.");
   }catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
  }
  return <Section title="Alvos desta apresentação" description="Selecione os alvos moleculares cadastrados para contextualizar esta apresentação. Via e formulação não alteram automaticamente a afinidade intrínseca.">
+  <fieldset disabled={busy}>
+  {stale&&<p role="status" className="mb-2 text-xs">A apresentação mudou enquanto você editava. Seu rascunho foi mantido. <button className="underline" onClick={reload}>Descartar rascunho e recarregar</button></p>}
   <RowDialog table="pharmacodynamic_targets" title="Novo alvo molecular" trigger={<Button size="sm" variant="outline">Adicionar alvo</Button>} defaults={{substance_id:form.substance_id,confidence:"desconhecida",role:"nao_definido"}} specs={[{key:"target",label:"Alvo"},{key:"target_type",label:"Tipo",type:"select",options:TARGET_TYPES},{key:"action",label:"Ação",type:"select",options:PD_ACTIONS,allowCustom:true},{key:"system",label:"Sistema"},{key:"source_text",label:"Fonte"}]} validate={v=>String(v.target??"").trim()?[]:["Informe o alvo."]}/>
-  {all.length?all.map(t=><label key={t.id} className="flex items-center gap-2 border-b py-2 text-sm"><input type="checkbox" checked={ids.includes(t.id)} onChange={e=>setIds(old=>e.target.checked?[...old,t.id]:old.filter(x=>x!==t.id))}/><span>{t.target} · {t.action||"ação não informada"}</span></label>):<p className="text-sm text-muted-foreground">Cadastre os alvos moleculares na seção de dados da substância abaixo.</p>}
-  <label className="mt-3 block text-sm">Contexto farmacodinâmico desta apresentação<Input value={context} onChange={e=>setContext(e.target.value)} placeholder="Condição, diferenças documentadas, referência"/></label>
+  {all.length?all.map(t=><label key={t.id} className="flex items-center gap-2 border-b py-2 text-sm"><input type="checkbox" checked={ids.includes(t.id)} onChange={e=>setSpec({pharmacodynamicTargetIds:e.target.checked?[...ids,t.id]:ids.filter(x=>x!==t.id)})}/><span>{t.target} · {t.action||"ação não informada"}</span></label>):<p className="text-sm text-muted-foreground">Cadastre os alvos moleculares na seção de dados da substância abaixo.</p>}
+  <label className="mt-3 block text-sm">Contexto farmacodinâmico desta apresentação<Input value={context} onChange={e=>setSpec({pharmacodynamicContext:e.target.value})} placeholder="Condição, diferenças documentadas, referência"/></label>
   <Button className="mt-2" disabled={busy} onClick={()=>void save()}>Salvar alvos da apresentação</Button>
- </Section>;
+ </fieldset></Section>;
 }
 
-function PotentialSlider({row}:{row:PdProfileRow}){
+function PotentialSlider({row,specs,validate,simple}:{row:PdProfileRow;specs:FieldSpec[];validate:(v:Record<string,unknown>)=>string[];simple:boolean}){
  const mutate=useMutate();
- const [draft,setDraft]=useState(row.peak_intensity?.toString()??"");
- const value=draft===""?null:Number(draft);
+ const {draft,setDraft,dirty,revision,stale,accept,reload}=useVersionedDraft(row);
+ const value=draft.peak_intensity;
  const valid=value===null||(Number.isInteger(value)&&value>=0&&value<=100);
  const [busy,setBusy]=useState(false);
- async function save(){setBusy(true);try{await mutate(()=>updateRow("pd_effect_profiles",row.id,{peak_intensity:value},row.updated_at));toast.success("Potencial salvo.");}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
- return <div className="rounded border p-2"><div className="flex justify-between text-sm"><strong>{row.effect_name}</strong><label className="flex items-center gap-1"><Input aria-label={"Valor numérico de "+row.effect_name} className="w-20" type="number" min={0} max={100} step={1} placeholder="—" value={draft} onChange={e=>setDraft(e.target.value)} aria-invalid={!valid}/> / 100</label></div><input aria-label={"Intensidade de "+row.effect_name} className="my-2 w-full accent-primary" type="range" min={0} max={100} value={value??0} onChange={e=>setDraft(e.target.value)}/><div className="flex items-center justify-between gap-1"><Button size="sm" variant="ghost" onClick={()=>setDraft("")}>Não informado</Button><Button size="sm" variant="outline" disabled={busy||!valid||value===row.peak_intensity} onClick={()=>void save()}>Salvar</Button></div></div>;
+ const setValue=(next:number|null)=>setDraft(old=>({...old,peak_intensity:next}));
+ async function save(){
+  if(busy||!valid)return;
+  setBusy(true);
+  try{const saved=await mutate(()=>updateRow("pd_effect_profiles",row.id,{peak_intensity:value},revision));accept(saved);toast.success("Potencial salvo.");}
+  catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
+ }
+ async function remove(){
+  if(busy)return;
+  setBusy(true);
+  try{await mutate(()=>deleteRow("pd_effect_profiles",row.id));toast.success("Efeito removido desta apresentação.");}
+  catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
+ }
+ return <fieldset disabled={busy} className="rounded border p-3">
+  <div className="flex justify-between gap-2 text-sm"><strong>{row.effect_name}</strong><label className="flex items-center gap-1"><Input aria-label={"Valor numérico de "+row.effect_name} className="w-20" type="number" min={0} max={100} step={1} placeholder="—" value={value??""} onChange={e=>setValue(e.target.value===""?null:Number(e.target.value))} aria-invalid={!valid}/> / 100</label></div>
+  <input aria-label={"Intensidade de "+row.effect_name} aria-valuetext={value===null?"Não informado":String(value)} className="my-2 w-full accent-primary" type="range" min={0} max={100} value={value??0} onChange={e=>setValue(Number(e.target.value))}/>
+  {value===null&&<p className="text-xs text-muted-foreground">Intensidade não informada.</p>}
+  {row.source_text&&<p className="mb-2 break-words text-xs text-muted-foreground">Fonte / contexto: {row.source_text}</p>}
+  {stale&&<p role="status" className="text-xs">Há uma versão mais recente deste efeito. Seu rascunho foi mantido. <button className="underline" onClick={reload}>Descartar rascunho e recarregar</button></p>}
+  <div className="flex flex-wrap items-center justify-between gap-1"><Button type="button" size="sm" variant="ghost" onClick={()=>setValue(null)}>Não informado</Button><Button type="button" size="sm" variant="outline" disabled={busy||!valid||!dirty} onClick={()=>void save()}>{busy?"Salvando…":"Salvar intensidade"}</Button></div>
+  {simple&&<div className="mt-2 flex flex-wrap items-center gap-2 border-t pt-2">
+   <RowDialog table="pd_effect_profiles" title={"Editar efeito: "+row.effect_name} row={row as unknown as Record<string,unknown>} specs={specs} validate={validate} trigger={<Button type="button" size="sm" variant="outline" disabled={dirty}>Editar detalhes</Button>}/>
+   <ConfirmButton variant="ghost" title={"Remover "+row.effect_name+" desta apresentação?"} description="Os demais efeitos e os intervalos gerais da apresentação serão preservados." onConfirm={remove}>Remover efeito</ConfirmButton>
+   {dirty&&<p className="w-full text-xs text-muted-foreground">Salve a intensidade antes de editar os demais detalhes.</p>}
+  </div>}
+ </fieldset>;
 }
 function PotentialProfiles({form,profile,ws,simple}:{simple:boolean;form:FormulationRow;profile:CurveRow;ws:Workspace}){
  const rows=ws.pdProfiles.filter(p=>p.substance_id===form.substance_id&&p.curve_profile_id===profile.id);
@@ -161,8 +201,9 @@ function PotentialProfiles({form,profile,ws,simple}:{simple:boolean;form:Formula
  }
  const specs:FieldSpec[]=[{key:"effect_name",label:"Efeito",type:"text",hint:names.length?"Efeitos já cadastrados: "+names.join(", "):"Nome do efeito documentado"},{key:"category",label:"Categoria"},{key:"peak_intensity",label:"Intensidade relativa 0–100",type:"slider"},{key:"source_text",label:"Fonte / contexto"},{key:"confidence",label:"Confiança",type:"select",options:[...CONFIDENCE]},
  {key:"onset_min",label:"Início específico (min, opcional)",type:"number"},{key:"peak_start_min",label:"Início do pico (min)",type:"number"},{key:"peak_end_min",label:"Fim do pico (min)",type:"number"},{key:"offset_end_min",label:"Fim do declínio (min)",type:"number"},{key:"residual_end_min",label:"Fim residual (min)",type:"number"},{key:"limitations",label:"Limitações",type:"textarea"}];
+ const validate=(v:Record<string,unknown>)=>[...(!String(v.effect_name??"").trim()?["Informe o efeito."]:[]),...pdRangeErrors(v),...(rows.some(r=>r.id!==v.id&&normalize(r.effect_name)===normalize(String(v.effect_name??"").trim()))?["Já existe um perfil para este efeito. Edite o existente."]:[])];
  return <Section title="Potenciais específicos da apresentação" description="Ajuste 0–100 por efeito. Se os tempos específicos ficarem vazios, o motor usa a cronologia geral deste perfil, sem assumir resposta individual.">
- <div className="grid gap-2 md:grid-cols-2">{rows.map(r=><PotentialSlider key={r.id+":"+r.updated_at} row={r}/>)}</div>
+ <div className="grid gap-2 md:grid-cols-2">{rows.map(r=><PotentialSlider key={r.id} row={r} specs={specs} validate={validate} simple={simple}/>)}</div>
  {simple?<form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();void addEffect();}}>
    <label>Efeito<Input value={name} onChange={e=>setName(e.target.value)} list={"effects-"+profile.id}/></label>
    <datalist id={"effects-"+profile.id}>{names.map(n=><option key={n} value={n}/>)}</datalist>
@@ -171,7 +212,7 @@ function PotentialProfiles({form,profile,ws,simple}:{simple:boolean;form:Formula
    <Button type="submit" disabled={!canAdd||busy}>Adicionar efeito</Button>
    {duplicate&&<p className="w-full text-xs">Este efeito já está na lista acima.</p>}
  </form>:<ChildTable table="pd_effect_profiles" title="Efeito" rows={rows as never} specs={specs} defaults={{substance_id:form.substance_id,curve_profile_id:profile.id,confidence:"desconhecida"}}
- validate={v=>[...(!String(v.effect_name??"").trim()?["Informe o efeito."]:[]),...pdRangeErrors(v),...(rows.some(r=>r.id!==v.id&&normalize(r.effect_name)===normalize(String(v.effect_name??"")))?["Já existe um perfil para este efeito. Edite o existente."]:[])]}
+ validate={validate}
  columns={[{key:"effect_name",label:"Efeito"},{key:"peak_intensity",label:"0–100"},{key:"source_text",label:"Fonte"}]}/>}
  </Section>;
 }

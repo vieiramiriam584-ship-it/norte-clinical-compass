@@ -13,6 +13,8 @@ import { MoodCheckinDialog } from "@/components/journal/MoodCheckinDialog";
 import { deleteRow, insertRow, updateRow, useMutate, type JournalRow } from "@/lib/db/workspace";
 import { DATA_NATURES, normalize } from "@/lib/domain";
 import { fmtDateTime, fromLocalInput, toLocalInput } from "@/lib/format";
+import { object, readFrame } from "@/lib/engine/treatment-checkin";
+import { CLINICAL_SCORE_FIELDS } from "@/lib/engine/longitudinal-checkins";
 
 export const Route = createFileRoute("/_authenticated/diario")({
   head: () => ({ meta: [{ title: "Diário — Norte Clinical Sync" }, { name: "description", content: "Diário clínico com notas temporizadas e avaliações 0–100." }] }),
@@ -95,7 +97,7 @@ function JournalPage() {
   return (
     <div>
       <PageHeader eyebrow="Registro narrativo" title="Diário do humor" description="Escreva livremente e avalie como se sentiu e como isso afetou suas atividades."
-        actions={<div className="flex flex-wrap gap-2"><MoodCheckinDialog includeSleep={false} initialMode="basal" trigger={<Button variant="secondary">+ Check-in basal</Button>}/><MoodCheckinDialog includeSleep={false} initialMode="livre" trigger={<Button variant="outline">+ Check-in livre</Button>}/><JournalDialog trigger={<Button><Plus />Nova entrada</Button>} /></div>} />
+        actions={<div className="flex flex-wrap gap-2"><MoodCheckinDialog initialMode="basal" trigger={<Button variant="secondary">+ Check-in basal</Button>}/><MoodCheckinDialog initialMode="livre" trigger={<Button variant="outline">+ Check-in livre</Button>}/><JournalDialog trigger={<Button><Plus />Nova entrada</Button>} /></div>} />
       <div className="mb-4 flex flex-wrap gap-2">
         <div className="relative min-w-64 flex-1"><Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="Buscar no diário" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <Button variant={fav ? "secondary" : "ghost"} onClick={() => setFav(!fav)}><Star />Favoritas</Button>
@@ -107,12 +109,28 @@ function JournalPage() {
           <div className="grid gap-2 md:grid-cols-2">{[...moodChecks].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,20).map(c=>{
             const scores=(c.scores&&typeof c.scores==="object"&&!Array.isArray(c.scores))?c.scores as Record<string,unknown>:{};
             const sleep=(c.sleep&&typeof c.sleep==="object"&&!Array.isArray(c.sleep))?c.sleep as Record<string,unknown>:{};
+            const clinical=object(sleep.clinical),frame=readFrame(c.sleep);
+            const summary=typeof clinical.summary==="string"?clinical.summary.trim():"";
+            const stateLabel:Record<string,string>={bem:"Bem",regular:"Regular",mal:"Mal",muito_mal:"Muito mal",nao_avaliado:"Estado não informado"};
+            const promptLabel:Record<string,string>={estado_atual:"Estado atual",mudanca:"Mudança percebida",efeito:"Efeito ou incômodo",evento:"Acontecimento"};
+            const purpose=typeof clinical.purpose==="string"&&clinical.purpose!=="Basal"?clinical.purpose:"";
             return <article key={c.id} className="rounded border border-border p-3 text-sm">
               <p className="font-data text-xs text-muted-foreground">{fmtDateTime(c.at)} · {c.kind}</p>
-              <p className="mt-1 font-semibold">{c.kind==="basal"?"Basal ao despertar":c.kind==="livre"?"Check-in livre":"Check-in legado"} · {c.overall||"estado não informado"}</p>
-              <p className="text-xs text-muted-foreground">{Object.entries(scores).filter(([,v])=>typeof v==="number").map(([k,v])=>k+": "+String(v)+"/100").join(" · ")}</p>
-              {Boolean(sleep.clinical)&&typeof sleep.clinical==="object"&&!Array.isArray(sleep.clinical)&&<p className="mt-1 text-xs text-muted-foreground">Nota médica: {String((sleep.clinical as Record<string,unknown>).note||"ver avaliações individuais no painel clínico")}</p>}
-              {c.notes&&<p className="mt-1 whitespace-pre-wrap text-xs">{c.notes}</p>}
+              <p className="mt-1 font-semibold">{c.kind==="basal"?"Basal ao despertar":c.kind==="livre"?"Check-in livre":"Check-in legado"} · {stateLabel[c.overall]||c.overall||"Estado não informado"}</p>
+              {(purpose||typeof clinical.free_prompt==="string")&&<p className="text-xs text-muted-foreground">{[purpose,promptLabel[String(clinical.free_prompt??"")]].filter(Boolean).join(" · ")}</p>}
+              {summary?<p className="mt-2 whitespace-pre-wrap text-xs">{summary}</p>:<>
+                <p className="text-xs text-muted-foreground">{Object.entries(scores).filter(([,v])=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=100).map(([k,v])=>(frame?.questions.find(q=>q.key===k)?.label||CLINICAL_SCORE_FIELDS[k]?.label||k.replace(/_/g," "))+": "+String(v)+"/100").join(" · ")}</p>
+                {c.kind==="basal"&&typeof clinical.morning_dose_context==="string"&&clinical.morning_dose_context&&<p className="text-xs">{clinical.morning_dose_context}</p>}
+                {typeof clinical.note==="string"&&clinical.note.trim()&&<p className="mt-1 text-xs">Observação clínica · {clinical.note}</p>}
+                {typeof clinical.effect_summary==="string"&&clinical.effect_summary.trim()&&<p className="mt-1 text-xs">Resumo dos efeitos · {clinical.effect_summary}</p>}
+                {c.notes&&<p className="mt-1 whitespace-pre-wrap text-xs">{c.notes}</p>}
+              </>}
+              {frame&&<details className="mt-2 text-xs"><summary>Tratamentos e exposições no horário do registro</summary>
+                {frame.meds.map(m=><p key={m.id} className="mt-1"><strong>{m.name}</strong> · {m.regimen}{frame.attributions[m.id]?" · Percepção relatada: "+frame.attributions[m.id]:""}</p>)}
+                {!frame.meds.length&&<p>Sem tratamento incluído no contexto registrado.</p>}
+                {frame.exposures.map(d=><p key={d.id} className="mt-1">{fmtDateTime(d.at)} · {d.name} · {d.dose} · {d.pk} · {d.pd}</p>)}
+                {!frame.exposures.length&&<p>Sem administração rastreada neste contexto; ausência de registro não confirma ausência de exposição.</p>}
+              </details>}
             </article>;
           })}</div>}
       </section>

@@ -12,6 +12,7 @@ import {requireAccountPatient} from "@/lib/db/account-patient";
 import {currentUser,insertRow,useMutate,type Workspace} from "@/lib/db/workspace";
 import {useMedicationInventory} from "@/lib/db/medication-inventory";
 import {patientTargets,object} from "@/lib/engine/treatment-checkin";
+import {observedCheckinText} from "@/lib/engine/checkin-narrative";
 import {fmtDateTime,toLocalInput,fromLocalInput} from "@/lib/format";
 
 const domains:Record<string,string[]>={
@@ -54,7 +55,7 @@ export function ClinicalRecord({section,ws,id,conditions}:{section:string;ws:Wor
   const context=[meta.origin&&"Origem · "+meta.origin,meta.condition&&"Condição · "+meta.condition,meta.target&&"Alvo · "+(goal?.label??meta.target),sourceIds.length?"Fontes do rascunho · "+sourceIds.join(", "):""].filter(Boolean);
   return {at:r.at,label:r.title,detail:[...context,r.body].join("\n"),id:r.id};
  }),
- ...ws.checkins.map(c=>({at:c.at,label:"Check-in "+c.kind,detail:[c.notes,...Object.entries(object(c.scores)).filter(([,v])=>typeof v==="number").map(([k,v])=>k+" "+v+"/100")].filter(Boolean).join(" · "),id:c.id})),
+ ...ws.checkins.map(c=>({at:c.at,label:"Check-in "+c.kind,detail:[observedCheckinText(c),...Object.entries(object(c.scores)).filter(([,v])=>typeof v==="number").map(([k,v])=>k+" "+v+"/100")].filter(Boolean).join(" · "),id:c.id})),
  ...ws.doses.filter(d=>!d.demo&&!d.archived).map(d=>({at:d.at,label:"Administração · "+d.substance_name,detail:[d.amount,d.unit,d.route].filter(v=>v!=null).join(" "),id:d.id})),
  ...ws.journal.filter(j=>!j.archived).map(j=>({at:j.at,label:j.title,detail:j.body,id:j.id}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
  const [limit,setLimit]=useState(15);
