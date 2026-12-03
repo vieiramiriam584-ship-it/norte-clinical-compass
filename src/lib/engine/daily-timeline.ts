@@ -16,7 +16,7 @@ const norm=(value:string)=>value.normalize("NFD").replace(/[\u0300-\u036f]/g,"")
 export type DailyDose=Pick<DoseRow,"id"|"substance_id"|"substance_name"|"formulation_id"|"formulation"|"route"|"amount"|"unit"|"at"|"is_unknown_dose"|"is_dose_estimate"|"archived"|"demo"|"hidden_in_timeline"|"product_snapshot">;
 export type FixedTimelineReference={amount:number;unit:string;label:string;source:"perfil"|"registro";doseId?:string};
 export type DailyPkTrace={dose:DailyDose;log:DoseLog;profile:CurveProfile;at:number;amplitude:number;kind:"modelo"|"proxy";scaled:boolean};
-export type DailyEffectTrace={dose:DailyDose;at:number;window:EffectWindow|null;choices:EffectWindow[];illustrative:boolean};
+export type DailyEffectTrace={dose:DailyDose;at:number;window:EffectWindow|null;choices:EffectWindow[];pkIssue?:string;illustrative:boolean};
 export type DailyTimelineSeries={
  key:string;substanceId:string;name:string;formulation:string;route:string;doses:DailyDose[];
  pk:DailyPkTrace[];effects:DailyEffectTrace[];reference:FixedTimelineReference|null;
@@ -125,8 +125,8 @@ export function buildDailyTimeline(data:AppData,rows:readonly DailyDose[],pd:rea
      const modeled=!reason&&sub&&log?estimateCurve(sub,log,options.now):null;
      const proxy=!modeled&&sub&&log?visualPkProxyForDose(sub,log):null;
      const profile=modeled?.profile??proxy?.profile;
-     if(!profile||!log){warnings.push(reason||"Sem parâmetros PK compatíveis para esta exposição.");continue;}
-     if(!compatibleRecordedRelease(dose,profile)){warnings.push("O tipo de liberação registrado difere do perfil PK atual. A versão histórica não recebe a curva da apresentação alterada.");continue;}
+     if(!profile||!log){const issue=reason||"Sem parâmetros PK compatíveis para esta exposição.";effects[effects.length-1].pkIssue=issue;warnings.push(issue);continue;}
+     if(!compatibleRecordedRelease(dose,profile)){const issue="O tipo de liberação registrado difere do perfil PK atual.";effects[effects.length-1].pkIssue=issue;warnings.push(issue+" A versão histórica não recebe a curva da apresentação alterada.");continue;}
      const valid=Boolean(modeled?.doseScaled&&profile.model==="first_order"&&profile.superpositionValidated&&profile.modelSource?.trim());
      validated=validated&&valid;
      pk.push({dose,log,profile,at,amplitude:1,kind:modeled?"modelo":"proxy",scaled:valid});

@@ -124,3 +124,14 @@ describe("leitura da linha do tempo diária",()=>{
    expect(screen.queryByRole("button",{name:"Mostrar todas as séries"})).not.toBeInTheDocument();
  });
 });
+
+it("identifica redoses pelo marcador e permite escolher a outra tomada pelo teclado",()=>{
+ const {container}=mount([timelineDose("first",now-2*H,{amount:"7"}),timelineDose("second",now-H,{amount:"12"})]);
+ fireEvent.click(container.querySelector('[data-dose-marker="first"]')!);
+ const card=screen.getByRole("region",{name:"Detalhes da tomada"});
+ expect(card).toHaveTextContent("7 mg");
+ fireEvent.change(screen.getByLabelText("Inspecionar tomada"),{target:{value:"second"}});
+ expect(screen.getByRole("region",{name:"Detalhes da tomada"})).toHaveTextContent("12 mg");
+ fireEvent.click(screen.getByRole("button",{name:"Ampliar este intervalo"}));
+ expect(screen.getByRole("region",{name:"Detalhes da tomada"})).toHaveTextContent("12 mg");
+});

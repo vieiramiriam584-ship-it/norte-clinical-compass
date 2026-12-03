@@ -1,3 +1,5 @@
+import {useServerFn} from "@tanstack/react-start";
+import {identifyTimingField} from "@/lib/ai/interpret.functions";
 import {useEffect,useState} from "react";
 import {toast} from "sonner";
 import {Badge} from "@/components/ui/badge";
@@ -68,7 +70,7 @@ function IntervalField({field,row,enabled,onToggle,onRange,onUnitChange}:{
  </div>;
 }
 
-export function TemporalRangeEditor({row,expanded=false,simple=false,substance}:{row:CurveRow;expanded?:boolean;simple?:boolean;substance?:MethylphenidateIdentity}){
+export function TemporalRangeEditor({row,expanded=false,simple=false,substance,preview}:{preview?:(row:CurveRow)=>import("react").ReactNode;row:CurveRow;expanded?:boolean;simple?:boolean;substance?:MethylphenidateIdentity}){
  const mutate=useMutate();
  const {draft,setDraft,dirty:changed,revision,stale,accept,reload}=useVersionedDraft(row);
  const [enabled,setEnabled]=useState<Record<string,boolean>>(()=>initialVisibility(row));
@@ -87,6 +89,14 @@ export function TemporalRangeEditor({row,expanded=false,simple=false,substance}:
  const problems=validateTemporalRanges(draft);
  const completeness=describeTemporalCompleteness(draft);
  const filledCount=TEMPORAL_FIELDS.filter(f=>hasDocumentedTemporalInterval(draft,f.key)).length;
+ const identify=useServerFn(identifyTimingField);
+ const [request,setRequest]=useState(""),[finding,setFinding]=useState(false);
+ const [suggested,setSuggested]=useState<string[]|null>(null),[guided,setGuided]=useState("");
+ async function suggest(){
+   setFinding(true);setGuided("");
+   try{setSuggested((await identify({data:{text:request.trim()}})).fields);}
+   catch{setSuggested([]);}finally{setFinding(false);}
+ }
  const editorial=fillEmptyMethylphenidateNasalTiming(draft,substance);
  const hasCommunityTiming=(draft.effect_timeline_source??"").includes(METHYLPHENIDATE_NASAL_REFERENCE.sourceUrl)
   ||(draft.effect_timeline_source??"").includes(METHYLPHENIDATE_NASAL_REFERENCE.datasetUrl)
@@ -140,6 +150,14 @@ export function TemporalRangeEditor({row,expanded=false,simple=false,substance}:
    <Badge variant={completeness.pdReady&&!problems.length?"secondary":"outline"}>{completeness.pdReady&&!problems.length?"Fases documentadas para o modelo":"Cronologia parcial"}</Badge>
   </div>
   <fieldset disabled={saving} className="mt-5 space-y-5">
+   <details className="rounded-lg border p-3"><summary className="cursor-pointer font-medium">Descrever uma correção</summary>
+     <label className="mt-2 block text-sm">O que deseja revisar?<Input maxLength={600} disabled={finding} value={request} onChange={e=>{setRequest(e.target.value);setSuggested(null);setGuided("");}} placeholder="Ex.: o declínio dos efeitos parece longo"/></label>
+     <Button type="button" size="sm" variant="outline" className="my-2" disabled={finding||request.trim().length<2} onClick={()=>void suggest()}>{finding?"Interpretando…":"Identificar campo com IA"}</Button>
+     {suggested!==null&&<p className="text-xs">{suggested.length?"Confira o campo sugerido e informe os limites do rascunho.":"Escolha o campo manualmente."}</p>}
+     {suggested?.map(key=><Button key={key} type="button" size="sm" variant="outline" onClick={()=>setGuided(key)}>{TEMPORAL_FIELDS.find(f=>f.key===key)?.label}</Button>)}
+     <label className="block text-xs">Campo a revisar<select className="mt-1 block rounded border bg-background p-2" value={guided} onChange={e=>setGuided(e.target.value)}><option value="">Selecionar campo</option>{TEMPORAL_FIELDS.map(f=><option key={f.key} value={f.key}>{f.label}</option>)}</select></label>
+     {guided&&renderField(guided)}
+   </details>
    {stale&&<div role="status" className="rounded border border-sev-moderate p-3 text-xs">Este perfil recebeu uma alteração enquanto você editava. Seu rascunho foi mantido. <Button type="button" size="sm" variant="outline" onClick={()=>{reload();setEnabled(initialVisibility(row));}}>Descartar rascunho e carregar versão atual</Button></div>}
    {editorial.eligible&&<section className="space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3" aria-label="Referência editorial intranasal">
      <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">Tempos de referência · metilfenidato intranasal IR</h3><Badge variant="outline">{hasCommunityTiming?"Origem comunitária ou mista":"Comunitária · visual"}</Badge></div>
@@ -186,6 +204,14 @@ export function TemporalRangeEditor({row,expanded=false,simple=false,substance}:
        <label className="text-xs md:col-span-2">Limitações PD<Textarea className="mt-1" rows={2} value={draft.effect_timeline_limitations} onChange={e=>set({effect_timeline_limitations:e.target.value})}/></label>
      </div>
    </details>
+   {changed&&<section className="space-y-2 rounded border p-3 text-sm" aria-label="Alterações no rascunho">
+     <strong>Antes de salvar</strong>
+     {TEMPORAL_FIELDS.filter(f=>["min","max"].some(k=>row[(f.key+"_"+k) as keyof CurveRow]!==draft[(f.key+"_"+k) as keyof CurveRow])).map(f=>{
+       const range=(r:CurveRow)=>["min","max"].map(k=>r[(f.key+"_"+k) as keyof CurveRow]??"—").join("–");
+       return <p key={f.key}>{f.label} · {range(row)} → {range(draft)} min</p>;
+     })}
+     {!problems.length&&!stale&&preview?.(draft)}
+   </section>}
    {!!problems.length&&<div role="alert" className="rounded-lg border border-destructive/40 p-2 text-xs text-destructive">{problems.map(x=><p key={x}>{x}</p>)}</div>}
    <div className="flex flex-wrap items-center justify-between gap-3">
      <p className="max-w-xl text-xs text-muted-foreground">
