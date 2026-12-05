@@ -1,3 +1,4 @@
+import { clinicalDate } from "@/lib/engine/clinical-workbench";
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -49,7 +50,7 @@ function ExposuresPage() {
   const groups = useMemo(() => {
     if (!group) return [{ key: "", items: list }];
     const m = new Map<string, DoseRow[]>();
-    for (const d of list) { const k = d.session_id || `dia:${d.at.slice(0, 10)}`; m.set(k, [...(m.get(k) ?? []), d]); }
+    for (const d of list) { const k = clinicalDate(d.at); m.set(k, [...(m.get(k) ?? []), d]); }
     return [...m.entries()].map(([key, items]) => ({ key, items }));
   }, [list, group]);
 
@@ -67,7 +68,7 @@ function ExposuresPage() {
         <select className="h-9 rounded-md border border-input bg-card px-2 text-sm" value={sub} onChange={(e) => setSub(e.target.value)}><option value="">Todas as substâncias</option><option value="__none">Sem ficha vinculada</option>{ws.substances.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
         <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="De" />
         <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Até" />
-        <Button variant={group ? "secondary" : "ghost"} onClick={() => setGroup(!group)}>Agrupar sessões</Button>
+        <Button variant={group ? "secondary" : "ghost"} onClick={() => setGroup(!group)}>Agrupar por dia</Button>
         <Button variant={archived ? "secondary" : "ghost"} onClick={() => setArchived(!archived)}><Archive />{archived ? "Arquivadas" : "Ativas"}</Button>
       </div>
       {cmp.length >= 2 && (
@@ -85,7 +86,7 @@ function ExposuresPage() {
         <div className="space-y-4">
           {groups.map((g) => (
             <div key={g.key || "all"}>
-              {g.key && <p className="eyebrow mb-1.5">{g.key.startsWith("dia:") ? `Dia ${new Date(g.key.slice(4) + "T12:00:00").toLocaleDateString("pt-BR")}` : `Sessão ${g.key}`} · {g.items.length}</p>}
+              {g.key && <p className="eyebrow mb-1.5">Dia {g.key.split("-").reverse().join("/")} · {g.items.length}</p>}
               <div className="card-lab divide-y divide-border">
                 {g.items.map((d) => {
                   const nEff = ws.effects.filter((e) => e.dose_entry_id === d.id).length;
@@ -135,11 +136,11 @@ function ExposuresPage() {
                 ["Horário", `${fmtDateTime(open.at)} (${open.timezone || "fuso não registrado"})`], ["Quantidade", open.is_unknown_dose ? "desconhecida" : `${open.amount} ${open.unit}${open.is_dose_estimate ? " — estimada" : ""}`],
                 ["Formulação / via", [open.formulation, open.route].filter(Boolean).join(" · ") || "—"], ["Contexto", open.context || "—"], ["Origem", `${open.information_origin}${open.source_label ? ` · ${open.source_label}` : ""}`],
                 ["Sintomas", open.symptoms || "—"], ["Efeitos (texto)", open.effects || "—"], ["Tolerância", open.tolerance_context || "—"], ["Notas", open.notes || "—"],
-                ["Sessão", open.session_id || "—"], ["Curva", curveUnavailableReason(doseRowToLog(open), subOf(open)) || "Perfil compatível encontrado"],
+                ["Curva", curveUnavailableReason(doseRowToLog(open), subOf(open)) || "Perfil compatível encontrado"],
                 ...(open.alcohol_ethanol_grams != null ? [["Etanol", `${open.alcohol_pure_ethanol_ml?.toFixed(1) ?? "?"} mL ≈ ${open.alcohol_ethanol_grams.toFixed(1)} g (${open.alcohol_beverage_name})`] as [string, string]] : []),
                 ...(open.legacy_id ? [["Origem do registro", `${open.source_system} · ${open.legacy_id}`] as [string, string]] : []),
               ]} />
-              <div className="flex gap-2"><DoseDialog ws={ws} dose={open} trigger={<Button size="sm"><Pencil />Editar / corrigir</Button>} />
+              <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" asChild><Link to="/resposta-ao-tratamento" search={{tomada:open.id}}>Revisar resposta</Link></Button><DoseDialog ws={ws} dose={open} trigger={<Button size="sm"><Pencil />Editar / corrigir</Button>} />
                 {open.substance_id && <Button size="sm" variant="outline" asChild><Link to="/substancias/$id" params={{ id: open.substance_id }}>Abrir ficha</Link></Button>}
                 <Button size="sm" variant="outline" asChild><Link to="/curvas">Ver curvas</Link></Button></div>
               <EffectsEditor title="Efeitos observados nesta exposição" description="Resposta individual e relato do usuário — separados do perfil de referência."

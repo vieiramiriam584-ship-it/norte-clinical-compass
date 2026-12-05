@@ -1,3 +1,5 @@
+import { CLONIDINE_PRESSURE } from "@/lib/pharma/clonidine-reference";
+import { ClonidinePressureStudy } from "./ClonidinePressureStudy";
 import { useState } from "react";
 import { Layers, Rows3 } from "lucide-react";
 import { durationDiscrepancy, effectPhase, lastEffectMinute, type EffectWindow } from "@/lib/engine/effect-window";
@@ -9,7 +11,8 @@ export type EffectDose = { id:string; substanceId?:string; name:string; at:numbe
 const MIN = 60000;
 const keyOf = (d:EffectDose) => d.substanceId??d.name;
 const marker = (x:number,y:number,color:string,label:string) => <line x1={x} x2={x} y1={y-0.1} y2={y+0.1} strokeWidth="6" strokeLinecap="round" vectorEffect="non-scaling-stroke" stroke={color}><title>{label}</title></line>;
-const timelineFit = (doses:EffectDose[],anchor:number,pick:(d:EffectDose)=>EffectWindow|undefined=(d)=>d.windows[0]) => fitTimes(doses.flatMap(d=>[d.at,...(pick(d)?[d.at+lastEffectMinute(pick(d)!)*MIN]:[])]),anchor);
+const visualExtent = (w:EffectWindow) => w.pressureStudy ? CLONIDINE_PRESSURE[2].minute : lastEffectMinute(w);
+const timelineFit = (doses:EffectDose[],anchor:number,pick:(d:EffectDose)=>EffectWindow|undefined=(d)=>d.windows[0]) => fitTimes(doses.flatMap(d=>[d.at,...(pick(d)?[d.at+visualExtent(pick(d)!)*MIN]:[])]),anchor);
 const noWindow = (d:EffectDose) => /venlafax/i.test(d.name) ? "Resposta antidepressiva acompanhada ao longo de semanas" : "Horário registrado · sem janela de efeito para esta apresentação";
 const isCommunity = (w:EffectWindow|undefined) => w?.evidence==="community"||w?.schematic?.provenance==="referencia_comunitaria";
 const curveOrigin = (w:EffectWindow) => isCommunity(w)?"Referência comunitária · índice temporal visual"
@@ -17,6 +20,16 @@ const curveOrigin = (w:EffectWindow) => isCommunity(w)?"Referência comunitária
 
 function WindowTrace({w,minutes,base,top,color}:{w:EffectWindow;minutes:(m:number)=>number;base:number;top:number;color:string}) {
   const stroke={stroke:color,fill:"none",strokeWidth:2.6,vectorEffect:"non-scaling-stroke"} as const;
+  if (w.pressureStudy) {
+    // The small multiple has a local PAS scale from 80 to 120 mmHg.
+    const y = (systolic:number) => base - (systolic-80)/40*(base-top);
+    return <g aria-label="Pressão sistólica média do estudo da clonidina, em mmHg">
+      <polyline data-study-series="systolic" points={CLONIDINE_PRESSURE.map(p=>minutes(p.minute)+","+y(p.systolic)).join(" ")} {...stroke} strokeDasharray="4 4"/>
+      {CLONIDINE_PRESSURE.map(p=><circle key={p.minute} cx={minutes(p.minute)} cy={y(p.systolic)} r="3.6" fill={color}>
+        <title>{p.minute/60} h após a tomada de referência · PAS média {p.systolic.toLocaleString("pt-BR")} mmHg</title>
+      </circle>)}
+    </g>;
+  }
   if (w.schematic) {
     const anchors=w.schematic.points,last=anchors.at(-1)?.[0]??0;
     // Sample each documented phase, including short rises beside long residual tails.
@@ -99,7 +112,7 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
   const fit=timelineFit(shown,isolated&&shown.length?shown[0].at:anchor,labels);
   const recent = shown.filter(d=>d.at>=anchor-24*60*MIN && d.at<=anchor);
   const clinicalFit = fit.end-fit.start>24*60*MIN && recent.length && !isolated && viewMode==="faixas"
-    ? fitTimes(recent.flatMap(d=>[d.at, Math.min(anchor+8*60*MIN,d.at+(labels(d)?lastEffectMinute(labels(d)!):0)*MIN)]),anchor) : fit;
+    ? fitTimes(recent.flatMap(d=>[d.at, Math.min(anchor+8*60*MIN,d.at+(labels(d)?visualExtent(labels(d)!):0)*MIN)]),anchor) : fit;
   const range=manual??clinicalFit;
   const shownKeys=groups.filter(g=>shown.some(d=>keyOf(d)===keyOf(g))).map(keyOf);
   const cursor=hover??pinned??anchor;
@@ -157,6 +170,7 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
             <option value="">Todas as tomadas</option>{doses.filter(d=>!hidden.includes(keyOf(d))).map(d=><option value={d.id} key={d.id}>{d.name} · {d.amount} · {stamp(d.at)}</option>)}</select></label>
         <span className="text-muted-foreground">Arraste para percorrer. Use a roda ou a pinça para ampliar.</span>
       </div></>}
+    {shown.some(d=>labels(d)?.pressureStudy)&&<ClonidinePressureStudy/>}
     {shown.some(d=>d.windows.some(w=>w.label==="Analgesia · dose única"))&&<p className="text-xs text-muted-foreground"><strong>Metadona:</strong> a analgesia de dose única (4–8 h) difere da manutenção da abstinência com dose diária individualizada e estabilizada (objetivo de 24 h). O traço visual de 36 h não prediz eficácia de 10 mg, nem exclui depressão respiratória tardia.</p>}
     {shown.some(d=>Boolean(labels(d)?.schematic))&&<p className="text-xs font-medium text-muted-foreground" data-testid="schematic-disclaimer">Curvas pontilhadas representam fases cadastradas, referências comunitárias ou exemplos visuais, não parâmetros clínicos medidos. O ápice assinalado é gráfico; não estima Cmax, resposta individual nem segurança.</p>}
     {shown.some(d=>isCommunity(labels(d)))&&<p className="rounded-md border border-amber-500/40 bg-amber-500/5 p-2 text-xs" data-testid="community-reference-notice">Referência comunitária editorial: cronologia subjetiva para visualização, sem validação PK/PD individual. A dose não altera a altura desse desenho. A fonte e as limitações acompanham a leitura.</p>}

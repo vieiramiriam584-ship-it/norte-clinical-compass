@@ -36,7 +36,14 @@ export function scopePatientWorkspace(ws: Workspace, pw: PatientWorkspace, patie
     ...ws.checkins.filter(c => !checkIds.has(c.id)).map(c => c.vital_sign_id),
     ...ws.symptoms.filter(s => !symptoms.includes(s)).map(s => s.vital_sign_id),
   ]);
-  const vitals = ws.vitals.filter(v => !excludedVitals.has(v.id) && (includeUnlinked || vitalIds.has(v.id)));
+  const vitals = ws.vitals.filter(v => {
+    if (excludedVitals.has(v.id)) return false;
+    const link = patientSettings(patientSettings(v.legacy_payload).norte_exposure_review);
+    if (Object.hasOwn(link,"patient_id") || Object.hasOwn(link,"dose_id")) {
+      return Boolean(patient && link.patient_id === patient.id && typeof link.dose_id === "string" && doseIds.has(link.dose_id));
+    }
+    return includeUnlinked || vitalIds.has(v.id);
+  });
   return { ...ws, chartEntries, scopedTargets: patient ? {patientId:patient.id,values:patientSettings(patientSettings(ws.profile?.settings).patientTreatmentTargets)[patient.id]} : undefined, doses, checkins, journal, symptoms, vitals,
     orthostatics: ws.orthostatics.filter(o => vitals.some(v => v.orthostatic_id === o.id)),
     tolerance: includeUnlinked ? ws.tolerance : [], profile: includeUnlinked ? ws.profile : null,

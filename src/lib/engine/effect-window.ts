@@ -2,6 +2,7 @@ import type { DoseLog, Substance, CurveProfile } from "@/lib/pharma/types";
 import { matchVisualCurveProfile } from "@/lib/pharma/curve-engine";
 import { canonicalExposureRoute } from "@/lib/pharma/dose-selection";
 import { METHYLPHENIDATE_NASAL_REFERENCE, methylphenidateNasalReferenceEligibility } from "@/lib/pharma/methylphenidate-nasal-reference";
+import { CLONIDINE_LABEL, CLONIDINE_STUDY, conventionalOralClonidine } from "@/lib/pharma/clonidine-reference";
 import type { PdModel } from "./curves";
 
 export function temporalProxy(p: CurveProfile) {
@@ -25,6 +26,7 @@ export interface EffectWindow {
   onsetRange?: [number, number];
   endRange?: [number, number];
   observedAt?: number[];
+  pressureStudy?: true;
   otherSources?: { label: string; url: string }[];
   evidence?: "community";
   /** Graphic phase shape; provenance distinguishes configured, community, and example timings. */
@@ -91,9 +93,11 @@ export function referenceWindows(log: DoseLog, sub: Substance): EffectWindow[] {
       points:[[0,0],[40,0.14],[100,0.47],[160,0.75],[225,1],[390,0.99],[570,0.95],[900,0.88],[1260,0.79],[1620,0.71],[2160,0.63]]
     }
   }];
-  if (/clonidin/.test(name) && /\bir\b|imediat|immediat/.test(name)) return [{
-    label: "Redução da pressão arterial", source: "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=66dc3cf0-d6bd-436c-9a7f-7477575b3260",
-    detail: "Comprimido de liberação imediata. Início em 30–60 min e redução máxima em 2–4 h. O término permanece indeterminado.", onset: 45, onsetRange:[30,60], peak: null, plateauEnd: null, end: null, peakRange: [120,240]
+  if (conventionalOralClonidine(sub, log, profile ?? matchVisualCurveProfile(sub, log))) return [{
+    label: "Redução da pressão arterial", source: CLONIDINE_LABEL, pressureStudy: true,
+    otherSources: [{label: "Dollery et al. · pressão arterial medida em voluntários", url: CLONIDINE_STUDY}],
+    detail: "A bula registra início da redução em 30–60 minutos e queda máxima em 2–4 horas. O estudo apresenta medidas de pressão até oito horas. A duração individual permanece indeterminada.",
+    onset: 45, onsetRange: [30,60], peak: null, plateauEnd: null, end: null, peakRange: [120,240]
   }];
   if (/clonazepam/.test(name)) return [{
     label:"Efeitos centrais · referência oral", source:"https://rosap.ntl.bts.gov/view/dot/78924/dot_78924_DS1.pdf",

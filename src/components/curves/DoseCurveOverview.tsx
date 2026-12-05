@@ -1,7 +1,8 @@
+import { ClonidinePressureStudy } from "./ClonidinePressureStudy";
 import {useState} from "react";
 import {Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis} from "recharts";
 import {relativeCurveAt} from "@/lib/pharma/curve-engine";
-import {modeledPeakMinutes} from "@/lib/pharma/pk-models";
+import {modeledPeakMinutes,pkRiseEndMinutes} from "@/lib/pharma/pk-models";
 import type {CurveProfile} from "@/lib/pharma/types";
 import {durationDiscrepancy, effectHeight, type EffectWindow} from "@/lib/engine/effect-window";
 import {schematicHeight, schematicPeakMinute} from "@/lib/engine/effect-schematic";
@@ -40,9 +41,8 @@ export function DoseCurveOverview({items}:{items:Item[]}) {
   const phase=profile?undefined:selected??fallback;
   const discrepancy=durationDiscrepancy(personal??phase??null,reference);
   const peak=profile?modeledPeakMinutes(profile):phase?.schematic?schematicPeakMinute(phase.schematic.points):phase?.peak;
-  const halfLife=((profile?.halfLifeMin??0)+(profile?.halfLifeMax??0))/2;
   // Zoom PK to the rise and early decline; phase drawings retain every saved anchor.
-  const end=profile&&peak!=null?peak+Math.min(2*halfLife,Math.max(peak*2,60))
+  const end=profile&&peak!=null?pkRiseEndMinutes(profile)
     :phase?.schematic?.points.at(-1)?.[0]??phase?.end;
   const anchors=end&&peak!=null?[0,peak,...(profile?[]:phase?.schematic?.points.map(p=>p[0])??[phase?.onset??0,phase?.plateauEnd??peak]),end]:[];
   const minutes=end&&end>0?[...new Set([...Array.from({length:181},(_,i)=>i*end/180),...anchors])].sort((a,b)=>a-b):[];
@@ -88,6 +88,7 @@ export function DoseCurveOverview({items}:{items:Item[]}) {
     {discrepancy&&<p role="status" className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-xs">{discrepancy} A curva cadastrada permanece disponível com os valores originais.</p>}
     {reference&&<div className="text-sm"><strong>{reference.label}</strong>
       <p className="text-muted-foreground">{reference.endRange?"Término de referência após a tomada · "+[...new Set(reference.endRange)].map(duration).join(" a "):reference.detail}</p></div>}
+    {windows.some(w=>w.pressureStudy)&&<ClonidinePressureStudy/>}
     {profile&&<p className="text-xs text-muted-foreground">O gráfico aproxima a subida e o início do declínio. A cauda completa está na análise avançada.</p>}
     <p className="text-xs text-muted-foreground">Horários em America/Sao_Paulo.</p>
   </section>;

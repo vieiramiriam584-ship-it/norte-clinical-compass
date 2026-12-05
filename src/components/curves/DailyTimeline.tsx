@@ -1,3 +1,5 @@
+import { pkRiseEndMinutes } from "@/lib/pharma/pk-models";
+import { ClonidinePressureStudy } from "./ClonidinePressureStudy";
 import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from "react";
 import {Activity,CalendarDays,Layers,SlidersHorizontal} from "lucide-react";
 import type {AppData} from "@/lib/pharma/types";
@@ -119,6 +121,9 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
  const showEffect=inspected&&layerForSeries(inspected.series,mode)==="effects";
  const source=showEffect?effect?.source:exposure?.profile.modelSource||exposure?.profile.source;
  const noted=observations.filter(o=>Number.isFinite(o.at)&&o.at<=now&&inRange(o.at));
+ const pressureStudy = visible.some(s=>s.effects.some(e=>e.choices.some(w=>w.pressureStudy) &&
+   e.at<=range.end && e.at+480*MIN>=range.start));
+ const studyReplacesEmpty = mode==="effects" && !plotted.length && pressureStudy;
  const projection=range.end>now;
  const changeView=(view:TimeRange)=>{setManual(view);setHover(null);};
  const pick=(time:number)=>{setHover(null);onSelectTime(time);};
@@ -167,7 +172,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
      {(mode==="effects"||mode==="day")&&visible.some(s=>s.effects.some(e=>isCommunityEffectWindow(e.window)))&&<p className="rounded-lg border bg-muted/25 p-2 text-xs">Referência comunitária: tempos editoriais, sem estimativa PK ou intensidade clínica. Confira a origem no cartão; fases pessoais completas têm prioridade.</p>}
    </header>
 
-   {mode!=="observations"&&<>
+   {mode!=="observations"&&!studyReplacesEmpty&&<>
      <div className="relative"><PlotSurface label="Explorar a linha do tempo diária" range={range} fit={fit} onView={changeView} cursor={cursor} onHover={setHover} onPick={pick} insetLeft={40} insetRight={12}
        className="mx-2 overflow-hidden rounded-xl border bg-background sm:mx-4">
        <div data-timeline-content className="relative ml-10 mr-3" style={{height:chartHeight}}>
@@ -233,12 +238,16 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
        }}>Ampliar este intervalo</Button>
        <p className="text-xs text-muted-foreground">Leitura em {stamp(cursor)}. A linha pontilhada identifica a tomada selecionada quando há curva.</p>
        <div className="flex flex-wrap gap-3 text-xs text-primary">
+         {exposure&&<button type="button" className="underline" onClick={()=>{
+           setChosenMode("pk");changeView(fitTimes([exposure.at,exposure.at+pkRiseEndMinutes(exposure.profile)*MIN],exposure.at));
+         }}>Ampliar subida e pico da PK</button>}
          <button type="button" className="underline" onClick={()=>pick(Date.parse(inspected.dose.at))}>Ler no instante da tomada</button>
          <button type="button" className="underline" onClick={()=>setInspectedId("")}>Voltar à última tomada de cada série</button>
        </div>
        {doseActions?.(inspected.dose)}
      </section>}
 
+     {pressureStudy&&mode!=="observations"&&<ClonidinePressureStudy/>}
      <TimeControls range={range} fit={fit} onView={changeView} now={now}/>
      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground"><span>Arraste para navegar · pinça ou roda para ampliar · toque para fixar</span><span>{spanLabel(range.end-range.start)} · São Paulo (America/Sao_Paulo)</span></div>
      {mode!=="observations"&&visible.some(s=>s.effects.some(e=>e.window&&!hasEffectCurve(e.window)))&&<div className="space-y-2 rounded-xl border bg-muted/20 p-3" aria-label="Janelas clínicas documentadas">
