@@ -443,8 +443,8 @@ it("abre da curva no horário fixado, preserva a tomada ao mover o cursor e grav
   expect(screen.getByLabelText("Quando ocorreu esta observação?")).toHaveValue("2020-01-02T05:18");
   view.rerender(<MoodCheckinDialog {...props} relatedDoseIds={[]} initialAt={initialAt+60000}/>);
   fireEvent.click(screen.getByText("Sintomas e funcionamento"));
-  fireEvent.change(screen.getByLabelText("Humor"),{target:{value:"37"}});
+  fireEvent.change(screen.getByLabelText("Ansiedade"),{target:{value:"37"}});
   fireEvent.click(screen.getByRole("button",{name:"Salvar check-in"}));
   await waitFor(()=>expect(insert).toHaveBeenCalledTimes(1));
-  expect(insert.mock.calls[0][1]).toMatchObject({at:new Date(initialAt).toISOString(),scores:{humor:37},related_dose_ids:["dose-1"]});
+  expect(insert.mock.calls[0][1]).toMatchObject({at:new Date(initialAt).toISOString(),scores:{ansiedade:37},related_dose_ids:["dose-1"]});
 });
