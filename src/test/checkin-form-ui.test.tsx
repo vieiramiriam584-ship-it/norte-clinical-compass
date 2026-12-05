@@ -434,3 +434,17 @@ describe("seleção e resumo do formulário", () => {
     expect(eligibleCheckinDoses(doses, "2020-01-05T12:00:00.000Z", now).map(d => d.id)).toEqual(["dose-1"]);
   });
 });
+
+it("abre da curva no horário fixado, preserva a tomada ao mover o cursor e grava só o escore relatado",async()=>{
+  const initialAt=Date.parse("2020-01-02T05:18:00-03:00");
+  const props={patientId:"p",initialAt,initialScale:"100" as const,initialMode:"livre" as const,initialPurpose:"Pós-dose",relatedDoseIds:["dose-1"],trigger:<button>Abrir da curva</button>};
+  const view=render(<MoodCheckinDialog {...props}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Abrir da curva"}));
+  expect(screen.getByLabelText("Quando ocorreu esta observação?")).toHaveValue("2020-01-02T05:18");
+  view.rerender(<MoodCheckinDialog {...props} relatedDoseIds={[]} initialAt={initialAt+60000}/>);
+  fireEvent.click(screen.getByText("Sintomas e funcionamento"));
+  fireEvent.change(screen.getByLabelText("Ansiedade"),{target:{value:"37"}});
+  fireEvent.click(screen.getByRole("button",{name:"Salvar check-in"}));
+  await waitFor(()=>expect(insert).toHaveBeenCalledTimes(1));
+  expect(insert.mock.calls[0][1]).toMatchObject({at:new Date(initialAt).toISOString(),scores:{ansiedade:37},related_dose_ids:["dose-1"]});
+});

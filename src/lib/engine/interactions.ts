@@ -54,7 +54,7 @@ export interface AdministrationPair {
 
 export interface RuleView {
   id: string; severity: string; severityLabel: string; type: string; domain: string; mechanism: string; evidence: string;
-  evidenceQuality: string; possibleHarms: string; possibleBenefits: string; cardiovascular: string; respiratory: string;
+  evidenceSummary?: string; evidenceQuality: string; possibleHarms: string; possibleBenefits: string; cardiovascular: string; respiratory: string;
   neurological: string; otherEffects: string; caution: string; doseRelation: string; timeRelation: string;
   routeFormulationRelation: string; nonNeutralization: string; clinicalRelevance: string; modifyingFactors: string;
   assessmentConduct: string; source: string; limitations: string; reviewStatus: string; specificity: "par" | "classe";
@@ -108,6 +108,7 @@ function ruleView(row: RuleRow | undefined, legacy: Interaction, specificity: Ru
   return {
     id: legacy.id, severity: row?.severity ?? "evidencia_insuficiente", severityLabel: severityLabel(row?.severity ?? "evidencia_insuficiente"),
     type: row?.type ?? legacy.type, domain: row?.domain ?? legacy.domain ?? "", mechanism: row?.mechanism ?? legacy.mechanism,
+    evidenceSummary: row?.evidence_summary || legacy.evidenceSummary || "",
     evidence: row?.evidence ?? legacy.evidence, evidenceQuality: row?.evidence_quality ?? legacy.evidenceQuality ?? "",
     possibleHarms: row?.possible_harms ?? legacy.possibleHarms ?? "", possibleBenefits: row?.possible_benefits ?? legacy.possibleBenefits ?? "",
     cardiovascular: row?.cardiovascular_effects ?? legacy.cardiovascularEffects ?? "", respiratory: row?.respiratory_effects ?? "",

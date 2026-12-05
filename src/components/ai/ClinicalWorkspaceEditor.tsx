@@ -15,15 +15,16 @@ import { hasReviewedSource, interactionTargets, targetCatalog, validatedEdits, t
 
 const INTERACTION_FIELDS=new Set(["mechanism","possible_harms","possible_benefits","cardiovascular_effects","respiratory_effects","neurological_effects","time_relation","clinical_relevance","limitations"]);
 const EXAMPLE="Metadona com clonidina pode intensificar sedação e hipotensão. Adicione essa interação à base geral, explique os mecanismos e os limites das evidências.";
-export function ClinicalWorkspaceEditor() {
+type EditorPair={a:string;b:string;labelA:string;labelB:string};
+export function ClinicalWorkspaceEditor({pair}:{pair?:EditorPair}={}) {
  const {ws}=useApp();
  const mutate=useMutate();
  const ask=useServerFn(draftClinicalCommand);
- const [text,setText]=useState("");
+ const [text,setText]=useState(pair?"Revisar a regra geral de "+pair.labelA+" + "+pair.labelB+". ":"");
  const [plan,setPlan]=useState<ClinicalPlan|null>(null);
  const [busy,setBusy]=useState(false);
  const [saved,setSaved]=useState("");
- const targets=useMemo(()=>targetCatalog(ws),[ws]);
+ const targets=useMemo(()=>pair?[]:targetCatalog(ws),[ws,pair]);
  const refs=useMemo(()=>new Map(targets.map(t=>[t.table+":"+t.id,t])),[targets]);
  const change=(index:number,value:string)=>setPlan(p=>p?{...p,changes:p.changes.map((c,i)=>i===index?{...c,value}:c)}:p);
  const analyze=async()=>{
@@ -31,11 +32,12 @@ export function ClinicalWorkspaceEditor() {
   setBusy(true);setSaved("");setPlan(null);
   try{
    const response=await ask({data:{text,
-    substances:ws.substances.filter(s=>!s.archived).slice(0,400).map(s=>({id:s.id,name:s.name,generic:s.generic})),
+    substances:ws.substances.filter(s=>!s.archived&&(!pair||s.id===pair.a||s.id===pair.b)).slice(0,400).map(s=>({id:s.id,name:s.name,generic:s.generic})),
     targets:targets.slice(0,500),
    }});
    if(!response.ok||!response.plan)throw Error(response.error||"Não foi possível criar a prévia.");
    const p=response.plan;
+   if(pair&&(p.kind!=="interaction"||p.substanceIds.length!==2||![pair.a,pair.b].every(id=>p.substanceIds.includes(id))))throw Error("A proposta precisa corresponder às duas substâncias deste par. Revise o texto.");
    if(p.kind==="interaction")interactionTargets(p,ws);
    if(p.kind==="edit")validatedEdits(p,ws);
    setPlan(p);
@@ -112,7 +114,7 @@ export function ClinicalWorkspaceEditor() {
        placeholder={'Ex.: '+EXAMPLE+'\nOu: Na ficha da metadona, corrija o campo mecanismo de ação para ...'} aria-label="Pedido de alteração no sistema"/>
      <div className="flex flex-wrap gap-2">
        <Button onClick={()=>void analyze()} disabled={busy||!text.trim()}>{busy?<Loader2 className="animate-spin"/>:<Bot/>}Interpretar e preparar alteração</Button>
-       <Button variant="outline" onClick={()=>{setText(EXAMPLE);setPlan(null)}}>Exemplo: metadona + clonidina</Button>
+       {!pair&&<Button variant="outline" onClick={()=>{setText(EXAMPLE);setPlan(null)}}>Exemplo: metadona + clonidina</Button>}
      </div>
      {saved&&<div role="status" className="rounded border border-border p-3 text-sm"><Check className="mr-2 inline size-4"/>{saved}</div>}
      {plan&&<div className="space-y-3 rounded border border-border p-3">

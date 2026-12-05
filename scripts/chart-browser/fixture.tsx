@@ -29,9 +29,10 @@ const synthetic=names.map((name,i)=>{
 });
 // Different routes intentionally have different evidence: synthetic oral PK and
 // the sourced community-only intranasal fallback. All administrations are fixtures.
-const nasal=timelineDose("daily-2-nasal",dailyNow-.4*hour,{substance_id:"daily-2",substance_name:names[2],route:"Intranasal"});
-synthetic[2].rows.push(nasal);
-synthetic[2].data.logs.push(...timelineData([nasal]).logs);
+const nasal=timelineDose("daily-2-nasal",dailyNow-2*60_000,{substance_id:"daily-2",substance_name:names[2],route:"Intranasal"});
+const priorNasal={...nasal,id:"daily-2-nasal-prior",at:new Date(dailyNow-2*hour).toISOString()};
+synthetic[2].rows.push(priorNasal,nasal);
+synthetic[2].data.logs.push(...timelineData([priorNasal,nasal]).logs);
 const dailyDoses=synthetic.flatMap(s=>s.rows),dailyData={...synthetic[0].data,substances:synthetic.flatMap(s=>s.data.substances),logs:synthetic.flatMap(s=>s.data.logs)};
 const observations=[{id:"note-a",at:dailyNow-3*hour,label:"Foco relatado",kind:"check-in livre",detail:"Relato sintético para testar a leitura no gráfico, separado da estimativa farmacológica."},
  {id:"note-b",at:dailyNow-8*hour,label:"Estado ao acordar",kind:"check-in basal",detail:"Registro sintético de sono e estado geral, sem inferência causal."}];

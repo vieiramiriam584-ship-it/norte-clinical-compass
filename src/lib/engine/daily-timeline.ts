@@ -5,7 +5,7 @@ import {estimateCurve,matchVisualCurveProfile,parseDoseNumber,relativeCurveAt} f
 import {convertProductDose,productSpecOf} from "@/lib/pharma/product-spec";
 import {modeledPeakMinutes} from "@/lib/pharma/pk-models";
 import {curveUnavailableReason,sampleTimes,type PdModel} from "./curves";
-import {effectHeight,effectWindows,lastEffectMinute,type EffectWindow} from "./effect-window";
+import {effectHeight,effectPhase,effectWindows,lastEffectMinute,type EffectWindow} from "./effect-window";
 import {schematicHeight} from "./effect-schematic";
 import {visualPkProxyForDose} from "./visual-pk-proxy";
 import type {TimeRange} from "./chart-navigation";
@@ -184,6 +184,37 @@ export function dailyEffectValue(trace:DailyEffectTrace,t:number):number|null{
 export function dailyEffectEnvelope(series:DailyTimelineSeries,t:number):number|null{
  const values=series.effects.map(e=>dailyEffectValue(e,t)).filter((v):v is number=>v!==null);
  return values.length?Math.max(...values):null;
+}
+
+/** All fields in a row refer to one administration at one instant. A null value
+ * represents an unknown amplitude or an administration after the reading time. */
+export function readDailyDoses(series:DailyTimelineSeries,time:number,layer:"effects"|"pk"){
+ const pkByDose=new Map(series.pk.map(trace=>[trace.dose.id,trace]));
+ return series.effects.map(effect=>{
+   const {dose,at,window}=effect;
+   const minutes=(time-at)/MIN;
+   const pk=pkByDose.get(dose.id);
+   let fraction:number|null=null, graphValue:number|null=null;
+   let phase=layer==="pk"?"Fase PK indeterminada":"Fase de efeito indeterminada";
+   if(minutes<0){
+     phase="Tomada posterior ao horário de leitura";
+   }else if(layer==="effects"&&window){
+     phase=effectPhase(window,minutes);
+     graphValue=dailyEffectValue(effect,time);
+     const peak=window.schematic?Math.max(0,...window.schematic.points.map(point=>point[1])):1;
+     if(graphValue!==null&&peak>0)fraction=graphValue/peak;
+   }else if(layer==="pk"&&pk){
+     const peak=modeledPeakMinutes(pk.profile);
+     const lag=((pk.profile.absorptionLagMin??0)+(pk.profile.absorptionLagMax??pk.profile.absorptionLagMin??0))/2;
+     if(minutes<lag)phase="Antes da absorção modelada";
+     else if(Math.abs(minutes-peak)<1e-6)phase="Pico da curva PK";
+     else if(minutes<peak)phase="Subida da curva PK";
+     else phase=minutes>peak+(pk.profile.halfLifeMax??0)?"Cauda residual da curva PK":"Declínio da curva PK";
+     fraction=relativeCurveAt(pk.profile,minutes,1);
+     graphValue=dailyPkValue(pk,time);
+   }
+   return {dose,at,minutes,window,pk,fraction,graphValue,phase};
+ }).reverse();
 }
 export function timelineSamples(range:TimeRange,now:number,series:readonly DailyTimelineSeries[],comparePreviousDay=false):number[]{
  const points=series.flatMap(s=>s.doses.map(d=>Date.parse(d.at)).concat(s.pk.flatMap(p=>{

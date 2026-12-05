@@ -14,12 +14,15 @@ it("grava a interpretação confirmada e recupera somente para o mesmo paciente 
   const first=render(<PairReview {...props}/>);
   fireEvent.click(screen.getByText("Verificar / editar interpretação"));
   fireEvent.change(screen.getByLabelText("O que você corrigiria e por quê?"),{target:{value:"Fase incerta porque falta o horário."}});
+  fireEvent.change(screen.getByLabelText(/Fonte ou observação/),{target:{value:"Registro conferido pela equipe"}});
+  first.rerender(<PairReview {...props} time={2000} original={{status:"outro instante"}}/>);
   fireEvent.click(screen.getByText("Organizar localmente"));
   expect(insert).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Confirmar revisão destas administrações"));
   await waitFor(()=>expect(insert).toHaveBeenCalledTimes(1));
   const row={...insert.mock.calls[0]![1],created_at:new Date().toISOString(),id:"review"} as AssessmentRow;
-  expect(row.findings).toMatchObject({justification:"falta o horário."});
+  expect(row.findings).toMatchObject({justification:"falta o horário.",source:"Registro conferido pela equipe"});
+  expect(row.reference_time).toBe(new Date(1000).toISOString());
   expect(row.snapshot).toMatchObject({patient_id:"p1",original:{status:"automático"}});
   first.unmount();
   const next=render(<PairReview {...props} assessments={[row]}/>);

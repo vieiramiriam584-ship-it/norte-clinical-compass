@@ -42,8 +42,17 @@ with sync_playwright() as pw:
         assert page.locator('path[data-timeline-part="past"]').count()==7
         assert page.locator('path[data-timeline-part="projection"]').count()==7
         assert page.locator('[data-dose-marker="daily-2-nasal"]').count()==1
-        assert page.get_by_role("button",name="Metilfenidato IR Intranasal · Ref. comunitária 1",exact=True).count()==1
+        assert page.get_by_role("button",name="Metilfenidato IR Intranasal · Ref. comunitária 2",exact=True).count()==1
         assert page.get_by_role("link",name="Fonte: PsychonautWiki/Journal",exact=True).count()==1
+        nasal=page.get_by_role("article").filter(has_text="Intranasal")
+        reading=nasal.get_by_label("Leitura desta tomada")
+        assert reading.get_by_label("Percentual do pico desta tomada").inner_text()=="0%"
+        assert "2 min após a tomada" in reading.inner_text()
+        assert "90%" in nasal.get_by_label("Leitura conjunta do gráfico").inner_text()
+        page.get_by_label("Inspecionar tomada",exact=True).select_option("daily-2-nasal-prior")
+        assert reading.get_by_label("Percentual do pico desta tomada").inner_text()=="90%"
+        assert page.locator('[data-selected-dose="daily-2-nasal-prior"]').count()==1
+        page.get_by_label("Inspecionar tomada",exact=True).select_option("")
         detail=page.get_by_text("Tempos e limites desta referência",exact=True)
         detail.click()
         assert detail.locator("xpath=..").get_by_text("170–345 min",exact=False).is_visible()

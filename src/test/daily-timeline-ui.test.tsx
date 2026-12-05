@@ -1,4 +1,4 @@
-import {afterEach,describe,expect,it} from "vitest";
+import {afterEach,describe,expect,it,vi} from "vitest";
 import {cleanup,fireEvent,render,screen,within} from "@testing-library/react";
 import {DailyTimeline} from "@/components/curves/DailyTimeline";
 import {timelineAnchor as now,timelineData,timelineDose,timelineProfile} from "./fixtures/daily-timeline";
@@ -19,13 +19,15 @@ describe("leitura da linha do tempo diária",()=>{
    expect(screen.getByText(/Mostrando PK estimada/)).toBeInTheDocument();
    const card=screen.getByRole("article");
    expect(within(card).getByText("Soma PK estimada · hipótese linear")).toBeInTheDocument();
-   const numeric=card.textContent?.match(/(\d+)%/);
+   const joint=within(card).getByLabelText("Leitura conjunta do gráfico");
+   const numeric=joint.textContent?.match(/(\d+)%/);
+   expect(within(card).getByLabelText("Percentual do pico desta tomada")).toHaveTextContent("100%");
    expect(Number(numeric?.[1])).toBeGreaterThan(100);
    expect(container.querySelectorAll("g[data-series]")).toHaveLength(1);
    expect(container.querySelectorAll('path[data-timeline-part="past"]')).toHaveLength(1);
    expect(container.querySelectorAll('path[data-timeline-part="projection"]')).toHaveLength(1);
    fireEvent.click(screen.getByRole("button",{name:"6 h"}));
-   expect(card.textContent?.match(/(\d+)%/)?.[1]).toBe(numeric?.[1]);
+   expect(joint.textContent?.match(/(\d+)%/)?.[1]).toBe(numeric?.[1]);
  });
  it("quantidade desconhecida mantém as contribuições separadas e identifica a ausência de escala",()=>{
    const {container}=mount([timelineDose("known",now-6*H),timelineDose("unknown",now-H,{is_unknown_dose:true,amount:""})]);
@@ -50,7 +52,7 @@ describe("leitura da linha do tempo diária",()=>{
    const {container}=mount([timelineDose("first",now-3*H),timelineDose("second",now-H,{amount:"40"})],timelineProfile);
    fireEvent.click(screen.getByRole("button",{name:"Efeitos"}));
    expect(screen.getByRole("button",{name:"Efeitos"})).toHaveAttribute("aria-pressed","true");
-   expect(within(screen.getByRole("article")).getByText("Envelope temporal de fases · não magnitude clínica")).toBeInTheDocument();
+   expect(within(screen.getByRole("article")).getByText("do pico do traçado desta tomada")).toBeInTheDocument();
    expect(container.querySelectorAll("g[data-series]")).toHaveLength(1);
    expect(Number(screen.getByRole("article").textContent?.match(/(\d+)%/)?.[1])).toBeLessThanOrEqual(100);
  });
@@ -82,7 +84,7 @@ describe("leitura da linha do tempo diária",()=>{
    expect(container.querySelectorAll('g[data-series]')).toHaveLength(0);
    const article=screen.getByRole("article");
    expect(within(article).getByText("Tomada registrada · fases não calculadas")).toBeInTheDocument();
-   expect(within(article).getByRole("link",{name:"Revisar perfil de curva"})).toHaveAttribute("href","/substancias/synthetic-s");
+   expect(within(article).getByRole("link",{name:"Revisar perfil de curva"})).toHaveAttribute("href","/substancias/synthetic-s?aba=formulacoes");
    fireEvent.click(screen.getByRole("button",{name:/Substância sintética Intranasal · Registro/}));
    expect(container.querySelector('[data-dose-marker="unmodeled"]')).not.toBeInTheDocument();
    fireEvent.click(screen.getByRole("button",{name:"Mostrar todas as séries"}));
@@ -98,7 +100,7 @@ describe("leitura da linha do tempo diária",()=>{
    expect(screen.queryByText(/fases configuradas sem fonte/)).not.toBeInTheDocument();
    expect(within(card).getByText("Referência comunitária · índice temporal visual")).toBeInTheDocument();
    expect(within(card).getByRole("link",{name:"Fonte: PsychonautWiki/Journal"})).toHaveAttribute("href",profile.effectTimelineSource);
-   expect(within(card).getByRole("link",{name:"Editar fases pessoais"})).toHaveAttribute("href","/substancias/synthetic-s");
+   expect(within(card).getByRole("link",{name:"Editar fases pessoais"})).toHaveAttribute("href","/substancias/synthetic-s?aba=formulacoes");
    fireEvent.click(within(card).getByText("Tempos e limites desta referência"));
    expect(within(card).getByText(/Onset, come-up, duração do pico/)).toBeVisible();
    expect(container.querySelectorAll('g[data-curve-layer="effects"]')).toHaveLength(1);
@@ -134,4 +136,36 @@ it("identifica redoses pelo marcador e permite escolher a outra tomada pelo tecl
  expect(screen.getByRole("region",{name:"Detalhes da tomada"})).toHaveTextContent("12 mg");
  fireEvent.click(screen.getByRole("button",{name:"Ampliar este intervalo"}));
  expect(screen.getByRole("region",{name:"Detalhes da tomada"})).toHaveTextContent("12 mg");
+});
+
+it("às 05:18 atribui a leitura das 05:16 àquela dose e identifica quem sustenta os 90% da série",()=>{
+ const time=Date.parse("2026-12-03T05:18:00-03:00"), minute=60000;
+ const nasal={substance_name:"Metilfenidato IR",route:"Intranasal"};
+ const rows=[timelineDose("antes",time-120*minute,nasal),timelineDose("oral",time-11*minute,{substance_name:nasal.substance_name}),
+   timelineDose("recente",time-2*minute,nasal)];
+ const data=timelineData(rows,proxy);
+ Object.assign(data.substances[0],{name:nasal.substance_name,generic:"Metilfenidato"});
+ const onSelectTime=vi.fn();
+ const props={data,doses:rows,models:[],observations:[],now:time,anchor:time,selectedTime:null,onSelectTime,colorFor:()=>"#087cbf"};
+ const {container,rerender}=render(<DailyTimeline {...props}/>);
+ const nasalCard=screen.getAllByRole("article").find(node=>node.textContent?.includes("Intranasal"))!;
+ const reading=within(nasalCard).getByLabelText("Leitura desta tomada");
+ expect(reading).toHaveTextContent("05:16");
+ expect(reading).toHaveTextContent("05:18 · 2 min após a tomada");
+ expect(within(reading).getByLabelText("Percentual do pico desta tomada")).toHaveTextContent(/^0%$/);
+ expect(reading).toHaveTextContent("antes do início da referência comunitária");
+ expect(reading).not.toHaveTextContent("declínio");
+ expect(within(nasalCard).getByLabelText("Leitura conjunta do gráfico")).toHaveTextContent("90% · tomada de 03/12, 03:18");
+ fireEvent.change(screen.getByLabelText("Inspecionar tomada"),{target:{value:"antes"}});
+ expect(onSelectTime).not.toHaveBeenCalled();
+ expect(reading).toHaveTextContent("Tomada selecionada");
+ expect(within(reading).getByLabelText("Percentual do pico desta tomada")).toHaveTextContent(/^90%$/);
+ expect(reading).toHaveTextContent("declínio");
+ expect(container.querySelector('[data-selected-dose="antes"]')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole("button",{name:"6 h"}));
+ expect(reading).toHaveTextContent("Leitura em 03/12, 05:18");
+ fireEvent.change(screen.getByLabelText("Inspecionar tomada"),{target:{value:"recente"}});
+ rerender(<DailyTimeline {...props} selectedTime={time-3*minute}/>);
+ expect(reading).toHaveTextContent("Tomada posterior ao horário de leitura");
+ expect(within(reading).getByLabelText("Percentual do pico desta tomada")).toHaveTextContent("—");
 });
