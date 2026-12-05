@@ -1,3 +1,4 @@
+import { CLONIDINE_STUDY_PROFILE, isClonidineName } from "@/lib/pharma/clonidine-reference";
 import type {AppData,CurveProfile,DoseLog} from "@/lib/pharma/types";
 import type {DoseRow} from "@/lib/db/workspace";
 import {canonicalExposureRoute} from "@/lib/pharma/dose-selection";
@@ -125,7 +126,7 @@ export function buildDailyTimeline(data:AppData,rows:readonly DailyDose[],pd:rea
      const modeled=!reason&&sub&&log?estimateCurve(sub,log,options.now):null;
      const proxy=!modeled&&sub&&log?visualPkProxyForDose(sub,log):null;
      const profile=modeled?.profile??proxy?.profile;
-     if(!profile||!log){const issue=reason||"Sem parâmetros PK compatíveis para esta exposição.";effects[effects.length-1].pkIssue=issue;warnings.push(issue);continue;}
+     if(!profile||!log){const issue=sub && [sub.name,sub.generic].some(isClonidineName) ? "Confira a via, a apresentação e os parâmetros PK desta tomada. A referência oral convencional exige identificação compatível." : reason||"Sem parâmetros PK compatíveis para esta exposição.";effects[effects.length-1].pkIssue=issue;warnings.push(issue);continue;}
      if(!compatibleRecordedRelease(dose,profile)){const issue="O tipo de liberação registrado difere do perfil PK atual.";effects[effects.length-1].pkIssue=issue;warnings.push(issue+" A versão histórica não recebe a curva da apresentação alterada.");continue;}
      const valid=Boolean(modeled?.doseScaled&&profile.model==="first_order"&&profile.superpositionValidated&&profile.modelSource?.trim());
      validated=validated&&valid;
@@ -145,7 +146,9 @@ export function buildDailyTimeline(data:AppData,rows:readonly DailyDose[],pd:rea
    if(chosen&&!reference)warnings.push("Referência escolhida indisponível. Selecione um denominador documentado; a escala não foi substituída silenciosamente.");
    const scaled=Boolean(reference&&pk.length&&pk.every(p=>quantity(p.dose,reference.unit)!==null));
    const sameProfile=new Set(pk.map(p=>p.profile.id)).size<=1;
-   const exploratory=Boolean(options.exploratoryPk&&!validated&&scaled&&sameProfile);
+   const studyOnly=pk.some(p=>p.profile.id===CLONIDINE_STUDY_PROFILE.id);
+   const exploratory=Boolean(options.exploratoryPk&&!validated&&scaled&&sameProfile&&!studyOnly);
+   if(studyOnly)warnings.push(CLONIDINE_STUDY_PROFILE.label+". "+CLONIDINE_STUDY_PROFILE.population+" Tomadas mostradas individualmente.");
    const doseScaling=Boolean(scaled&&sameProfile&&(validated||exploratory));
    for(const trace of pk){trace.amplitude=doseScaling?quantity(trace.dose,reference!.unit)!/reference!.amount:1;trace.scaled=doseScaling;}
    const summed=pk.length>1&&doseScaling;

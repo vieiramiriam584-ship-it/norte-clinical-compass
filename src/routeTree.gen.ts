@@ -28,6 +28,7 @@ import { Route as AuthenticatedLinhaDoTempoRouteImport } from './routes/_authent
 import { Route as AuthenticatedPacientesRouteImport } from './routes/_authenticated/pacientes'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
 import { Route as AuthenticatedPerfilClinicoRouteImport } from './routes/_authenticated/perfil-clinico'
+import { Route as AuthenticatedRespostaAoTratamentoRouteImport } from './routes/_authenticated/resposta-ao-tratamento'
 import { Route as AuthenticatedSinaisVitaisRouteImport } from './routes/_authenticated/sinais-vitais'
 import { Route as AuthenticatedPacientesPatientIdRouteImport } from './routes/_authenticated/pacientes.$patientId'
 import { Route as AuthenticatedSessoesIndexRouteImport } from './routes/_authenticated/sessoes.index'
@@ -134,6 +135,12 @@ const AuthenticatedPerfilClinicoRoute =
     path: '/perfil-clinico',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedRespostaAoTratamentoRoute =
+  AuthenticatedRespostaAoTratamentoRouteImport.update({
+    id: '/resposta-ao-tratamento',
+    path: '/resposta-ao-tratamento',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedSinaisVitaisRoute =
   AuthenticatedSinaisVitaisRouteImport.update({
     id: '/sinais-vitais',
@@ -190,6 +197,7 @@ export interface FileRoutesByFullPath {
   '/pacientes': typeof AuthenticatedPacientesRouteWithChildren
   '/painel': typeof AuthenticatedPainelRoute
   '/perfil-clinico': typeof AuthenticatedPerfilClinicoRoute
+  '/resposta-ao-tratamento': typeof AuthenticatedRespostaAoTratamentoRoute
   '/sinais-vitais': typeof AuthenticatedSinaisVitaisRoute
   '/pacientes/$patientId': typeof AuthenticatedPacientesPatientIdRoute
   '/sessoes/$sessionId': typeof AuthenticatedSessoesSessionIdRoute
@@ -216,6 +224,7 @@ export interface FileRoutesByTo {
   '/pacientes': typeof AuthenticatedPacientesRouteWithChildren
   '/painel': typeof AuthenticatedPainelRoute
   '/perfil-clinico': typeof AuthenticatedPerfilClinicoRoute
+  '/resposta-ao-tratamento': typeof AuthenticatedRespostaAoTratamentoRoute
   '/sinais-vitais': typeof AuthenticatedSinaisVitaisRoute
   '/pacientes/$patientId': typeof AuthenticatedPacientesPatientIdRoute
   '/sessoes/$sessionId': typeof AuthenticatedSessoesSessionIdRoute
@@ -244,6 +253,7 @@ export interface FileRoutesById {
   '/_authenticated/pacientes': typeof AuthenticatedPacientesRouteWithChildren
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
   '/_authenticated/perfil-clinico': typeof AuthenticatedPerfilClinicoRoute
+  '/_authenticated/resposta-ao-tratamento': typeof AuthenticatedRespostaAoTratamentoRoute
   '/_authenticated/sinais-vitais': typeof AuthenticatedSinaisVitaisRoute
   '/_authenticated/pacientes/$patientId': typeof AuthenticatedPacientesPatientIdRoute
   '/_authenticated/sessoes/$sessionId': typeof AuthenticatedSessoesSessionIdRoute
@@ -272,6 +282,7 @@ export interface FileRouteTypes {
     | '/pacientes'
     | '/painel'
     | '/perfil-clinico'
+    | '/resposta-ao-tratamento'
     | '/sinais-vitais'
     | '/pacientes/$patientId'
     | '/sessoes/$sessionId'
@@ -298,6 +309,7 @@ export interface FileRouteTypes {
     | '/pacientes'
     | '/painel'
     | '/perfil-clinico'
+    | '/resposta-ao-tratamento'
     | '/sinais-vitais'
     | '/pacientes/$patientId'
     | '/sessoes/$sessionId'
@@ -325,6 +337,7 @@ export interface FileRouteTypes {
     | '/_authenticated/pacientes'
     | '/_authenticated/painel'
     | '/_authenticated/perfil-clinico'
+    | '/_authenticated/resposta-ao-tratamento'
     | '/_authenticated/sinais-vitais'
     | '/_authenticated/pacientes/$patientId'
     | '/_authenticated/sessoes/$sessionId'
@@ -475,6 +488,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPerfilClinicoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/resposta-ao-tratamento': {
+      id: '/_authenticated/resposta-ao-tratamento'
+      path: '/resposta-ao-tratamento'
+      fullPath: '/resposta-ao-tratamento'
+      preLoaderRoute: typeof AuthenticatedRespostaAoTratamentoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/sinais-vitais': {
       id: '/_authenticated/sinais-vitais'
       path: '/sinais-vitais'
@@ -550,6 +570,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPacientesRoute: typeof AuthenticatedPacientesRouteWithChildren
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
   AuthenticatedPerfilClinicoRoute: typeof AuthenticatedPerfilClinicoRoute
+  AuthenticatedRespostaAoTratamentoRoute: typeof AuthenticatedRespostaAoTratamentoRoute
   AuthenticatedSinaisVitaisRoute: typeof AuthenticatedSinaisVitaisRoute
   AuthenticatedSessoesSessionIdRoute: typeof AuthenticatedSessoesSessionIdRoute
   AuthenticatedSubstanciasIdRoute: typeof AuthenticatedSubstanciasIdRoute
@@ -574,6 +595,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPacientesRoute: AuthenticatedPacientesRouteWithChildren,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,
   AuthenticatedPerfilClinicoRoute: AuthenticatedPerfilClinicoRoute,
+  AuthenticatedRespostaAoTratamentoRoute:
+    AuthenticatedRespostaAoTratamentoRoute,
   AuthenticatedSinaisVitaisRoute: AuthenticatedSinaisVitaisRoute,
   AuthenticatedSessoesSessionIdRoute: AuthenticatedSessoesSessionIdRoute,
   AuthenticatedSubstanciasIdRoute: AuthenticatedSubstanciasIdRoute,

@@ -1,3 +1,4 @@
+import { CLONIDINE_STUDY_PROFILE } from "@/lib/pharma/clonidine-reference";
 import {useMemo, useState} from "react";
 import type {Substance} from "@/lib/pharma/types";
 import {canonicalExposureRoute} from "@/lib/pharma/dose-selection";
@@ -74,6 +75,7 @@ export function DailyDoseCard({series:s,substance,layer,color,cursor,inspectedId
         <button type="button" className="text-primary underline" onClick={()=>onInspect(row.dose)}>Revisar esta tomada</button>
         <a className="text-primary underline" href={profileLink}>{!substance?"Revisar exposição":community&&layer==="effects"?"Editar fases pessoais":"Revisar perfil de curva"}</a>
       </div>}
+      {layer==="pk"&&row?.pk?.profile.id===CLONIDINE_STUDY_PROFILE.id&&<p className="text-xs text-muted-foreground">Referência plasmática populacional · Dollery et al., cinco voluntários. O percentual usa o pico do desenho desta tomada.</p>}
       {source&&/^https?:\/\/\S+$/.test(source)&&<a href={source} target="_blank" rel="noreferrer" className="block text-xs text-primary underline">{community&&/psychonautwiki/i.test(source)?"Fonte: PsychonautWiki/Journal":"Consultar fonte do perfil"}</a>}
       {source&&<details className="text-xs"><summary className="cursor-pointer text-muted-foreground">{community&&layer==="effects"?"Tempos e limites desta referência":"Origem e limites do modelo"}</summary>
         <div className="mt-1 space-y-1 break-words">{!/^https?:\/\/\S+$/.test(source)&&<p>{source}</p>}

@@ -1,3 +1,4 @@
+import { SubstanceReferences } from "@/components/substances/SubstanceReferences";
 import { useEffect, useState } from "react";
 import { FormulationSelector, FormulationProfilePanel } from "@/components/substances/FormulationWorkspace";
 import { FormulationsTab } from "@/components/substances/FormulationsTab";
@@ -204,6 +205,7 @@ function SubstancePage() {
           )}
         </Section></TabsContent>
         <TabsContent value="fontes"><Section title="Fontes científicas" description="Priorize ANVISA, FDA, EMA, DailyMed, PubMed. Fontes comunitárias são referência secundária.">
+          <SubstanceReferences name={s.name} generic={s.generic}/>
           <ChildTable table="evidence_sources" title="Fontes" rows={sources as never} specs={sourceSpecs} defaults={{ substance_id: id, status: "nao_verificado", data_nature: "nao_classificado", evidence_level: "desconhecida" }}
             validate={(v) => (v["title"] || v["url"] ? [] : ["Informe título ou URL."])}
             columns={[{ key: "title", label: "Título", render: (r) => <span>{String(r["title"])}{COMMUNITY.test(String(r["url"])) && <Badge variant="outline" className="ml-1 text-[10px]">secundária</Badge>}</span> },

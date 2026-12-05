@@ -34,6 +34,10 @@ with sync_playwright() as pw:
         results=[]
         assert page.locator("g[data-dose]").count()==6
         assert page.locator("g[data-medication]").count()==5
+        study=page.locator('g[data-dose="s5"] polyline[data-study-series="systolic"]')
+        ys=[float(point.split(",")[1]) for point in study.get_attribute("points").split()]
+        assert len(ys)==3 and ys[0]<ys[2]<ys[1]
+        assert page.get_by_role("figure",name="Pressão arterial média no estudo da clonidina").is_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert page.get_by_role("button",name="Dia",exact=True).get_attribute("aria-pressed")=="true"
         assert page.locator("g[data-series]").count()==7

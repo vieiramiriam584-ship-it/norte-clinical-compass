@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Moon, Sun, Activity, BookOpen, Brain, Compass, FlaskConical, GitCompare, HeartPulse, LayoutDashboard, LibraryBig, LineChart,
-  LogOut, Network, Settings, Syringe, UserRound, Clock3, Layers3, ClipboardList, Plus, Grip,
+  LogOut, Network, Settings, Syringe, UserRound, Clock3, ChartNoAxesCombined, ClipboardList, Plus, Grip,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -19,7 +19,7 @@ export const NAV = [
   { to: "/diario", label: "Diário do humor", icon: BookOpen },
   { to: "/diario-sono", label: "Diário do sono", icon: Moon },
   { to: "/exposicoes", label: "Exposições", icon: Syringe },
-  { to: "/sessoes", label: "Sessões", icon: Layers3 },
+  { to: "/resposta-ao-tratamento", label: "Resposta ao tratamento", icon: ChartNoAxesCombined },
   { to: "/curvas", label: "Gráficos e interações", icon: LineChart },
   { to: "/interacoes", label: "Interações", icon: Network },
   { to: "/sinais-vitais", label: "Sinais vitais", icon: HeartPulse },
@@ -42,7 +42,7 @@ const BOTTOM = [
 const isActive = (path: string, to: string) => path === to || path.startsWith(to + "/");
 
 const groups = [
- {label:"Prontuário",paths:["/painel","/pacientes","/diario","/diario-sono","/sinais-vitais","/linha-do-tempo","/sessoes"]},
+ {label:"Prontuário",paths:["/painel","/pacientes","/diario","/diario-sono","/sinais-vitais","/linha-do-tempo","/resposta-ao-tratamento"]},
  {label:"Farmacoterapia",paths:["/exposicoes","/curvas","/interacoes","/comparador","/substancias","/biblioteca"]},
  {label:"Avaliação e dados",paths:["/interpretacao-clinica","/inteligencia","/fontes","/configuracoes"]},
 ];

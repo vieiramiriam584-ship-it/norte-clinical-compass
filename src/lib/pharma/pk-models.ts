@@ -17,6 +17,14 @@ export function modeledPeakMinutes(p: CurveProfile): number {
   return p.tmaxMin == null || p.tmaxMax == null ? NaN : (p.tmaxMin+p.tmaxMax)/2;
 }
 
+/** Visual framing for the ascent and early decline, in minutes from administration. */
+export function pkRiseEndMinutes(profile: CurveProfile) {
+  const peak = modeledPeakMinutes(profile);
+  const halfLife = ((profile.halfLifeMin ?? 0) + (profile.halfLifeMax ?? 0)) / 2;
+  return peak + Math.min(2 * halfLife, Math.max(2 * peak, 60));
+}
+
+
 export function firstOrderRelative(elapsed: number, ka: number, halfLife: number): number {
   if (elapsed < 0 || ka <= 0 || halfLife <= 0) return 0;
   const ke = Math.LN2 / halfLife;

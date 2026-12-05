@@ -37,7 +37,7 @@ export function ClinicalIntegrationSummary({ws,substanceId}:{ws:Workspace;substa
    <p className="mt-2 text-xs text-muted-foreground">Doses registradas: {doses.length}; com perfil associado: {linked.filter(x=>x.profileId).length}; com proxy PK visual: {linked.filter(x=>x.proxyReady).length}; com curva diária de efeitos: {linked.filter(x=>x.phaseReady).length}. O perfil quantitativo exige vínculo inequívoco e validação científica separada.</p>
    <details className="mt-2 text-xs">
      <summary className="cursor-pointer font-medium">Diagnóstico por administração e formulação</summary>
-     {doses.length===0&&<p className="mt-2 text-muted-foreground">Nenhuma dose desta substância foi registrada. O gráfico da sessão não mostra substâncias apenas por estarem cadastradas; é necessário um evento de administração.</p>}
+     {doses.length===0&&<p className="mt-2 text-muted-foreground">Nenhuma dose desta substância foi registrada. O gráfico não mostra substâncias apenas por estarem cadastradas; é necessário um evento de administração.</p>}
      {linked.slice(0,8).map(x=><div key={x.dose.id} className="mt-2 border-t pt-2">
        <strong>{new Date(x.dose.at).toLocaleString("pt-BR")} · {x.dose.amount} {x.dose.unit} · {x.dose.route}</strong>
        <p>Formulação: {x.dose.formulation||"não informada"}{x.dose.formulation_id?" · ID vinculado":""}</p>
