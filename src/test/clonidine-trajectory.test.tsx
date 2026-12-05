@@ -37,7 +37,7 @@ describe("clonidina oral convencional",()=>{
     sub.curveProfiles=[{...custom,halfLifeMin:null,halfLifeMax:null}];
     expect(visualPkProxyForDose(sub,log)).toBeNull();
     sub.curveProfiles=[];
-    for(const change of [{route:"Intranasal"},{formulation:"Comprimido XR"},{formulation:"Adesivo transdérmico"},{formulation:"Solução oral IR"},{formulation:"Comprimido"},{recordedProduct:{release:"XR"}},{formulationId:"a",recordedProduct:{id:"b"}},{substanceId:"outra"}]){
+    for(const change of [{route:"Intranasal"},{formulation:"Comprimido XR"},{formulation:"Adesivo transdérmico"},{formulation:"Solução oral IR"},{formulation:"Comprimido"},{recordedProduct:{release:"XR"}},{formulationId:"a",recordedProduct:{id:"b"}},{substanceId:"outra"},{formulationId:"produto-ausente"}]){
       const d={...log,...change};
       expect(visualPkProxyForDose(sub,d)).toBeNull();
       expect(effectWindows(d,sub,[]).some(w=>w.pressureStudy)).toBe(false);

@@ -147,7 +147,7 @@ export function EffectTimeline({doses,anchor,now,select,selectedTime,onReset}:{d
             const top=separate?base-(height-36)/n*.72:23+i*(height*.47)/Math.max(1,n-1);
             const row=base-(base-top)*.5;
             return <g key={k} data-medication={group[0].name}>
-              {separate&&<text x="8" y={top-3} fill={color} fontSize="12">{group[0].name}</text>}
+              {separate&&<text x="8" y={top-3} fill={color} fontSize="12">{group[0].name}{group.some(d=>labels(d)?.pressureStudy) ? " · PAS média do estudo" : ""}</text>}
               {separate&&<line x2="1000" y1={base+3} y2={base+3} stroke="var(--border)" vectorEffect="non-scaling-stroke"/>}
               {group.map(d=>{
                 const w=labels(d);

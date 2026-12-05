@@ -58,11 +58,11 @@ function ReviewPage() {
     <PageHeader eyebrow="Prontuário" title="Resposta ao tratamento" description="Escolha uma tomada para comparar sintomas e medidas registrados antes e depois." actions={<DoseDialog ws={ws} trigger={<Button>Registrar exposição</Button>}/>}/>
     {!doses.length?<EmptyState title="Nenhuma exposição registrada para este paciente." description="Após registrar uma tomada, suas observações poderão ser comparadas aqui."/>:
       <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-[1fr_auto]">
-        <label className="min-w-0 text-sm font-medium">Exposição<select value={review?.dose.id??""} onChange={e=>choose(e.target.value)} className="mt-1 block w-full rounded-md border bg-background p-2">
+        <label className="min-w-0 text-sm font-medium">Exposição<select aria-label="Exposição" value={review?.dose.id??""} onChange={e=>choose(e.target.value)} className="mt-1 block w-full rounded-md border bg-background p-2">
           {!review&&<option value="">Escolha uma tomada disponível</option>}
           {doses.map(d=><option key={d.id} value={d.id}>{clinicalDateTime(d.at)} · {d.substance_name} · {d.amount} {d.unit} · {[d.formulation,d.route].filter(Boolean).join(" · ")}</option>)}
         </select></label>
-        <label className="text-sm font-medium">Janela de cada lado<select className="mt-1 block w-full rounded-md border bg-background p-2" value={hours} onChange={e=>setHours(Number(e.target.value))}>{[2,6,12,24].map(h=><option key={h} value={h}>{h} horas</option>)}</select></label>
+        <label className="text-sm font-medium">Janela de cada lado<select aria-label="Janela de cada lado" className="mt-1 block w-full rounded-md border bg-background p-2" value={hours} onChange={e=>setHours(Number(e.target.value))}>{[2,6,12,24].map(h=><option key={h} value={h}>{h} horas</option>)}</select></label>
       </div>}
     {review&&<>
       <Section title="Antes e depois" description={clinicalDateTime(review.from)+" até "+clinicalDateTime(review.through)+" · horário de São Paulo. Cada par usa o último valor anterior e o primeiro posterior à tomada."}>

@@ -11,7 +11,7 @@ export const CLONIDINE_PRESSURE = [
 ] as const;
 
 export const isClonidineName = (name: string) =>
-  /^(?:(?:cloridrato de )?clonidin[ae](?: hydrochloride)?|atensina|catapres)(?:\s+(?:ir|oral|comprimido))*$/.test(normalize(name));
+  /^(?:(?:cloridrato de )?clonidin[ae](?: hydrochloride)?|atensina|catapres)(?:\s+(?:ir|oral|comprimido|liberacao imediata|\d+(?:[.,]\d+)?\s*(?:mg|mcg|[µμu]g)))*$/.test(normalize(name).replace(/[()]/g," ").replace(/\s+/g," ").trim());
 
 const immediate = /\b(ir|imediata|immediate|convencional|conventional|atensina)\b/;
 const otherProduct = /\b(xr|er|xl|sr|cr|mr|lp|dr|tts|kapvay|onyda|jenloga)\b|prolongad|estendid|retard|modificad|extended|controlled|controlad|long.acting|patch|adesivo|transd[eé]rm|solu[cç]|solution|suspens|liquid|subling|inject|injet|manipulad|compounded|c[aá]psul|\+/;
@@ -24,6 +24,8 @@ export function conventionalOralClonidine(sub: Substance, log: DoseLog, matched:
   if (log.substanceId && log.substanceId !== sub.id) return false;
   const frozen = log.recordedProduct;
   if (frozen?.id && log.formulationId && frozen.id !== log.formulationId) return false;
+  if (log.formulationId && !frozen?.id && matched?.formulationId!==log.formulationId &&
+      !sub.formulations?.some(f=>f.id===log.formulationId && canonicalExposureRoute(f.route??"")==="oral")) return false;
   if (frozen?.route && canonicalExposureRoute(frozen.route) !== "oral") return false;
   const recorded = normalize([log.formulation, frozen?.label, frozen?.release, frozen?.technology, frozen?.presentation].filter(Boolean).join(" "));
   const names = normalize([...identity, log.substanceName].join(" "));
