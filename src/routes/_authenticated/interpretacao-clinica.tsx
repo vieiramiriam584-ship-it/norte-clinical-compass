@@ -1,3 +1,4 @@
+import { ClinicalTemporalInsights } from "@/components/clinical/ClinicalTemporalInsights";
 import {TreatmentCoursePanel} from "@/components/patients/TreatmentCoursePanel";
 import {DiaryIntelligence} from "@/components/journal/DiaryIntelligence";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -98,7 +99,7 @@ function ClinicalIntelligenceWorkspace() {
       <TabsList className="flex h-auto flex-wrap justify-start"><TabsTrigger value="workbench">Mesa clínica</TabsTrigger><TabsTrigger value="moment">Momento e efeitos</TabsTrigger><TabsTrigger value="treatment">Tratamento e padrões</TabsTrigger><TabsTrigger value="longitudinal">Evolução longitudinal</TabsTrigger><TabsTrigger value="knowledge">Conhecimento e interações</TabsTrigger></TabsList>
       <TabsContent forceMount value="workbench" className="space-y-4 data-[state=inactive]:hidden"><ClinicalWorkbench referenceTime={current} onAnalyzeTime={analyzeObservation}/></TabsContent>
       <TabsContent value="knowledge" className="space-y-4"><ClinicalKnowledgePanel/></TabsContent>
-      <TabsContent forceMount value="moment" className="space-y-4 data-[state=inactive]:hidden"><ClinicalMomentPanel referenceTime={current} lookbackHours={hours} preferences={preferences} onReferenceTimeChange={setReference}/></TabsContent>
+      <TabsContent forceMount value="moment" className="space-y-4 data-[state=inactive]:hidden"><ClinicalTemporalInsights doses={doses} referenceTime={current} lookbackHours={hours}/><ClinicalMomentPanel referenceTime={current} lookbackHours={hours} preferences={preferences} onReferenceTimeChange={setReference}/></TabsContent>
       <TabsContent forceMount value="treatment" className="space-y-4 data-[state=inactive]:hidden"><ClinicalTreatmentPanel referenceTime={current} lookbackHours={hours}/><TreatmentCoursePanel ws={ws} referenceTime={current}/></TabsContent>
       <TabsContent forceMount value="longitudinal" className="space-y-5 data-[state=inactive]:hidden">
     <p className="text-sm text-muted-foreground">Os achados abaixo relacionam observações registradas e exposições antecedentes. Os filtros podem ser editados e cada hipótese pode receber revisão clínica. A <Link to="/inteligencia" className="underline">extração de texto com IA</Link> permanece disponível separadamente.</p>
