@@ -12,25 +12,34 @@ const elapsed = (hours: number) => hours < 1 ? Math.round(hours * 60) + " min" :
 const mg = (amount: number) => amount.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + " mg";
 
 /** Read-only qualitative pharmacology. Separate from validated PK and adjudicated interactions. */
-export function ClinicalTemporalInsights({ doses, referenceTime, lookbackHours = 72, compact = false }: {
+export function ClinicalTemporalInsights({ doses, referenceTime, lookbackHours = 72, compact = false, observedUntil, observations = [] }: {
   doses: readonly ClinicalDose[]; referenceTime: number; lookbackHours?: number; compact?: boolean;
+  observedUntil?:number; observations?:readonly {id:string;at:number;kind:string;label:string;detail?:string}[];
 }) {
-  const report = useMemo(() => buildClinicalForecast(doses, referenceTime, lookbackHours), [doses, referenceTime, lookbackHours]);
-  if (!report.groups.length) return null;
+  const cutoff=observedUntil??referenceTime;
+  const analysisTime=Math.min(referenceTime,cutoff);
+  const report = useMemo(() => buildClinicalForecast(doses, analysisTime, lookbackHours), [doses, analysisTime, lookbackHours]);
+  const recorded=observations.filter(o=>Number.isFinite(o.at)&&o.at<=analysisTime&&o.at>=analysisTime-lookbackHours*3600000).sort((a,b)=>b.at-a.at);
+  if(referenceTime>cutoff)return <Section title="Projeção gráfica" description="O cursor está no futuro. A interpretação clínica de observações fica restrita a registros já ocorridos."/>;
+  if (!report.groups.length) return <Section title="Interpretação temporal dos efeitos possíveis" description="Nenhuma administração elegível no período selecionado. Isso não exclui exposição anterior ou outros efeitos."/>;
   return <Section title="Interpretação temporal dos efeitos possíveis"
     description={"Análise qualitativa · " + new Date(referenceTime).toLocaleString("pt-BR", {timeZone:CLINICAL_ZONE, dateStyle:"short", timeStyle:"short"}) +
       " · dados registrados, não previsão individual de intensidade ou probabilidade."}>
     <div className="space-y-3" data-testid="clinical-temporal-insights">
+      {observations.length>0&&<details className="rounded-lg border p-3 text-sm"><summary className="cursor-pointer font-semibold">Registros clínicos anteriores ao cursor ({recorded.length})</summary>
+        {recorded.length===0?<p className="mt-2 text-muted-foreground">Sem observações no período.</p>:<ol className="mt-2 space-y-2">{recorded.slice(0,8).map(o=><li key={o.id} className="border-l-2 pl-2"><strong>{fmt(new Date(o.at).toISOString())} · {o.kind}</strong><p>{o.label}</p>{o.detail&&<p className="text-xs text-muted-foreground">{o.detail}</p>}</li>)}</ol>}
+        <p className="mt-2 text-xs text-muted-foreground">São registros observados, não efeitos atribuídos automaticamente a uma substância.</p></details>}
       {report.groups.map(group => <article key={group.id} className="rounded-xl border border-border bg-card p-3 sm:p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="font-semibold">{group.name} · {group.route}</h3>
           <span className="text-xs text-muted-foreground">{group.doseCount} tomada(s) · {group.totalMg == null ? "total indeterminado" : mg(group.totalMg)}</span>
         </div>
+        <p className="mt-1 text-xs text-muted-foreground">{group.recentDoseCount} tomada(s) nas últimas 24 h dentro da janela selecionada · {group.recentTotalMg==null?"quantidade indeterminada":mg(group.recentTotalMg)}</p>
         <p className="mt-2 text-sm">{group.interpretation}</p>
         <details className="mt-2 rounded-lg border p-2 text-xs" open={!compact && group.entries.length <= 4}>
           <summary className="cursor-pointer font-medium">Administrações e fases ({group.entries.length})</summary>
           <ol className="mt-2 space-y-2">{group.entries.map(entry => <li key={entry.id} className="border-l-2 pl-2">
-            <strong>{fmt(entry.at)}</strong> · {entry.amount} · há {elapsed(entry.hoursSince)}
+            <strong>{fmt(entry.at)}</strong> · {entry.amount} · há {elapsed(entry.hoursSince)}{entry.intervalHours!=null?" · intervalo da tomada anterior: "+elapsed(entry.intervalHours):""}
             <p className="text-muted-foreground">{entry.timing}</p>
           </li>)}</ol>
         </details>

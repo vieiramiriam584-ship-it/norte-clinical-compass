@@ -13,14 +13,15 @@ export type ClinicalEffect = {
 };
 export type ClinicalForecastGroup = {
   id: string; name: string; route: string; doseCount: number; totalMg: number | null;
-  entries: { id: string; at: string; amount: string; hoursSince: number; timing: string }[];
+  recentDoseCount:number; recentTotalMg:number|null;
+  entries: { id: string; at: string; amount: string; hoursSince: number; intervalHours:number|null; timing: string }[];
   observations: string[]; effects: ClinicalEffect[]; interpretation: string;
   source: { label: string; url: string } | null;
   limitation: string;
 };
 export type ClinicalForecast = { groups: ClinicalForecastGroup[]; contextNotes: string[]; excludedFuture: number };
 
-const labelMethadone = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8f4cf84e-165c-489d-a668-0f715053f196";
+const labelMethadone = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=a36705c4-867f-41f1-94c9-78b8b31836ce";
 const labelClonidine = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=e446d576-3588-4c1f-90ad-45ccf2a40e47";
 const labelClonazepam = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=cfa0d79a-843c-4b88-95a1-e9511d649ca1";
 const labelRitalin = "https://www.accessdata.fda.gov/drugsatfda_docs/label/2025/010187s094lbl.pdf";
@@ -111,9 +112,11 @@ const templates: Record<string, { name: string; source: ClinicalForecastGroup["s
   }
 };
 function amountOf(d:ClinicalDose):number|null{
-  if(d.is_unknown_dose||d.is_dose_estimate||normalize(d.unit??"")!=="mg")return null;
+  if(d.is_unknown_dose||d.is_dose_estimate)return null;
+  const unit=normalize(d.unit??"");
+  const factor=unit==="mg"?1:["mcg","µg","μg","ug"].includes(unit)?0.001:null;
   const value=typeof d.amount==="number"?d.amount:Number(d.amount);
-  return Number.isFinite(value)&&value>0?value:null;
+  return factor!=null&&Number.isFinite(value)&&value>0?value*factor:null;
 }
 function timingFor(family:string,route:string,hoursSince:number):string {
   if(family==="metadona" && route==="oral"){
@@ -146,16 +149,20 @@ export function buildClinicalForecast(doses:readonly ClinicalDose[],referenceTim
     const knownAmounts=entries.map(amountOf);
     const totalMg=knownAmounts.every(v=>v!==null)?knownAmounts.reduce<number>((sum,v)=>sum+(v??0),0):null;
     const name=template?.name??entries[0].substance_name;
-    const periodEntries=entries.map(d=>({id:d.id,at:d.at,amount:describeDose(d),hoursSince:(referenceTime-Date.parse(d.at))/3600000,
+    const periodEntries=entries.map((d,i)=>({id:d.id,at:d.at,amount:describeDose(d),hoursSince:(referenceTime-Date.parse(d.at))/3600000,
+      intervalHours:i>0?(Date.parse(d.at)-Date.parse(entries[i-1].at))/3600000:null,
       timing:timingFor(family,route,(referenceTime-Date.parse(d.at))/3600000)}));
-    const repeatedDay=entries.filter(d=>Date.parse(d.at)>=referenceTime-24*3600000).length>1;
-    return {id:key,name,route,doseCount:entries.length,totalMg,
+    const recentEntries=entries.filter(d=>Date.parse(d.at)>=referenceTime-24*3600000);
+    const recentAmounts=recentEntries.map(amountOf);
+    const recentTotalMg=recentAmounts.every(v=>v!==null)?recentAmounts.reduce<number>((sum,v)=>sum+(v??0),0):null;
+    const repeatedDay=recentEntries.length>1;
+    return {id:key,name,route,doseCount:entries.length,totalMg,recentDoseCount:recentEntries.length,recentTotalMg,
       entries:periodEntries,observations:template?.observations??["efeitos percebidos e sua cronologia","sinais vitais quando pertinentes"],
       effects:template?.effects??[],
       interpretation:(template?.interpretation??"Não há monografia qualitativa versionada para esta substância. Registros de exposição não equivalem à presença ou intensidade de efeitos.")+
         (repeatedDay?" Há mais de uma administração nas últimas 24 h; elas permanecem distintas e a exposição anterior não é zerada por uma redose.":""),
-      source:template?.source??null,
-      limitation:template?.limitation??"Ausência de referência específica de PK/PD: nenhum pico, duração ou efeito é inferido."};
+      source:route==="oral"?template?.source??null:null,
+      limitation:(template?.limitation??"Ausência de referência específica de PK/PD: nenhum pico, duração ou efeito é inferido.")+(route!=="oral"&&template?.source?" Referência oral não aplicável a esta via; efeitos gerais não validam cronologia específica.":"")};
   });
   const families=new Set(groups.map(g=>g.id.split("::")[0]));
   const contextNotes:string[]=[];

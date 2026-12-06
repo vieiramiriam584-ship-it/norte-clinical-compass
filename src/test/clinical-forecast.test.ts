@@ -52,3 +52,17 @@ describe("interpretação temporal qualitativa", () => {
     expect(result.groups[0].effects.find(x => x.name.includes("dissociativa"))?.qualification).toContain("Não existe janela");
   });
 });
+
+
+it("separa quantidade recente do histórico e preserva intervalos e unidades",()=>{
+ const at=Date.parse("2026-12-06T16:19:00Z");
+ const report=buildClinicalForecast([base("old","2026-12-05T11:00:00Z",10),base("one","2026-12-06T11:57:00Z",10),base("two","2026-12-06T13:54:00Z",10)],at,72);
+ expect(report.groups[0].totalMg).toBe(30);
+ expect(report.groups[0].recentDoseCount).toBe(2);
+ expect(report.groups[0].recentTotalMg).toBe(20);
+ expect(report.groups[0].entries[2].intervalHours).toBeCloseTo(117/60);
+ const c=buildClinicalForecast([{...base("cl","2026-12-06T13:54:00Z",300),substance_name:"Clonidina",unit:"mcg"}],at);
+ expect(c.groups[0].totalMg).toBeCloseTo(0.3);
+ const n=buildClinicalForecast([{...base("n","2026-12-06T13:54:00Z",10),route:"IN"}],at);
+ expect(n.groups[0].source).toBeNull();
+});
