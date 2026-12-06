@@ -20,7 +20,7 @@ export type ClinicalForecastGroup = {
 };
 export type ClinicalForecast = { groups: ClinicalForecastGroup[]; contextNotes: string[]; excludedFuture: number };
 
-const labelMethadone = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=5baef1bf-8bf0-429c-a4ce-1c93171f3f15";
+const labelMethadone = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8f4cf84e-165c-489d-a668-0f715053f196";
 const labelClonidine = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=e446d576-3588-4c1f-90ad-45ccf2a40e47";
 const labelClonazepam = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=cfa0d79a-843c-4b88-95a1-e9511d649ca1";
 const labelRitalin = "https://www.accessdata.fda.gov/drugsatfda_docs/label/2025/010187s094lbl.pdf";
