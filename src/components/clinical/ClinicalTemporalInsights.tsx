@@ -20,8 +20,8 @@ export function ClinicalTemporalInsights({ doses, referenceTime, lookbackHours =
   const analysisTime=Math.min(referenceTime,cutoff);
   const report = useMemo(() => buildClinicalForecast(doses, analysisTime, lookbackHours), [doses, analysisTime, lookbackHours]);
   const recorded=observations.filter(o=>Number.isFinite(o.at)&&o.at<=analysisTime&&o.at>=analysisTime-lookbackHours*3600000).sort((a,b)=>b.at-a.at);
-  if(referenceTime>cutoff)return <Section title="Projeção gráfica" description="O cursor está no futuro. A interpretação clínica de observações fica restrita a registros já ocorridos."/>;
-  if (!report.groups.length) return <Section title="Interpretação temporal dos efeitos possíveis" description="Nenhuma administração elegível no período selecionado. Isso não exclui exposição anterior ou outros efeitos."/>;
+  if(referenceTime>cutoff)return <Section title="Projeção gráfica" description="O cursor está no futuro. A interpretação clínica de observações fica restrita a registros já ocorridos."><span/></Section>;
+  if (!report.groups.length) return <Section title="Interpretação temporal dos efeitos possíveis" description="Nenhuma administração elegível no período selecionado. Isso não exclui exposição anterior ou outros efeitos."><span/></Section>;
   return <Section title="Interpretação temporal dos efeitos possíveis"
     description={"Análise qualitativa · " + new Date(referenceTime).toLocaleString("pt-BR", {timeZone:CLINICAL_ZONE, dateStyle:"short", timeStyle:"short"}) +
       " · dados registrados, não previsão individual de intensidade ou probabilidade."}>

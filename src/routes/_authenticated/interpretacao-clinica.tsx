@@ -1,3 +1,4 @@
+import { ClinicalCopilot } from "@/components/clinical/ClinicalCopilot";
 import { ClinicalTemporalInsights } from "@/components/clinical/ClinicalTemporalInsights";
 import {TreatmentCoursePanel} from "@/components/patients/TreatmentCoursePanel";
 import {DiaryIntelligence} from "@/components/journal/DiaryIntelligence";
@@ -52,7 +53,7 @@ function ClinicalIntelligenceWorkspace() {
   const [timeError,setTimeError]=useState("");
   const [hoursOverride,setHoursOverride]=useState<number|null>(null);
   const hours=hoursOverride??preferences.lookbackHours;
-  const [tab,setTab]=useState("workbench");
+  const [tab,setTab]=useState("copilot");
   const [hypothesisLimit,setHypothesisLimit]=useState(15);
   const setReference=(at:string)=>{
     const wallClock=/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::[0-5]\d)?$/.test(at);
@@ -82,7 +83,7 @@ function ClinicalIntelligenceWorkspace() {
   if(!patient)return null;
   return <div className="space-y-5">
     <PageHeader eyebrow={patient.display_label||patient.code} title="Inteligência Clínica"
-      description={`${doses.length} administrações · ${checks.length} check-ins · ${reports.length} avaliações clínicas por medicamento até o horário analisado. Efeitos, interações, tratamento e evolução com dados de origem editáveis.`}/>
+      description={`${doses.length} administrações · ${checks.length} check-ins · ${reports.length} avaliações clínicas por medicamento até o horário analisado. Síntese automática do prontuário, efeitos, interações, tratamento e evolução.`}/>
     <details className="space-y-3 rounded-xl border bg-card p-4" aria-label="Horário e período da análise">
       <summary className="cursor-pointer text-sm font-medium">Horário e filtros · {fmtDateTime(new Date(current).toISOString())} · últimas {hours} h</summary>
       <form className="flex flex-wrap items-end gap-3" onSubmit={event=>{event.preventDefault();setReference(draftTime);}}>
@@ -96,7 +97,8 @@ function ClinicalIntelligenceWorkspace() {
       <ClinicalAnalysisSettings value={preferences} onSaved={next=>setHoursOverride(next.lookbackHours)}/>
     </details>
     <Tabs value={tab} onValueChange={setTab}>
-      <TabsList className="flex h-auto flex-wrap justify-start"><TabsTrigger value="workbench">Mesa clínica</TabsTrigger><TabsTrigger value="moment">Momento e efeitos</TabsTrigger><TabsTrigger value="treatment">Tratamento e padrões</TabsTrigger><TabsTrigger value="longitudinal">Evolução longitudinal</TabsTrigger><TabsTrigger value="knowledge">Conhecimento e interações</TabsTrigger></TabsList>
+      <TabsList className="flex h-auto flex-wrap justify-start"><TabsTrigger value="copilot">Copiloto clínico</TabsTrigger><TabsTrigger value="workbench">Documentação clínica</TabsTrigger><TabsTrigger value="moment">Momento e efeitos</TabsTrigger><TabsTrigger value="treatment">Tratamento e padrões</TabsTrigger><TabsTrigger value="longitudinal">Evolução longitudinal</TabsTrigger><TabsTrigger value="knowledge">Conhecimento e interações</TabsTrigger></TabsList>
+      <TabsContent value="copilot" className="space-y-4"><ClinicalCopilot ws={ws} data={data} patient={patient} medications={meds.data?.medications??[]} referenceTime={current} lookbackHours={hours} preferences={preferences} onNavigate={setTab} onRefresh={()=>setReference(new Date().toISOString())}/></TabsContent>
       <TabsContent forceMount value="workbench" className="space-y-4 data-[state=inactive]:hidden"><ClinicalWorkbench referenceTime={current} onAnalyzeTime={analyzeObservation}/></TabsContent>
       <TabsContent value="knowledge" className="space-y-4"><ClinicalKnowledgePanel/></TabsContent>
       <TabsContent forceMount value="moment" className="space-y-4 data-[state=inactive]:hidden"><ClinicalTemporalInsights doses={doses} referenceTime={current} lookbackHours={hours}/><ClinicalMomentPanel referenceTime={current} lookbackHours={hours} preferences={preferences} onReferenceTimeChange={setReference}/></TabsContent>
