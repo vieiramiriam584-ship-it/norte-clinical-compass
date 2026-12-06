@@ -1,3 +1,4 @@
+import { ClinicalTemporalInsights } from "@/components/clinical/ClinicalTemporalInsights";
 import {MoodCheckinDialog} from "@/components/journal/MoodCheckinDialog";
 import { InteractionOverview } from "@/components/interactions/InteractionOverview";
 import {DailyTimeline,type TimelineObservation} from "@/components/curves/DailyTimeline";
@@ -358,6 +359,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
         <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setWindowMode("evolucao"); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>
       {simpleLanding && <>
+        {!advanced && <ClinicalTemporalInsights doses={sourceDoses} referenceTime={referenceMs} lookbackHours={72} compact/>}
         {!advanced && <div className="my-3 flex flex-wrap gap-2" aria-label="Visualização das curvas">
           <Button aria-pressed={allDoses} variant={allDoses?"default":"outline"} onClick={()=>setAllDoses(true)}>Linha do tempo conjunta</Button>
           <Button aria-pressed={!allDoses} variant={!allDoses?"default":"outline"} onClick={()=>setAllDoses(false)}>Por tomada</Button>
