@@ -39,7 +39,7 @@ function Dashboard() {
       {!patient&&<p className="mb-4 rounded-xl border p-4 text-sm">Selecione o perfil clínico em <Link to="/configuracoes" className="underline">Configurações</Link> para visualizar dados pessoais.</p>}
       <details className="my-4 rounded-xl border bg-card p-3"><summary className="cursor-pointer text-sm font-semibold">Inventário e qualidade da base farmacológica</summary>
       <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Stat label="Substâncias" value={ws.substances.filter((s) => !s.archived).length} hint={`${incomplete.length} a completar`} />
+        <Stat label="Fichas farmacológicas" value={ws.substances.filter((s) => !s.archived).length} hint={`${incomplete.length} ficha(s) incompleta(s)`} />
         <Stat label="Exposições" value={doses.length} hint={unlinked ? `${unlinked} sem ficha` : undefined} tone={unlinked ? "warn" : "default"} />
         <Stat label="Sinais vitais" value={ws.vitals.length} hint={`${ws.orthostatics.length} série(s) ortostática(s)`} />
         <Stat label="Regras de interação" value={ws.rules.length} hint={`${reviewRules.length} em revisão`} tone={reviewRules.length ? "warn" : "default"} />

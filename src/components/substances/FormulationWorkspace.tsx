@@ -1,3 +1,4 @@
+import {clinicalEffectReference} from "@/lib/engine/clinical-forecast";
 import {useState} from "react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
@@ -189,6 +190,8 @@ function PotentialProfiles({form,profile,ws,simple}:{simple:boolean;form:Formula
  const [source,setSource]=useState("");
  const [busy,setBusy]=useState(false);
  const intensity=rating===""?null:Number(rating);
+ const substance=ws.substances?.find(s=>s.id===form.substance_id);
+ const reference=clinicalEffectReference(substance?.generic||substance?.name||"",form.route);
  const duplicate=rows.some(r=>normalize(r.effect_name)===normalize(name.trim()));
  const canAdd=Boolean(name.trim())&&!duplicate&&(intensity===null||(Number.isInteger(intensity)&&intensity>=0&&intensity<=100));
  async function addEffect(){
@@ -204,6 +207,10 @@ function PotentialProfiles({form,profile,ws,simple}:{simple:boolean;form:Formula
  const validate=(v:Record<string,unknown>)=>[...(!String(v.effect_name??"").trim()?["Informe o efeito."]:[]),...pdRangeErrors(v),...(rows.some(r=>r.id!==v.id&&normalize(r.effect_name)===normalize(String(v.effect_name??"").trim()))?["Já existe um perfil para este efeito. Edite o existente."]:[])];
  return <Section title="Potenciais específicos da apresentação" description="Ajuste 0–100 por efeito. Se os tempos específicos ficarem vazios, o motor usa a cronologia geral deste perfil, sem assumir resposta individual.">
  <div className="grid gap-2 md:grid-cols-2">{rows.map(r=><PotentialSlider key={r.id} row={r} specs={specs} validate={validate} simple={simple}/>)}</div>
+ {reference&&<div className="my-3 rounded-lg border p-3 text-sm"><strong>Efeitos descritos para revisão</strong>
+   <p className="text-xs">{reference.effects.join(" ")} {reference.source&&<a className="underline" href={reference.source.url}>{reference.source.label}</a>}</p>
+   {simple&&<div className="mt-2 flex flex-wrap gap-2">{reference.names.filter(n=>!rows.some(r=>normalize(r.effect_name)===normalize(n))).map(n=><Button key={n} type="button" variant="outline" size="sm" onClick={()=>{setName(n);setSource(reference.source?.url??"");setRating("");}}>{n}</Button>)}</div>}
+ </div>}
  {simple?<form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();void addEffect();}}>
    <label>Efeito<Input value={name} onChange={e=>setName(e.target.value)} list={"effects-"+profile.id}/></label>
    <datalist id={"effects-"+profile.id}>{names.map(n=><option key={n} value={n}/>)}</datalist>

@@ -26,13 +26,13 @@ function Rule({ r }: { r: RuleView }) {
   );
 }
 
-export function AssessmentView({ res, review }: { res: AssessmentResult; review?: {patientId:string; assessments:AssessmentRow[]} }) {
+export function AssessmentView({ res, review, activeWindow=false }: { activeWindow?:boolean; res: AssessmentResult; review?: {patientId:string; assessments:AssessmentRow[]} }) {
   const distinctCount = new Set(res.participants.map(p=>p.substance.id)).size;
   const routeCount = new Set(res.participants.map(p=>p.log.route.toLowerCase())).size;
   return (
     <div className="space-y-4">
       <p className="text-sm font-medium">{res.participants.length} administrações · {distinctCount} substância(s) canônica(s) · {routeCount} via(s)</p>
-      {res.repeated.map(r=><Section key={r.substanceId} title="Administrações repetidas da mesma substância">
+      {!activeWindow&&res.repeated.map(r=><Section key={r.substanceId} title="Administrações repetidas da mesma substância">
         <p className="text-sm">{r.statement}</p><p className="mt-2 text-xs text-muted-foreground">Intervalos registrados: {r.intervalsMin.join(' / ')} min. Quantidades por via não equivalem à biodisponibilidade sistêmica.</p>
       </Section>)}
       {res.emergency.length > 0 && <EmergencyBanner items={res.emergency} />}
@@ -43,7 +43,7 @@ export function AssessmentView({ res, review }: { res: AssessmentResult; review?
         </div>
         {res.nonNeutralization.length > 0 && <div className="mt-3 rounded-md border border-sev-severe/40 bg-sev-severe/5 p-3"><p className="eyebrow mb-1">Efeitos opostos não neutralizam toxicidade</p><ul className="list-disc space-y-0.5 pl-5 text-sm">{res.nonNeutralization.map((x) => <li key={x}>{x}</li>)}</ul></div>}
       </Section>
-      <Section title="Participantes e exposição no momento de referência">
+      {!activeWindow&&<Section title="Participantes e exposição no momento de referência">
         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{res.participants.map((p) => (
           <div key={p.key} className="rounded-md border border-border p-3 text-sm">
             <p className="font-medium">{p.substance.name} {p.hypothetical && <Badge variant="outline" className="ml-1 text-[10px]">hipotética</Badge>}</p>
@@ -59,13 +59,14 @@ export function AssessmentView({ res, review }: { res: AssessmentResult; review?
               : p.effects.length > 0 && <p className="mt-1 text-[11px] text-muted-foreground">{p.effects.length} efeito(s) documentado(s) sem intensidade 0–100 na ficha.</p>}
           </div>
         ))}</div>
-      </Section>
+      </Section>}
       {res.pairs.length>0&&<Section title="Síntese cronofarmacológica dos pares" description="Relaciona dose registrada, intervalo, fase e índice relativo dos perfis PK; não prevê ocupação de receptor, intensidade de euforia ou gravidade individual.">
         <div className="space-y-3">{res.pairs.map(pair=>{
           const a=res.participants.filter(x=>x.substance.id===pair.a);
           const b=res.participants.filter(x=>x.substance.id===pair.b);
           return <article key={pair.canonicalKey} className="rounded-md border border-border p-3">
             <h3 className="text-sm font-semibold">{pair.labelA} + {pair.labelB}</h3>
+            {activeWindow&&/metadona|methadone/i.test(pair.labelA+" "+pair.labelB)&&/metilfenidato|methylphenidate/i.test(pair.labelA+" "+pair.labelB)&&<p className="my-2 text-sm">Foco, vigília e sonolência podem ser registrados separadamente. O ensaio com metilfenidato de liberação sustentada em manutenção com metadona não quantifica uma redução aguda de foco, nem prediz a resposta pela via intranasal. <a className="underline" href="https://pubmed.ncbi.nlm.nih.gov/16102908/">Estudo em manutenção com metadona</a></p>}
             {review && <ConfirmedInterpretation {...review} findingKey={pair.canonicalKey} exposures={[...pair.exposuresA,...pair.exposuresB]}/>}<PairStudy a={pair.labelA} b={pair.labelB}/>
             {review && <PairReview key={[review.patientId,...pair.exposuresA,...pair.exposuresB].join(":")} findingKey={pair.canonicalKey} title={pair.labelA+" + "+pair.labelB} exposures={[...pair.exposuresA,...pair.exposuresB]} original={pair} context={[pair.evidence,pair.temporal.status,"menor intervalo "+pair.temporal.intervalMin+" min",...pair.rules.map(r=>r.type+" · "+r.evidenceQuality),...pair.mechanisms,...pair.opposing].join(" · ")} {...review} time={res.referenceTime} version={res.engineVersion}/> }
             <p className="mt-1 text-xs text-muted-foreground">Menor intervalo entre administrações registrado: {Math.round(pair.temporal.intervalMin)} min · {pair.temporal.status}. A coincidência temporal não estima exposição sistêmica nem risco absoluto.</p>

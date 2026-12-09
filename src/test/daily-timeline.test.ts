@@ -209,3 +209,15 @@ describe("denominador de cada leitura",()=>{
    expect(read(2).fraction).toBeNull();
  });
 });
+
+it("mantém redoses ativas juntas e retira uma tomada quando termina a janela de efeito",async()=>{
+ const {activeEffectGroups}=await import("@/lib/engine/active-effects");
+ const rows=[timelineDose("antiga",now-500*H),timelineDose("a",now-H),timelineDose("b",now-.5*H)];
+ const series=buildDailyTimeline(timelineData(rows),rows,[],{now});
+ const [active]=activeEffectGroups(series,now);
+ expect(active.rows.map(r=>r.dose.id).sort()).toEqual(["a","b"]);
+ expect(active.total).toBe("20 mg");
+ expect(active.peakRow.fraction).toBe(1);
+ expect(activeEffectGroups(series,now+24*H)).toHaveLength(0);
+ expect(activeEffectGroups(series,now-500*H+H)[0].total).toBe("10 mg");
+});

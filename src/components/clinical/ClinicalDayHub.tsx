@@ -1,3 +1,4 @@
+import {TreatmentToday} from "./TreatmentToday";
 import {useEffect,useMemo,useState} from "react";
 import {Link} from "@tanstack/react-router";
 import {Activity,ArrowUpRight,BookOpen,Brain,CalendarDays,LineChart,Moon,Sunrise} from "lucide-react";
@@ -24,6 +25,7 @@ export function ClinicalDayHub({ws,patientId}:{ws:Workspace;patientId:string}){
     <Button asChild variant="outline" size="sm"><Link to="/curvas"><LineChart className="size-4"/>Curvas</Link></Button>
    </div>
   </div>
+  <TreatmentToday ws={ws} patientId={patientId} now={now}/>
   <div className="grid gap-3 lg:grid-cols-2">
    <div className="rounded-xl border bg-card p-4"><div className="flex items-center justify-between gap-2"><h3 className="font-semibold"><CalendarDays className="mr-1 inline size-4"/>Continuidade dos registros</h3><span className="text-xs text-muted-foreground">{day.documentedDays}/14 dias</span></div>
     <div className="mt-4 grid grid-cols-7 gap-1.5">{day.calendar.map(d=>{const observed=d.basal+d.free+d.sleep+d.journal>0;return <button type="button" key={d.date} aria-pressed={focus.date===d.date} aria-label={d.date+" · "+(observed?"com documentação":"sem documentação")} onClick={()=>setSelected(d.date)} className={"min-h-10 rounded-lg border text-xs tabular-nums "+(focus.date===d.date?"ring-2 ring-primary ":"")+(observed?"bg-primary/15 text-primary":"bg-muted/40 text-muted-foreground")}>{d.date.slice(-2)}</button>})}</div>

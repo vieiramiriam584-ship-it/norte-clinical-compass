@@ -1,3 +1,6 @@
+import {ActiveEffects} from "@/components/curves/ActiveEffects";
+import {buildDailyTimeline} from "@/lib/engine/daily-timeline";
+import {activeEffectGroups} from "@/lib/engine/active-effects";
 import { PersonalResponsePanel } from "@/components/curves/PersonalResponsePanel";
 import { ClinicalTemporalInsights } from "@/components/clinical/ClinicalTemporalInsights";
 import {MoodCheckinDialog} from "@/components/journal/MoodCheckinDialog";
@@ -175,7 +178,10 @@ export function CurvesPage({ simpleLanding=false,initialAt }: { simpleLanding?:b
   const cursorDoseIds = [...doses,...residualDoses]
     .filter(d=>Date.parse(d.at)<=cursorMs).map(d=>d.id)
     .filter((v,i,a)=>a.indexOf(v)===i);
-  const assessment = useMemo(() => assessCombination(ws, data, { doseIds: cursorDoseIds, referenceTime: cursorMs }), [ws, data, cursorDoseIds.join(","), cursorMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cursorSeries=useMemo(()=>buildDailyTimeline(data,candidates,doseEffects,{now}),[data,candidates,doseEffects,now]);
+  const activeGroups=useMemo(()=>activeEffectGroups(cursorSeries,cursorMs),[cursorSeries,cursorMs]);
+  const activeIds=activeGroups.flatMap(group=>group.rows.map(row=>row.dose.id));
+  const assessment=useMemo(()=>assessCombination(ws,data,{doseIds:activeIds,referenceTime:cursorMs}),[ws,data,activeGroups,cursorMs]);
   const pk = useMemo(() => buildPkSeries(data, ids, latestEligibleMs), [data, ids.join(","), latestEligibleMs]); // eslint-disable-line react-hooks/exhaustive-deps
   const allEffects = useMemo(() => [...new Set(buildPdModels(ws, data, ids).models.map((m) => m.effect))].sort(), [ws, data, ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const pd = useMemo(() => buildPdModels(ws, data, ids, effects.length ? effects : undefined), [ws, data, ids.join(","), effects]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -454,10 +460,12 @@ export function CurvesPage({ simpleLanding=false,initialAt }: { simpleLanding?:b
       </Section>
       <div className="mt-3"><Button size="sm" variant="outline" aria-expanded={showProduct} onClick={()=>setShowProduct(!showProduct)}>{showProduct?"Recolher concentração por apresentação":"Concentração por apresentação e cálculo"}</Button>
         {showProduct&&<ProductExposure doses={doses} start={startMs} end={endMs} now={now}/>}</div>
-      <PotentialSummary time={cursorMs} items={effectsAt(doseEffects.filter(m=>cursorDoseIds.includes(m.doseId)),ws,cursorMs)}/>
+      <ActiveEffects groups={activeGroups}/>
+      <PotentialSummary active={activeGroups.map(g=>g.series)} time={cursorMs} items={effectsAt(doseEffects.filter(m=>activeIds.includes(m.doseId)),ws,cursorMs)}/>
         <Section className="mt-4" title="Interações no instante selecionado" description="As regras farmacológicas documentadas são confrontadas com as administrações, vias, formulações e fases estimadas. Sobreposição temporal não equivale à gravidade clínica.">
-          {cursorDoseIds.length===0?<p className="text-sm text-muted-foreground">Nenhuma administração até este instante na janela selecionada.</p>:<AssessmentView res={assessment} review={patient ? {patientId:patient.id, assessments:ws.assessments} : undefined}/>}
-          <div className="mt-4 border-t border-border pt-4"><CoexposurePanel referenceTime={cursorMs} doseIds={cursorDoseIds} /></div>
+          {activeIds.length===0?<p className="text-sm text-muted-foreground">Nenhuma janela de efeito identificada neste instante.</p>:<AssessmentView activeWindow res={assessment} review={patient ? {patientId:patient.id, assessments:ws.assessments} : undefined}/>}
+          <div className="mt-4 border-t border-border pt-4"><CoexposurePanel referenceTime={cursorMs} doseIds={activeIds} /></div>
+          {cursorDoseIds.some(id=>!activeIds.includes(id))&&<details className="mt-3"><summary>Revisar exposições residuais ou com duração incerta</summary><p className="text-xs">A janela do efeito selecionado pode terminar antes de outros efeitos, inclusive a depressão respiratória por metadona. A revisão inclui o histórico do período.</p><ResidualAssessment ids={cursorDoseIds} cursor={cursorMs}/></details>}
           {pk.unavailable.length>0 && <details className="mt-3 text-xs text-muted-foreground"><summary>Diagnóstico de ligação e PK quantitativa ({pk.unavailable.length} exposições)</summary><p className="mt-1">Um proxy visual pode aparecer acima mesmo quando o modelo quantitativo não é elegível. Isso não libera as mesmas suposições para interações.</p>{pk.unavailable.map(x=><p key={x.doseId}>{x.substanceName} · {fmtTick(Date.parse(x.at))}: {x.reason}</p>)}</details>}
         </Section>
       <Section className="mt-4" title="Exposições e fases no cursor" description="Dose e horário originais; a percentagem é exposição relativa modelada, jamais percentagem de fase clínica.">
@@ -667,4 +675,10 @@ function SeriesLegend({ series, hidden, toggle, colorOf }: { series: PkSeries[];
       ))}
     </ul>
   );
+}
+
+function ResidualAssessment({ids,cursor}:{ids:string[];cursor:number}){
+ const {ws,data}=useApp();
+ const result=useMemo(()=>assessCombination(ws,data,{doseIds:ids,referenceTime:cursor}),[ws,data,ids.join(","),cursor]);
+ return <AssessmentView res={result}/>;
 }

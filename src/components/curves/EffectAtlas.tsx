@@ -1,3 +1,4 @@
+import {clinicalEffectReference} from "@/lib/engine/clinical-forecast";
 import { useEffect, useMemo, useState } from "react";
 import { Section } from "@/components/kit";
 import { useApp } from "@/lib/db/use-app";
@@ -17,16 +18,20 @@ function EffectList({items}:{items:EffectAtTime[]}) {
     </details></li>)}</ul>;
 }
 
-export function PotentialSummary({items,time}:{items:EffectAtTime[];time:number}){
+export function PotentialSummary({items,time,active=[]}:{items:EffectAtTime[];time:number;active?:{name:string;route:string;key:string}[]}){
   const grouped=new Map<string,EffectAtTime>();
   for(const item of items){
     const key=item.model.effect+"|"+item.direction;
     if(!grouped.has(key))grouped.set(key,item);
   }
   return <Section className="mt-4" title="O que pode ser percebido" description={fmtDateTime(new Date(time).toISOString())+" · Estimativa pelos potenciais cadastrados e pela fase de cada dose. A resposta individual pode variar."}>
-    {items.length?<><p className="text-sm">{[...grouped.values()].slice(0,5).map(i=>(i.direction==="Aumenta"?"Possível aumento de ":i.direction==="Reduz"?"Possível redução de ":i.direction==="Variável"?"Resposta variável quanto a ":"Possível efeito associado a ")+i.model.effect.toLocaleLowerCase("pt-BR")+" — "+i.model.substanceName+" em "+i.phase).join(". ")+ "."}</p>
+    {active.map(s=>{
+      const reference=clinicalEffectReference(s.name,s.route);
+      return reference&&<div key={s.key} className="my-2 rounded-lg border p-2 text-sm"><strong>{s.name} · {s.route}</strong><p>{reference.effects.join(" · ")}</p><p className="text-xs">Intensidade individual sem medida. {reference.source&&<a className="underline" href={reference.source.url}>{reference.source.label}</a>}</p></div>;
+    })}
+    {items.length?<><p className="text-sm">{[...grouped.values()].slice(0,5).map(i=>(i.direction==="Aumenta"?"Possível aumento de ":i.direction==="Reduz"?"Possível redução de ":i.direction==="Variável"?"Resposta variável quanto a ":"Possível efeito associado a ")+i.model.effect.toLocaleLowerCase("pt-BR")+" — "+i.model.substanceName+" em "+i.phase+" · índice do modelo "+Math.round(i.score)+"/100").join(". ")+ "."}</p>
       <details className="mt-2"><summary className="text-sm">Ver contribuições por administração ({items.length})</summary><EffectList items={items}/></details></>
-    :<p className="text-sm">Nenhum potencial com intensidade e cronologia aplicáveis a este instante.</p>}
+    :<p className="text-sm">Sem índice numérico por efeito para este instante.</p>}
   </Section>;
 }
 
