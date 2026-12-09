@@ -5,7 +5,8 @@ import { PersonalResponsePanel } from "@/components/curves/PersonalResponsePanel
 import { ClinicalTemporalInsights } from "@/components/clinical/ClinicalTemporalInsights";
 import {MoodCheckinDialog} from "@/components/journal/MoodCheckinDialog";
 import { InteractionOverview } from "@/components/interactions/InteractionOverview";
-import {DailyTimeline,type TimelineObservation} from "@/components/curves/DailyTimeline";
+import {JournalTimeline} from "@/components/curves/JournalTimeline";
+import {type TimelineObservation} from "@/components/curves/DailyTimeline";
 import {observedCheckinText} from "@/lib/engine/checkin-narrative";
 import { DoseCurveOverview } from "@/components/curves/DoseCurveOverview";
 import { ProductExposure } from "@/components/curves/ProductExposure";
@@ -361,7 +362,7 @@ export function CurvesPage({ simpleLanding=false,initialAt }: { simpleLanding?:b
 
       {accountWs?.doses.some(d=>!d.archived && !ws.doses.some(x=>x.id===d.id)) && <p className="mb-3 rounded border p-2 text-xs text-muted-foreground">Há registros da conta fora do perfil selecionado. Verifique os vínculos em <Link to="/pacientes" className="underline">Paciente</Link>; dados de outras pessoas não entram no gráfico.</p>}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-xs">
-        <div><strong>{includeHistory ? "Histórico · última exposição" : "Agora · registros temporalmente relevantes"}</strong><span className="ml-2 text-muted-foreground">{doses.length} exposições exibidas · {residualDoses.length} residuais</span></div>
+        <div><strong>{includeHistory ? "Histórico · última exposição" : "Agora · registros temporalmente relevantes"}</strong><span className="ml-2 text-muted-foreground">{doses.length} exposições exibidas{(!simpleLanding||advanced)&&" · "+residualDoses.length+" residuais"}</span></div>
         <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setHistoricalAt(undefined);setIncludeHistory(e.target.checked); setWindowMode("evolucao"); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>
       {simpleLanding && <>
@@ -369,7 +370,7 @@ export function CurvesPage({ simpleLanding=false,initialAt }: { simpleLanding?:b
           <Button aria-pressed={allDoses} variant={allDoses?"default":"outline"} onClick={()=>setAllDoses(true)}>Linha do tempo conjunta</Button>
           <Button aria-pressed={!allDoses} variant={!allDoses?"default":"outline"} onClick={()=>setAllDoses(false)}>Por tomada</Button>
         </div>}
-        {!advanced && allDoses && <DailyTimeline key={patient?.id??"account"} data={data} doses={sourceDoses} models={dailyModels} observations={timelineObservations}
+        {!advanced && allDoses && <JournalTimeline key={(patient?.id??"account")+String(includeHistory)+String(historicalAt??"")} data={data} doses={sourceDoses} models={dailyModels} observations={timelineObservations}
           observationAction={patient?(time,dose)=><MoodCheckinDialog patientId={patient.id} initialAt={time} initialMode="livre"
             initialPurpose={dose?"Pós-dose":"Rápido"} initialScale="100" relatedDoseIds={dose?[dose.id]:[]}
             trigger={<Button size="sm" variant="outline">Registrar o que senti neste horário</Button>}/>:undefined}
