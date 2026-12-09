@@ -47,6 +47,7 @@ with sync_playwright() as pw:
         assert page.locator('path[data-timeline-part="projection"]').count()==7
         assert page.locator('[data-dose-marker="daily-2-nasal"]').count()==1
         assert page.get_by_role("button",name="Metilfenidato IR Intranasal · Ref. comunitária 2",exact=True).count()==1
+        page.get_by_role("button",name="Efeitos",exact=True).click()
         assert page.get_by_role("link",name="Fonte: PsychonautWiki/Journal",exact=True).count()==1
         nasal=page.get_by_role("article").filter(has_text="Intranasal")
         reading=nasal.get_by_label("Leitura desta tomada")
@@ -63,7 +64,8 @@ with sync_playwright() as pw:
         detail.click()
         page.evaluate("window.scrollTo(0,0)")
         page.screenshot(path=str(output / ("day-mobile.png" if mobile else "day-desktop.png")))
-        for title in ["Explorar a linha do tempo diária","Horário da janela clínica","Explorar exposição de Metadona"]:
+        page.get_by_role("button",name="Dia",exact=True).click()
+        for title in ["Linha de efeitos por tomada","Explorar a linha do tempo diária","Horário da janela clínica","Explorar exposição de Metadona"]:
             plot=page.get_by_role("slider",name=title,exact=True)
             container=plot.locator("xpath=ancestor::section[1]")
             # The new daily landing opens at 24 h, while "Ver tudo" is the complete
@@ -102,7 +104,8 @@ with sync_playwright() as pw:
             panned=bounds(plot)
             assert panned[0]<zoomed[0] and abs(span(panned)-span(zoomed))<20,(title,zoomed,panned)
             assert selected==page.get_by_test_id("selected").inner_text(),("arraste fixou um horário",title)
-            container.get_by_role("button",name="Ver tudo").click();page.wait_for_timeout(80)
+            reset="Enquadrar dia" if title=="Linha de efeitos por tomada" else "Ver tudo"
+            container.get_by_role("button",name=reset).click();page.wait_for_timeout(80)
             assert bounds(plot)==original,(title,original,bounds(plot))
             if mobile:
                 plot.tap(position={"x":b['width']*.55,"y":b['height']*.5})
