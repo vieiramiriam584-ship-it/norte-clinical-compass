@@ -393,9 +393,9 @@ export function CurvesPage({ simpleLanding=false,initialAt }: { simpleLanding?:b
             color:colorBySubstance(keyOf(d)),profile:doseCurves.get(d.id)?.profile??approximations.find(a=>a.id===d.id)?.est.profile??null,
             windows:log&&sub?effectWindows(log,sub,doseEffects.filter(m=>m.doseId===d.id)):[]};
         })}/>}
-        {!advanced && <ClinicalTemporalInsights doses={sourceDoses} referenceTime={cursorMs} observedUntil={now} observations={timelineObservations} lookbackHours={72} compact/>}
-        {!advanced && <PersonalResponsePanel ws={ws} patientId={patient?.id??""} referenceTime={Math.min(cursorMs,now)}/>}
-        {!advanced && <InteractionOverview result={assessment} patientId={patient?.id} assessments={ws.assessments} rules={ws.rules}/>}
+        {!advanced && <details className="my-3"><summary className="cursor-pointer text-sm">Observações, resposta pessoal e interações</summary><ClinicalTemporalInsights doses={sourceDoses} referenceTime={cursorMs} observedUntil={now} observations={timelineObservations} lookbackHours={72} compact/>
+        <PersonalResponsePanel ws={ws} patientId={patient?.id??""} referenceTime={Math.min(cursorMs,now)}/>
+        <InteractionOverview result={assessment} patientId={patient?.id} assessments={ws.assessments} rules={ws.rules}/></details>}
         <Button variant="outline" aria-expanded={advanced} onClick={()=>{if(advanced)setMode("pk");setAdvanced(!advanced);}}>{advanced?"Voltar à visão geral":"Abrir análise avançada"}</Button>
       </>}
       {(!simpleLanding||advanced) && <>
@@ -460,8 +460,8 @@ export function CurvesPage({ simpleLanding=false,initialAt }: { simpleLanding?:b
       </Section>
       <div className="mt-3"><Button size="sm" variant="outline" aria-expanded={showProduct} onClick={()=>setShowProduct(!showProduct)}>{showProduct?"Recolher concentração por apresentação":"Concentração por apresentação e cálculo"}</Button>
         {showProduct&&<ProductExposure doses={doses} start={startMs} end={endMs} now={now}/>}</div>
-      <ActiveEffects groups={activeGroups}/>
-      <PotentialSummary active={activeGroups.map(g=>g.series)} time={cursorMs} items={effectsAt(doseEffects.filter(m=>activeIds.includes(m.doseId)),ws,cursorMs)}/>
+      <ActiveEffects substances={data.substances} groups={activeGroups}/>
+      <PotentialSummary active={activeGroups.map(g=>({...g.series,substance:data.substances.find(s=>s.id===g.series.substanceId)}))} time={cursorMs} items={effectsAt(doseEffects.filter(m=>activeIds.includes(m.doseId)),ws,cursorMs)}/>
         <Section className="mt-4" title="Interações no instante selecionado" description="As regras farmacológicas documentadas são confrontadas com as administrações, vias, formulações e fases estimadas. Sobreposição temporal não equivale à gravidade clínica.">
           {activeIds.length===0?<p className="text-sm text-muted-foreground">Nenhuma janela de efeito identificada neste instante.</p>:<AssessmentView activeWindow res={assessment} review={patient ? {patientId:patient.id, assessments:ws.assessments} : undefined}/>}
           <div className="mt-4 border-t border-border pt-4"><CoexposurePanel referenceTime={cursorMs} doseIds={activeIds} /></div>

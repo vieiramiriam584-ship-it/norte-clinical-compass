@@ -23,9 +23,8 @@ export function CreateFromLibrary({ open, onOpenChange }: { open: boolean; onOpe
   const mutate = useMutate();
   const [query, setQuery] = useState("");
   const [name, setName] = useState("");
-  const [chosen, setChosen] = useState<Candidate | null>(null);
+  const [selected, setChosen] = useState<Candidate | null>(null);
   const [busy, setBusy] = useState(false);
-  const qualitative = chosen?.seed?.qualitativeEffects ?? (chosen?.global ? payloadOf(chosen.global)?.qualitativeEffects : undefined);
   const candidates = useMemo<Candidate[]>(() => {
     const indexed=new Map(CURATED_INDEX.map(e=>[e.slug,e]));
     const global = (library.data?.substances ?? []).map(s => {
@@ -45,6 +44,10 @@ export function CreateFromLibrary({ open, onOpenChange }: { open: boolean; onOpe
     }));
     return [...global, ...local];
   }, [library.data]);
+  const typed=normalize((name||query).trim());
+  const exact=candidates.filter(c=>[c.name,c.global?.generic,c.entry?.generic,...(c.entry?.synonyms??[]),...(c.global?.synonyms??[])].some(v=>v&&normalize(v)===typed));
+  const chosen=selected??(exact.length===1?exact[0]:null);
+  const qualitative = chosen?.seed?.qualitativeEffects ?? (chosen?.global ? payloadOf(chosen.global)?.qualitativeEffects : undefined);
   const matches = useMemo(() => {
     const q = query.trim();
     if (!q) return candidates.slice(0, 20);
@@ -114,9 +117,9 @@ export function CreateFromLibrary({ open, onOpenChange }: { open: boolean; onOpe
   }
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-      <DialogHeader><DialogTitle>Nova substância</DialogTitle><DialogDescription>Nome canônico opcional: escolha uma entrada da biblioteca para pré-preencher os campos disponíveis, ou crie uma ficha manual. Nada será gravado até você confirmar.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>Nova substância</DialogTitle><DialogDescription>Nome canônico opcional: uma correspondência exata e única preenche os dados disponíveis, ou crie uma ficha manual. Nada será gravado até você confirmar.</DialogDescription></DialogHeader>
       <label className="space-y-1 text-sm font-medium">Nome canônico (opcional)
-        <div className="relative"><Search className="absolute left-3 top-3 size-4 text-muted-foreground"/><Input className="pl-9" value={query} onChange={e=>{setQuery(e.target.value);setChosen(null)}} placeholder="Ex.: clonidina, sertralina, cetamina..."/></div>
+        <div className="relative"><Search className="absolute left-3 top-3 size-4 text-muted-foreground"/><Input className="pl-9" value={query} onChange={e=>{setQuery(e.target.value);setName("");setChosen(null)}} placeholder="Ex.: clonidina, sertralina, cetamina..."/></div>
       </label>
       <div className="max-h-52 overflow-y-auto rounded-md border border-border">
         {matches.map(c=><button type="button" key={c.key} onClick={()=>{setChosen(c);setName(c.name);setQuery(c.name)}} className={`flex w-full items-start justify-between gap-2 border-b px-3 py-2 text-left text-sm hover:bg-muted ${chosen?.key===c.key?"bg-muted":""}`}>

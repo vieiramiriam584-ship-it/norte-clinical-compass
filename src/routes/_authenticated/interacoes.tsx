@@ -147,7 +147,7 @@ function Assess({ ws }: { ws: Workspace }) {
         {res && <Button variant="outline" onClick={save}><Save />Salvar avaliação</Button>}
         <span className="text-xs text-muted-foreground">O modo padrão lista apenas recentes/residuais, sem descartar riscos farmacológicos por ausência de curva. O histórico é opcional.</span>
       </div>
-      {res && <><PotentialSummary time={res.referenceTime} items={effectsAt(buildPdModels(ws,data,res.participants.filter(p=>!p.hypothetical).map(p=>p.log.id)).models,ws,res.referenceTime)}/><AssessmentView res={res} /></>}
+      {res && <><PotentialSummary active={Array.from(new Map(res.participants.filter(p=>!p.hypothetical).map(p=>{const key=JSON.stringify([p.substance.id,p.log.route]);return [key,{key,name:p.substance.name,route:p.log.route,substance:p.substance}] as const;})).values())} time={res.referenceTime} items={effectsAt(buildPdModels(ws,data,res.participants.filter(p=>!p.hypothetical).map(p=>p.log.id)).models,ws,res.referenceTime)}/><AssessmentView res={res} /></>}
       {res && patient && <PersonalResponsePanel ws={ws} patientId={patient.id} referenceTime={Math.min(res.referenceTime,Date.now())} doseIds={res.participants.filter(p=>!p.hypothetical).map(p=>p.log.id)}/>}
       {res && patient && <ToleranceAlertsPanel patientId={patient.id} reference={res.referenceTime}
         exposures={res.participants.map(p=>({id:p.log.id,at:p.log.at,substanceId:p.substance.id,name:p.substance.name,amount:p.log.amount,unit:p.log.unit,route:p.log.route}))}/> }

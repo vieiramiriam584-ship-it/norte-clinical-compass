@@ -80,6 +80,10 @@ export function QualitativeEffectsEditor({ s }: { s: SubstanceRow }) {
               <Input type="number" min={0} max={100} step="any" aria-label={`Intensidade qualitativa de ${effect.name}`} value={effect.intensity ?? ""}
                 onChange={e => edit(effect.id, { intensity: e.target.value === "" ? null : Number(e.target.value) })}/>
             </Field>
+            <Field label="Escala rápida de referência (0–5)" hint="Cada ponto equivale a 20 na escala de 100.">
+              <select value={effect.intensity===null?"":effect.intensity%20===0?String(effect.intensity/20):"preciso"} onChange={e=>edit(effect.id,{intensity:e.target.value===""?null:Number(e.target.value)*20})}>
+                <option value="">Sem estimativa</option>{effect.intensity!==null&&effect.intensity%20!==0&&<option value="preciso">{effect.intensity}/100</option>}{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n}/5</option>)}
+              </select></Field>
             <Field label="Vias às quais esta evidência se aplica" hint="Separe por ponto e vírgula. Vazio = não especificado; não equivale a validação para todas as vias.">
               <Input aria-label={`Vias da evidência de ${effect.name}`} value={(effect.routes ?? []).join("; ")} onChange={e => edit(effect.id, { routes: e.target.value.split(";").map(v => v.trim()).filter(Boolean) })}/>
             </Field>

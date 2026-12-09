@@ -56,7 +56,7 @@ export function referenceWindows(log: DoseLog, sub: Substance): EffectWindow[] {
       label: reference.label, source: reference.sourceUrl, evidence: "community",
       detail: reference.limitations + " O desenho usa o ponto médio de cada fase, sem ajuste pela dose. Tempos editoriais: início 5–20 min; subida 15–40 min; pico 30–45 min; declínio 120–240 min; after-effects 60–240 min, separados do traçado. O fim gráfico central é 257,5 min, sem representar o fim de um efeito individual.",
       onset, peak, plateauEnd, end,
-      otherSources: [{ label: "Dados originais do PsychonautWiki Journal · versão fixada", url: reference.datasetUrl }],
+      otherSources: [{ label: "Dados originais do PsychonautWiki Journal · versão fixada", url: reference.datasetUrl }, {label:"Erowid · relatos individuais, incluindo coexposições",url:"https://erowid.org/experiences/subs/exp_Pharms_Methylphenidate.shtml"}],
       schematic: { provenance: "referencia_comunitaria", points: [[0, 0], [onset, 0], [peak, 1], [plateauEnd, 1], [end, 0]],
         explanation: "Interpolação suave entre fases editoriais sequenciais. 100% identifica apenas o topo do desenho; doses repetidas não somam eficácia ou risco. Perfis pessoais têm prioridade e a referência pode ser usada como rascunho editável." },
     }];

@@ -267,7 +267,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
      </div>}
      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><h3 className="text-sm font-semibold">{Math.abs(cursor-now)<30000?"Agora":"No horário selecionado"} · {stamp(cursor)}</h3>{Math.abs(cursor-now)>=30000&&<button type="button" className="text-xs text-primary underline" onClick={goToNow}>Voltar a agora</button>}</div>
      {observationAction&&cursor<=now&&<div>{observationAction(cursor,inspectedDose&&Date.parse(inspectedDose.at)<=cursor?inspectedDose:undefined)}</div>}
-     {mode==="day"?<ActiveEffects groups={activeEffectGroups(visible,cursor)} onInspect={inspectFromCard}/>:<div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{visible.map(s=>{
+     {mode==="day"?<ActiveEffects substances={data.substances} groups={activeEffectGroups(visible,cursor)} onInspect={inspectFromCard}/>:<div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{visible.map(s=>{
        const layer=layerForSeries(s,mode);
        const before=compareYesterday&&normalization==="fixed"&&layer!=="observations"?previousCivilDay(cursor):null;
        const yesterday=before===null?undefined:s.doses.some(d=>Date.parse(d.at)<=before)?(layer==="pk"?dailyPkSum(s,before):dailyEffectEnvelope(s,before)):null;
