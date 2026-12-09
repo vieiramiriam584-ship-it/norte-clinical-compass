@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
-  Moon, Sun, Activity, BookOpen, Brain, Compass, FlaskConical, GitCompare, HeartPulse, LayoutDashboard, LibraryBig, LineChart,
+  Moon, Sun, Activity, BookOpen, Brain, Compass, Search, FlaskConical, GitCompare, HeartPulse, LayoutDashboard, LibraryBig, LineChart,
   LogOut, Network, Settings, Syringe, UserRound, Clock3, ChartNoAxesCombined, ClipboardList, Plus, Grip,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,12 +20,12 @@ export const NAV = [
   { to: "/diario-sono", label: "Diário do sono", icon: Moon },
   { to: "/exposicoes", label: "Exposições", icon: Syringe },
   { to: "/resposta-ao-tratamento", label: "Resposta ao tratamento", icon: ChartNoAxesCombined },
-  { to: "/curvas", label: "Gráficos e interações", icon: LineChart },
+  { to: "/curvas", label: "Curvas PK/PD", icon: LineChart },
   { to: "/interacoes", label: "Interações", icon: Network },
   { to: "/sinais-vitais", label: "Sinais vitais", icon: HeartPulse },
   { to: "/linha-do-tempo", label: "Linha do tempo", icon: Clock3 },
   { to: "/interpretacao-clinica", label: "Inteligência clínica", icon: ClipboardList },
-  { to: "/inteligencia", label: "Inteligência artificial", icon: Brain },
+  { to: "/inteligencia", label: "Registro por texto (IA)", icon: Brain },
   { to: "/comparador", label: "Comparador", icon: GitCompare },
   { to: "/fontes", label: "Fontes", icon: LibraryBig },
   { to: "/configuracoes", label: "Dados e configurações", icon: Settings },
@@ -33,24 +33,29 @@ export const NAV = [
 
 /** Ações fixas da navegação inferior no celular; o restante fica no painel "Mais". */
 const BOTTOM = [
-  { to: "/pacientes", label: "Paciente", icon: UserRound },
+  { to: "/painel", label: "Hoje", icon: LayoutDashboard },
   { to: "/exposicoes", label: "Exposições", icon: Syringe },
   { to: "/curvas", label: "Curvas", icon: LineChart },
-  { to: "/diario", label: "Humor", icon: BookOpen },
+  { to: "/interpretacao-clinica", label: "Clínica", icon: Brain },
 ] as const;
 
 const isActive = (path: string, to: string) => path === to || path.startsWith(to + "/");
 
 const groups = [
- {label:"Prontuário",paths:["/painel","/pacientes","/diario","/diario-sono","/sinais-vitais","/linha-do-tempo","/resposta-ao-tratamento"]},
- {label:"Farmacoterapia",paths:["/exposicoes","/curvas","/interacoes","/comparador","/substancias","/biblioteca"]},
- {label:"Avaliação e dados",paths:["/interpretacao-clinica","/inteligencia","/fontes","/configuracoes"]},
+ {label:"Estação clínica",paths:["/painel","/interpretacao-clinica","/pacientes","/linha-do-tempo","/resposta-ao-tratamento"]},
+ {label:"Registros",paths:["/exposicoes","/diario","/diario-sono","/sinais-vitais","/inteligencia"]},
+ {label:"Farmacologia",paths:["/curvas","/interacoes","/comparador","/substancias","/biblioteca","/fontes"]},
+ {label:"Sistema",paths:["/configuracoes"]},
 ];
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const [search,setSearch]=useState("");
+  const matches=(label:string)=>label.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().includes(search.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim());
   return (
     <nav aria-label="Menu principal" className="flex flex-col gap-0.5">
-      {groups.map(group=><div key={group.label} className="mb-2"><p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/75">{group.label}</p>{group.paths.map(to=>NAV.find(n=>n.to===to)!).map(({ to, label, icon: Icon }) => {
+      <label className="relative mx-2 mb-2 block"><Search className="absolute left-2.5 top-2.5 size-4 text-sidebar-foreground/70"/><input aria-label="Buscar módulo" placeholder="Buscar módulo…" value={search} onChange={e=>setSearch(e.target.value)} className="h-9 w-full rounded-lg border border-sidebar-border bg-sidebar-accent/30 pl-8 pr-2 text-sm text-sidebar-foreground placeholder:text-sidebar-foreground/60"/></label>
+      {!NAV.some(n=>matches(n.label))&&<p className="px-3 py-2 text-xs">Nenhum módulo encontrado.</p>}
+      {groups.filter(group=>group.paths.some(to=>NAV.some(n=>n.to===to&&matches(n.label)))).map(group=><div key={group.label} className="mb-2"><p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/75">{group.label}</p>{group.paths.map(to=>NAV.find(n=>n.to===to)!).filter(n=>matches(n.label)).map(({ to, label, icon: Icon }) => {
         const active = isActive(path, to);
         return (
           <Link
@@ -86,12 +91,12 @@ function Brand({ compact }: { compact?: boolean }) {
 
 /** Botão principal "Registrar exposição": reaproveita o formulário existente de exposição. */
 function AddExposure({ variant }: { variant: "fab" | "sidebar" }) {
-  const { ws, ready } = useApp();
+  const { ws, ready, patient } = useApp();
   const navigate=useNavigate();
   const button = variant === "fab" ? (
     <button
       type="button"
-      disabled={!ready}
+      disabled={!ready || !patient}
       aria-label="Registrar exposição"
       className="grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_10px_30px_-8px_color-mix(in_oklab,var(--primary)_55%,transparent)] transition-transform active:scale-95 disabled:opacity-50"
     >
@@ -100,13 +105,13 @@ function AddExposure({ variant }: { variant: "fab" | "sidebar" }) {
   ) : (
     <button
       type="button"
-      disabled={!ready}
+      disabled={!ready || !patient}
       className="flex w-full items-center justify-center gap-2 rounded-lg bg-sidebar-primary px-3 py-2.5 text-sm font-semibold text-sidebar-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
     >
       <Plus className="size-4" /> Registrar exposição
     </button>
   );
-  if (!ready) return button;
+  if (!ready || !patient) return button;
   return <DoseDialog ws={ws} trigger={button} onSaved={()=>{
     navigate({to:"/curvas"});
   }} />;

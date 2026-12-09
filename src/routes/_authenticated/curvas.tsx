@@ -39,6 +39,7 @@ import { CoexposurePanel } from "@/components/interactions/CoexposurePanel";
 import { planCurveViewport, type CurveWindowMode } from "@/lib/engine/curve-viewport";
 
 export const Route = createFileRoute("/_authenticated/curvas")({
+  validateSearch:(s:Record<string,unknown>)=>({at:typeof s.at==="string"&&Number.isFinite(Date.parse(s.at))&&Date.parse(s.at)<=Date.now()?s.at:undefined}),
   head: () => ({ meta: [{ title: "Curvas PK/PD — Norte Clinical Sync" }, { name: "description", content: "Exposição relativa modelada e evolução de efeitos ligadas aos registros reais." }] }),
   component: CurvesLanding,
 });
@@ -64,7 +65,8 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
   const [explored,setExplored]=useState<TimeRange|null>(null);
   const [showProduct,setShowProduct]=useState(false);
   function setWindowMode(mode:CurveWindowMode) { setExplored(null); setWindowModeState(mode); }
-  const [cursorValue, setCursorValue] = useState<number | null>(null);
+  const search=Route.useSearch();
+  const [cursorValue, setCursorValue] = useState<number | null>(()=>search.at?Date.parse(search.at):null);
   const [cursorB, setCursorB] = useState<number | null>(null);
   const [endIso, setEndIso] = useState("");
   const [subFilter, setSubFilter] = useState<string[]>([]);
@@ -73,7 +75,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
   const [hiddenSeries, setHiddenSeries] = useState<string[]>([]);
   const [showVitals, setShowVitals] = useState(false);
   const [showAdvancedCharts, setShowAdvancedCharts] = useState(false);
-  const [includeHistory, setIncludeHistory] = useState(false);
+  const [includeHistory, setIncludeHistory] = useState(Boolean(search.at));
   const [phaseDose, setPhaseDose] = useState("");
 
   const sourceDoses = useMemo(()=>ws.doses.filter(d => !d.archived && !d.demo && !d.hidden_in_timeline),[ws.doses]);
@@ -92,7 +94,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
   }, []);
   // Choose display bounds from visible *recorded* exposures and documented effect durations.
   // In the default view, keep "NOW" as the clinical analysis cursor, independently of the future chart horizon.
-  const referenceMs = includeHistory ? latest : now;
+  const referenceMs = includeHistory ? (search.at?Date.parse(search.at):latest) : now;
   const latestEligibleMs = Number.isFinite(requestedEnd) && windowMode==="janela" ? Math.min(referenceMs,requestedEnd) : referenceMs;
   const focusDoses = useMemo(()=>sourceDoses.filter(d=>{
     const at=Date.parse(d.at);
