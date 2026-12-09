@@ -1,3 +1,4 @@
+import { ClinicalTemporalInsights } from "@/components/clinical/ClinicalTemporalInsights";
 import {MoodCheckinDialog} from "@/components/journal/MoodCheckinDialog";
 import { InteractionOverview } from "@/components/interactions/InteractionOverview";
 import {DailyTimeline,type TimelineObservation} from "@/components/curves/DailyTimeline";
@@ -14,7 +15,7 @@ import { effectsAt } from "@/lib/engine/effect-atlas";
 import { MedicationLanes, type MedicationLane } from "@/components/curves/MedicationLanes";
 import { cloneElement, useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Area, Brush, CartesianGrid, ComposedChart, Legend, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, CartesianGrid, ComposedChart, Legend, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
 import { ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -297,7 +298,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
     .sort((a,b)=>a.t-b.t).slice(0,4);
 
   const toggle = (key: string) => setHiddenSeries(hiddenSeries.includes(key) ? hiddenSeries.filter((k) => k !== key) : [...hiddenSeries, key]);
-  const xAxis = <XAxis dataKey="t" type="number" scale="time" domain={[startMs, endMs]} tickFormatter={fmtTick} tick={{ fontSize: 10 }} minTickGap={40} />;
+  const xAxis = <XAxis dataKey="t" type="number" scale="time" domain={[startMs, endMs]} allowDataOverflow tickFormatter={fmtTick} tick={{ fontSize: 10 }} minTickGap={40} />;
   const doseLines = visibleDoses.map((d) => <ReferenceLine key={d.id} x={Date.parse(d.at)} stroke="var(--foreground)" strokeOpacity={0.5} strokeDasharray="2 3" label={{ value: "▼", position: "top", fontSize: 10, fill: "var(--foreground)" }} />);
   const cursorBMs = cursorB == null ? null : Math.max(startMs, Math.min(endMs, cursorB));
   const cursorLines = [
@@ -305,10 +306,6 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
     <ReferenceLine key="cA" x={cursorMs} stroke="var(--primary)" strokeWidth={2} label={{ value: "A", position: "insideTopLeft", fontSize: 11, fill: "var(--primary)" }} />,
     ...(cursorBMs != null ? [<ReferenceLine key="cB" x={cursorBMs} stroke="var(--pd)" strokeWidth={2} strokeDasharray="5 3" label={{ value: "B", position: "insideTopRight", fontSize: 11, fill: "var(--pd)" }} />] : []),
   ];
-  const pickCursor = (st: { activeLabel?: string | number } | null) => {
-    const t = Number(st?.activeLabel);
-    if (Number.isFinite(t)) setCursorValue(t);
-  };
   const symLines = symptoms.map((s) => <ReferenceLine key={s.id} x={Date.parse(s.at)} stroke="var(--sev-moderate)" strokeOpacity={0.6} />);
 
   if (isLoading) return <LoadingBlock />;
@@ -380,12 +377,13 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
             </div>;
           }}
           now={now} anchor={referenceMs} selectedTime={cursorValue} onSelectTime={setCursorValue} onGoToNow={()=>{setIncludeHistory(false);setCursorValue(null);}} colorFor={colorBySubstance}/>}
-        {!advanced && !allDoses && <DoseCurveOverview items={[...doses].reverse().map(d=>{
+        {!advanced && !allDoses && <DoseCurveOverview onSelectTime={setCursorValue} items={[...doses].reverse().map(d=>{
           const log=data.logs.find(l=>l.id===d.id),sub=data.substances.find(s=>s.id===log?.substanceId);
           return {id:d.id,at:Date.parse(d.at),label:[d.substance_name,d.is_unknown_dose?"":d.amount+" "+d.unit,fmtTick(Date.parse(d.at))].filter(Boolean).join(" · "),
             color:colorBySubstance(keyOf(d)),profile:doseCurves.get(d.id)?.profile??approximations.find(a=>a.id===d.id)?.est.profile??null,
             windows:log&&sub?effectWindows(log,sub,doseEffects.filter(m=>m.doseId===d.id)):[]};
         })}/>}
+        {!advanced && <ClinicalTemporalInsights doses={sourceDoses} referenceTime={cursorMs} observedUntil={now} observations={timelineObservations} lookbackHours={72} compact/>}
         {!advanced && <InteractionOverview result={assessment} patientId={patient?.id} assessments={ws.assessments} rules={ws.rules}/>}
         <Button variant="outline" aria-expanded={advanced} onClick={()=>{if(advanced)setMode("pk");setAdvanced(!advanced);}}>{advanced?"Voltar à visão geral":"Abrir análise avançada"}</Button>
       </>}
@@ -486,6 +484,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
         </div>}
       </Section>
       </div>
+      <ClinicalTemporalInsights doses={sourceDoses} referenceTime={cursorMs} observedUntil={now} observations={timelineObservations} lookbackHours={72}/>
       <div className="mt-4"><SubjectiveTimelineAtCursor data={data}
         logs={data.logs.filter(l=>doses.some(d=>d.id===l.id))} cursorMs={cursorMs}/></div>
       {!includeHistory && residualDoses.length>0 && <Section className="mt-4" title="Tomadas com exposição residual estimada" description="A triagem de interações inclui estas tomadas. A duração clínica de cada efeito tem cronologia própria.">
@@ -535,8 +534,8 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
         {showAdvancedCharts && (mode === "pk" || mode === "ambos") && (
           <Section className="mt-4" title="Exposição relativa modelada (PK)" description="Eixo Y: fração do pico do perfil (adimensional). Faixa sombreada = intervalo entre os limites mínimo e máximo publicados de Tmax e meia-vida.">
             {visiblePk.length === 0 && !pk.series.length ? <p className="text-sm text-muted-foreground">Nenhuma exposição na janela possui perfil PK compatível. Veja os motivos abaixo.</p> : (
-              <div className="h-64 sm:h-80 touch-pan-y"><ResponsiveContainer>
-                <ComposedChart data={rows} syncId="pkpd" margin={{ left: 0, right: 16, top: 16, bottom: 0 }} onClick={pickCursor}>
+              <PlotSurface label="Navegar no gráfico PK técnico" range={range} fit={fullPkFit} onView={navigatePk} cursor={cursorMs} onPick={setCursorValue} insetLeft={60} insetRight={16} className="h-64 sm:h-80"><ResponsiveContainer>
+                <ComposedChart data={rows} syncId="pkpd" margin={{ left: 0, right: 16, top: 16, bottom: 0 }}>
                   <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />{xAxis}
                   <YAxis tick={{ fontSize: 10 }} label={{ value: "relativa", angle: -90, position: "insideLeft", fontSize: 10 }} />
                   <Tooltip labelFormatter={(l) => fmtDateTime(new Date(Number(l)).toISOString())} formatter={(v: number | number[], n: string) => (Array.isArray(v) ? [`${v[0]}–${v[1]}`, `${n} (faixa)`] : [v, n])} />
@@ -546,9 +545,8 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
                   ]; })}
                   {doseLines}{symLines}{cursorLines}
                   {markers?.plasmaPeakStartMs && markers.plasmaPeakEndMs && <ReferenceArea x1={markers.plasmaPeakStartMs} x2={markers.plasmaPeakEndMs} fill="var(--pk)" fillOpacity={0.1} label={{ value: "Tmax", fontSize: 10 }} />}
-                  <Brush dataKey="t" height={18} tickFormatter={fmtTick} stroke="var(--primary)" />
                 </ComposedChart>
-              </ResponsiveContainer></div>
+              </ResponsiveContainer></PlotSurface>
             )}
             <SeriesLegend series={pk.series} hidden={hiddenSeries} toggle={toggle} colorOf={colorOf} />
           </Section>
@@ -556,8 +554,8 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
         {showAdvancedCharts && (mode === "pd" || mode === "ambos") && (
           <Section className="mt-4" title="Evolução de efeitos (PD)" description="Eixo Y: intensidade relativa 0–100 do efeito de referência. Cada efeito tem sua cronologia; não acompanha proporcionalmente a curva PK.">
             {visiblePd.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum efeito modelável na janela. Cadastre efeitos 0–100 e as fases subjetivas na ficha.</p> : (
-              <div className="h-64 sm:h-80 touch-pan-y"><ResponsiveContainer>
-                <LineChart data={rows} syncId="pkpd" margin={{ left: 0, right: 16, top: 16, bottom: 0 }} onClick={pickCursor}>
+              <PlotSurface label="Navegar no gráfico PD técnico" range={range} fit={fullPkFit} onView={navigatePk} cursor={cursorMs} onPick={setCursorValue} insetLeft={60} insetRight={16} className="h-64 sm:h-80"><ResponsiveContainer>
+                <LineChart data={rows} syncId="pkpd" margin={{ left: 0, right: 16, top: 16, bottom: 0 }}>
                   <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />{xAxis}
                   <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} />
                   <Tooltip labelFormatter={(l) => fmtDateTime(new Date(Number(l)).toISOString())} />
@@ -566,7 +564,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
                   {markers?.subjectivePeakStartMs && markers.subjectivePeakEndMs && <ReferenceArea x1={markers.subjectivePeakStartMs} x2={markers.subjectivePeakEndMs} fill="var(--pd)" fillOpacity={0.1} label={{ value: "pico subjetivo", fontSize: 10 }} />}
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                 </LineChart>
-              </ResponsiveContainer></div>
+              </ResponsiveContainer></PlotSurface>
             )}
             <p className="mt-1 text-xs text-muted-foreground">Linha contínua: perfil PD específico do efeito. Tracejada: fases subjetivas gerais da ficha aplicadas ao efeito.</p>
           </Section>
@@ -574,8 +572,8 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
         {showVitals && (
           <Section className="mt-4" title="Sinais vitais no mesmo período" description="Associação temporal apenas — coincidência de horário não estabelece causalidade.">
             {vitals.length === 0 ? <p className="text-sm text-muted-foreground">Sem medições na janela.</p> : (
-              <div className="h-56"><ResponsiveContainer>
-                <ComposedChart data={vitals.map((v) => ({ t: Date.parse(v.at), sys: v.sys, dia: v.dia, hr: v.hr }))} syncId="pkpd" margin={{ left: 0, right: 16, top: 8, bottom: 0 }} onClick={pickCursor}>
+              <PlotSurface label="Navegar nos sinais vitais" range={range} fit={fullPkFit} onView={navigatePk} cursor={cursorMs} onPick={setCursorValue} insetLeft={60} insetRight={16} className="h-56"><ResponsiveContainer>
+                <ComposedChart data={vitals.map((v) => ({ t: Date.parse(v.at), sys: v.sys, dia: v.dia, hr: v.hr }))} syncId="pkpd" margin={{ left: 0, right: 16, top: 8, bottom: 0 }}>
                   <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />{xAxis}
                   <YAxis tick={{ fontSize: 10 }} label={{ value: "mmHg / bpm", angle: -90, position: "insideLeft", fontSize: 10 }} />
                   <Tooltip labelFormatter={(l) => fmtDateTime(new Date(Number(l)).toISOString())} />
@@ -585,7 +583,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
                   {doseLines}{cursorLines}
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                 </ComposedChart>
-              </ResponsiveContainer></div>
+              </ResponsiveContainer></PlotSurface>
             )}
           </Section>
         )}
