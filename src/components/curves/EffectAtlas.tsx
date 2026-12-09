@@ -1,3 +1,7 @@
+import type {Substance} from "@/lib/pharma/types";
+import {canonicalExposureRoute} from "@/lib/pharma/dose-selection";
+import {RegulatoryLabel} from "@/components/substances/RegulatoryLabel";
+import {clinicalEffectReference} from "@/lib/engine/clinical-forecast";
 import { useEffect, useMemo, useState } from "react";
 import { Section } from "@/components/kit";
 import { useApp } from "@/lib/db/use-app";
@@ -17,16 +21,33 @@ function EffectList({items}:{items:EffectAtTime[]}) {
     </details></li>)}</ul>;
 }
 
-export function PotentialSummary({items,time}:{items:EffectAtTime[];time:number}){
+export function PotentialSummary({items,time,active=[]}:{items:EffectAtTime[];time:number;active?:{name:string;route:string;key:string;substance?:Substance}[]}){
   const grouped=new Map<string,EffectAtTime>();
   for(const item of items){
     const key=item.model.effect+"|"+item.direction;
     if(!grouped.has(key))grouped.set(key,item);
   }
   return <Section className="mt-4" title="O que pode ser percebido" description={fmtDateTime(new Date(time).toISOString())+" · Estimativa pelos potenciais cadastrados e pela fase de cada dose. A resposta individual pode variar."}>
-    {items.length?<><p className="text-sm">{[...grouped.values()].slice(0,5).map(i=>(i.direction==="Aumenta"?"Possível aumento de ":i.direction==="Reduz"?"Possível redução de ":i.direction==="Variável"?"Resposta variável quanto a ":"Possível efeito associado a ")+i.model.effect.toLocaleLowerCase("pt-BR")+" — "+i.model.substanceName+" em "+i.phase).join(". ")+ "."}</p>
+    {active.map(s=>{
+      const reference=clinicalEffectReference(s.name,s.route);
+      const documented=s.substance?.qualitativeEffects;
+      if(documented!==undefined){
+        const applicable=documented.filter(e=>e.routes?.some(r=>canonicalExposureRoute(r)===canonicalExposureRoute(s.route)));
+        return <article key={s.key} className="my-2 rounded-lg border p-3 text-sm"><strong>{s.name} · {s.route}</strong>
+          {["terapêutico","adverso",...new Set(applicable.map(e=>e.role).filter(r=>r!=="terapêutico"&&r!=="adverso"))].map(role=>{
+            const effects=applicable.filter(e=>e.role===role);
+            return effects.length>0&&<details key={role} className="mt-2"><summary>{role==="terapêutico"?"Terapêuticos":role==="adverso"?"Adversos":role} ({effects.length})</summary>{effects.map(e=><div key={e.id} className="my-2 text-xs"><b>{e.name}</b> · {e.intensity===null?"magnitude sem estimativa":Number((e.intensity/20).toFixed(2))+"/5 de referência"}<p>{e.evidence} {e.temporal}</p><p className="break-words">{e.source}</p></div>)}</details>;
+          })}
+          {!applicable.length&&<p className="text-xs">Sem efeito específico desta via na ficha.</p>}
+          <RegulatoryLabel name={s.substance?.generic||s.name} route={s.route}/>
+        </article>;
+      }
+      if(!reference)return <RegulatoryLabel key={s.key} name={s.substance?.generic||s.name} route={s.route}/>;
+      return reference&&<div key={s.key} className="my-2 rounded-lg border p-2 text-sm"><strong>{s.name} · {s.route}</strong><p>{reference.effects.join(" · ")}</p><p className="text-xs">Intensidade individual sem medida. {reference.source&&<a className="underline" href={reference.source.url}>{reference.source.label}</a>}</p></div>;
+    })}
+    {items.length?<><p className="text-sm">{[...grouped.values()].slice(0,5).map(i=>(i.direction==="Aumenta"?"Possível aumento de ":i.direction==="Reduz"?"Possível redução de ":i.direction==="Variável"?"Resposta variável quanto a ":"Possível efeito associado a ")+i.model.effect.toLocaleLowerCase("pt-BR")+" — "+i.model.substanceName+" em "+i.phase+" · índice do modelo "+Math.round(i.score)+"/100").join(". ")+ "."}</p>
       <details className="mt-2"><summary className="text-sm">Ver contribuições por administração ({items.length})</summary><EffectList items={items}/></details></>
-    :<p className="text-sm">Nenhum potencial com intensidade e cronologia aplicáveis a este instante.</p>}
+    :<p className="text-sm">Sem índice numérico por efeito para este instante.</p>}
   </Section>;
 }
 

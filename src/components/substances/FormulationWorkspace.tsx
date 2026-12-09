@@ -1,3 +1,4 @@
+import {substanceFamily,routeFamily,clinicalEffectReference} from "@/lib/engine/clinical-forecast";
 import {useState} from "react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
@@ -31,6 +32,28 @@ export function FormulationSelector({forms,value,onChange}:{forms:FormulationRow
  </div>;
 }
 
+function NasalStudy({form,ws}:{form:FormulationRow;ws:Workspace}){
+ const substance=ws.substances?.find(s=>s.id===form.substance_id);
+ if(routeFamily(form.route)!=="intranasal"||!substance)return null;
+ const family=substanceFamily([substance.generic,substance.name].join(" "));
+ if(family!=="metadona"&&family!=="metilfenidato")return null;
+ return <Section title="Evidência em humanos por via intranasal">
+  {family==="metadona"?<div className="space-y-2 text-sm">
+    <p>Em estudo cruzado com oito voluntários saudáveis, Dale e colaboradores compararam solução aquosa nasal de metadona com administração oral e intravenosa em ocasiões distintas.</p>
+    <dl className="grid gap-2 sm:grid-cols-2"><div><dt>Tmax plasmático médio</dt><dd>7,2 min (IC 95% da média: 4,2–10,6 min)</dd></div>
+    <div><dt>Meia-vida terminal média</dt><dd>37,1 h (IC 95% da média: 29,1–45,2 h)</dd></div></dl>
+    <p>Conversão do Tmax da tabela I: 0,12 h × 60 = 7,2 min. O intervalo expressa a precisão da média do grupo. A variação entre pacientes pode ser maior.</p>
+    <p>O desfecho farmacodinâmico medido foi a miose. A apresentação estudada causou irritação nasal. Pico de sedação, depressão respiratória e duração individual do efeito permanecem indeterminados. A transferência desses parâmetros para comprimido ou pó carece de validação.</p>
+    <a className="underline" href="https://doi.org/10.1067/mcp.2002.128386">Dale et al. · Clinical Pharmacology &amp; Therapeutics, 2002</a>
+  </div>:<div className="space-y-2 text-sm">
+    <p>Stoops e colaboradores avaliaram efeitos subjetivos, reforço e respostas fisiológicas após administração intranasal em humanos. Esses desfechos permitem documentar estimulação percebida e resposta cardiovascular. A melhora funcional do foco e seu horário de pico exigem avaliação própria.</p>
+    <p>Para o comprimido de liberação imediata registrado por essa via, faltam parâmetros plasmáticos específicos suficientes para estimar conjuntamente biodisponibilidade, Cmax e Tmax individual. O perfil oral e os dados de liberação prolongada têm condições de absorção diferentes.</p>
+    <p>Quando houver traçado comunitário, 100% indica o topo daquela referência temporal. Para comparar com o diário, registre separadamente o primeiro efeito, o melhor foco, o pico de estimulação e o retorno ao basal.</p>
+    <div className="flex flex-wrap gap-3"><a className="underline" href="https://pubmed.ncbi.nlm.nih.gov/12927656/">Stoops et al. · estudo experimental</a><a className="underline" href="https://www.ncbi.nlm.nih.gov/books/NBK576550/">SAMHSA · limites da evidência farmacocinética</a></div>
+  </div>}
+ </Section>;
+}
+
 export function FormulationProfilePanel({form,curves,mode,ws,simple=false}:{simple?:boolean;form:FormulationRow;curves:CurveRow[];mode:"pk"|"pd"|"curvas";ws:Workspace}){
  const mutate=useMutate();
  const {bound,candidates}=profilesForFormulation(form,curves);
@@ -48,6 +71,7 @@ export function FormulationProfilePanel({form,curves,mode,ws,simple=false}:{simp
   }catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
  }
  return <div className="space-y-3">
+  <NasalStudy form={form} ws={ws}/>
   {!bound.length&&<Section title="Vincular perfil à apresentação" description="Use um perfil existente da mesma via ou crie um perfil vazio. Nenhum parâmetro será inventado.">
    {!!candidates.length&&<><label className="grid gap-1 text-sm">Perfis anteriores sem vínculo
     <select className="h-10 rounded border bg-background px-2" value={choice} onChange={e=>setChoice(e.target.value)}><option value="">Selecione o perfil correspondente</option>{candidates.map(c=><option key={c.id} value={c.id}>{[c.label,c.formulation,c.release].filter(Boolean).join(" · ")}</option>)}</select>
@@ -189,6 +213,8 @@ function PotentialProfiles({form,profile,ws,simple}:{simple:boolean;form:Formula
  const [source,setSource]=useState("");
  const [busy,setBusy]=useState(false);
  const intensity=rating===""?null:Number(rating);
+ const substance=ws.substances?.find(s=>s.id===form.substance_id);
+ const reference=clinicalEffectReference(substance?.generic||substance?.name||"",form.route);
  const duplicate=rows.some(r=>normalize(r.effect_name)===normalize(name.trim()));
  const canAdd=Boolean(name.trim())&&!duplicate&&(intensity===null||(Number.isInteger(intensity)&&intensity>=0&&intensity<=100));
  async function addEffect(){
@@ -204,6 +230,10 @@ function PotentialProfiles({form,profile,ws,simple}:{simple:boolean;form:Formula
  const validate=(v:Record<string,unknown>)=>[...(!String(v.effect_name??"").trim()?["Informe o efeito."]:[]),...pdRangeErrors(v),...(rows.some(r=>r.id!==v.id&&normalize(r.effect_name)===normalize(String(v.effect_name??"").trim()))?["Já existe um perfil para este efeito. Edite o existente."]:[])];
  return <Section title="Potenciais específicos da apresentação" description="Ajuste 0–100 por efeito. Se os tempos específicos ficarem vazios, o motor usa a cronologia geral deste perfil, sem assumir resposta individual.">
  <div className="grid gap-2 md:grid-cols-2">{rows.map(r=><PotentialSlider key={r.id} row={r} specs={specs} validate={validate} simple={simple}/>)}</div>
+ {reference&&<div className="my-3 rounded-lg border p-3 text-sm"><strong>Efeitos descritos para revisão</strong>
+   <p className="text-xs">{reference.effects.join(" ")} {reference.source&&<a className="underline" href={reference.source.url}>{reference.source.label}</a>}</p>
+   {simple&&<div className="mt-2 flex flex-wrap gap-2">{reference.names.filter(n=>!rows.some(r=>normalize(r.effect_name)===normalize(n))).map(n=><Button key={n} type="button" variant="outline" size="sm" onClick={()=>{setName(n);setSource(reference.source?.url??"");setRating("");}}>{n}</Button>)}</div>}
+ </div>}
  {simple?<form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();void addEffect();}}>
    <label>Efeito<Input value={name} onChange={e=>setName(e.target.value)} list={"effects-"+profile.id}/></label>
    <datalist id={"effects-"+profile.id}>{names.map(n=><option key={n} value={n}/>)}</datalist>

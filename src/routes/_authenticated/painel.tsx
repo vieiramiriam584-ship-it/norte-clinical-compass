@@ -1,3 +1,4 @@
+import { ClinicalDayHub } from "@/components/clinical/ClinicalDayHub";
 import { TargetDashboard } from "@/components/curves/TargetDashboard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -17,14 +18,14 @@ export const Route = createFileRoute("/_authenticated/painel")({
 });
 
 function Dashboard() {
-  const { ws, isLoading } = useApp();
+  const { ws, isLoading, patient } = useApp();
   if (isLoading) return <LoadingBlock />;
-  const doses = [...ws.doses].filter((d) => !d.archived).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  const vitals = [...ws.vitals].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const doses = [...ws.doses].filter((d) => !d.archived&&!d.demo&&Date.parse(d.at)<=Date.now()).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const vitals = [...ws.vitals].filter(v=>!v.demo&&Date.parse(v.at)<=Date.now()).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const reviewRules = ws.rules.filter((r) => !r.archived && (r.review_status === "rascunho" || r.review_status === "em_revisao"));
   const incomplete = ws.substances.filter((s) => !s.archived && !["completa", "atualizada"].includes(s.quality_status));
   const day = Date.now() - 48 * 3600_000;
-  const recentEmergency = ws.symptoms.filter((s) => !s.negated && Date.parse(s.at) >= day && EMERGENCY_SYMPTOMS.some((e) => normalize(s.symptom).includes(normalize(e))));
+  const recentEmergency = ws.symptoms.filter((s) => !s.negated && Date.parse(s.at) >= day && Date.parse(s.at)<=Date.now() && EMERGENCY_SYMPTOMS.some((e) => normalize(s.symptom).includes(normalize(e))));
   const vitalAlerts = vitals.filter((v) => Date.parse(v.at) >= day).flatMap((v) => validateVitals({ sys: v.sys, dia: v.dia, hr: v.hr, rr: v.rr, spo2: v.spo2, temperature: v.temperature, glucose: v.glucose }).review.map((r) => `${fmtDateTime(v.at)}: ${r}`));
   const unlinked = ws.doses.filter((d) => !d.substance_id && !d.archived).length;
   const empty = !ws.substances.length && !ws.doses.length && !ws.vitals.length;
@@ -34,16 +35,20 @@ function Dashboard() {
       <PageHeader eyebrow="Norte Clinical Sync" title="Visão geral" description="Seus registros farmacológicos e clínicos, conectados." actions={<DoseDialog ws={ws} trigger={<Button><Plus />Registrar exposição</Button>} />} />
       {empty && <div className="mb-4"><EmptyState title="Sua base ainda está vazia." description="Importe seus registros antigos (Base44, Norte, Piru) ou as fichas de referência com fontes para começar." action={<Button asChild><Link to="/configuracoes">Importar dados</Link></Button>} /></div>}
       {recentEmergency.length > 0 && <div className="mb-4"><EmergencyBanner items={[...recentEmergency.map((s) => `${fmtDateTime(s.at)}: ${s.symptom} relatado.`), "Se estiver acontecendo agora, procure atendimento de emergência (SAMU 192)."]} /></div>}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Stat label="Substâncias" value={ws.substances.filter((s) => !s.archived).length} hint={`${incomplete.length} a completar`} />
+      {patient&&<ClinicalDayHub key={patient.id} ws={ws} patientId={patient.id}/>}
+      {!patient&&<p className="mb-4 rounded-xl border p-4 text-sm">Selecione o perfil clínico em <Link to="/configuracoes" className="underline">Configurações</Link> para visualizar dados pessoais.</p>}
+      <details className="my-4 rounded-xl border bg-card p-3"><summary className="cursor-pointer text-sm font-semibold">Inventário e qualidade da base farmacológica</summary>
+      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <Stat label="Fichas farmacológicas" value={ws.substances.filter((s) => !s.archived).length} hint={`${incomplete.length} ficha(s) incompleta(s)`} />
         <Stat label="Exposições" value={doses.length} hint={unlinked ? `${unlinked} sem ficha` : undefined} tone={unlinked ? "warn" : "default"} />
         <Stat label="Sinais vitais" value={ws.vitals.length} hint={`${ws.orthostatics.length} série(s) ortostática(s)`} />
         <Stat label="Regras de interação" value={ws.rules.length} hint={`${reviewRules.length} em revisão`} tone={reviewRules.length ? "warn" : "default"} />
         <Stat label="Diário" value={ws.journal.length} hint={`${ws.symptoms.length} sintoma(s)`} />
         <Stat label="Fontes" value={ws.sources.length} />
       </div>
+      </details>
       {vitalAlerts.length > 0 && <Section className="mt-4" title="Alertas das últimas 48 h"><ul className="list-disc space-y-0.5 pl-5 text-sm">{vitalAlerts.slice(0, 8).map((a) => <li key={a}>{a}</li>)}</ul></Section>}
-      <TargetDashboard/>
+      <details className="mt-4 rounded-xl border bg-card p-3"><summary className="cursor-pointer text-sm font-semibold">Explorar sistemas e alvos farmacológicos</summary><TargetDashboard/></details>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Section title="Últimas exposições" actions={<Button size="sm" variant="ghost" asChild><Link to="/exposicoes">Ver todas</Link></Button>}>
           {doses.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma.</p> : <ul className="divide-y divide-border">{doses.slice(0, 7).map((d) => (

@@ -28,6 +28,7 @@ import { summarizeClinicalTrends, clinicianMedicationObservations } from "@/lib/
 import { observedCheckinText } from "@/lib/engine/checkin-narrative";
 
 export const Route = createFileRoute("/_authenticated/interpretacao-clinica")({
+  validateSearch:(s:Record<string,unknown>):{at?:string}=>({at:typeof s.at==="string"&&Number.isFinite(Date.parse(s.at))&&Date.parse(s.at)<=Date.now()?s.at:undefined}),
   head:()=>({meta:[{title:"Inteligência Clínica — Norte Clinical Sync"}]}),
   component: () => <PatientAnalysisGate area="Inteligência Clínica"><ClinicalIntelligence /></PatientAnalysisGate>,
 });
@@ -48,7 +49,8 @@ function ClinicalIntelligenceWorkspace() {
   const {ws,accountWs,patient,data}=useApp();
   const meds=useMedicationInventory(patient?.id??"");
   const preferences=useMemo(()=>clinicalPreferences(accountWs.profile?.settings,patient?.id??""),[accountWs.profile?.settings,patient?.id]);
-  const [current,setCurrent]=useState(currentInstant);
+  const search=Route.useSearch();
+  const [current,setCurrent]=useState(()=>search.at?Date.parse(search.at):currentInstant());
   const [draftTime,setDraftTime]=useState(()=>referenceInput(current));
   const [timeError,setTimeError]=useState("");
   const [hoursOverride,setHoursOverride]=useState<number|null>(null);

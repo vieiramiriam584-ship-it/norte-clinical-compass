@@ -31,12 +31,14 @@ describe("leitura da linha do tempo diária",()=>{
  });
  it("quantidade desconhecida mantém as contribuições separadas e identifica a ausência de escala",()=>{
    const {container}=mount([timelineDose("known",now-6*H),timelineDose("unknown",now-H,{is_unknown_dose:true,amount:""})]);
+   fireEvent.click(screen.getByRole("button",{name:"Exposição PK"}));
    expect(within(screen.getByRole("article")).getByText("Maior contribuição individual · sem soma")).toBeInTheDocument();
    expect(container.querySelectorAll("g[data-series]")).toHaveLength(2);
    expect(screen.getByText(/Quantidade desconhecida, estimada ou unidade incompatível/)).toBeInTheDocument();
  });
  it("preserva as camadas e retira comparabilidade entre dias ao escolher perfil da janela",()=>{
    const {container}=mount([timelineDose("first",now-26*H),timelineDose("second",now-1.25*H)]);
+   fireEvent.click(screen.getByRole("button",{name:"Exposição PK"}));
    fireEvent.click(screen.getByRole("checkbox",{name:"Comparar com ontem no mesmo horário",hidden:true}));
    expect(container.querySelectorAll('path[data-timeline-part="yesterday"]')).toHaveLength(1);
    fireEvent.change(screen.getByRole("combobox",{name:"Escala PK",hidden:true}),{target:{value:"window"}});
@@ -82,6 +84,7 @@ describe("leitura da linha do tempo diária",()=>{
    const {container}=mount([row]);
    expect(container.querySelector('[data-dose-marker="unmodeled"]')).toBeInTheDocument();
    expect(container.querySelectorAll('g[data-series]')).toHaveLength(0);
+   fireEvent.click(screen.getByRole("button",{name:"Efeitos"}));
    const article=screen.getByRole("article");
    expect(within(article).getByText("Tomada registrada · fases não calculadas")).toBeInTheDocument();
    expect(within(article).getByRole("link",{name:"Revisar perfil de curva"})).toHaveAttribute("href","/substancias/synthetic-s?aba=formulacoes");
@@ -94,7 +97,9 @@ describe("leitura da linha do tempo diária",()=>{
    const row=timelineDose("personal-community",now-.5*H,{route:"Intranasal"});
    const profile={...timelineProfile,route:"Intranasal",effectTimelineSource:"https://psychonautwiki.org/wiki/Methylphenidate",model:"temporal_proxy" as const,
      tmaxMin:null,tmaxMax:null,halfLifeMin:null,halfLifeMax:null,absorptionRatePerMinute:null,modelSource:"",superpositionValidated:false};
-   const {container}=mount([row],profile),card=screen.getByRole("article");
+   const {container}=mount([row],profile);
+   fireEvent.click(screen.getByRole("button",{name:"Efeitos"}));
+   const card=screen.getByRole("article");
    expect(screen.getByRole("button",{name:/Intranasal · Ref\. comunitária/})).toBeInTheDocument();
    expect(screen.getByText(/Referência comunitária: tempos editoriais/)).toBeInTheDocument();
    expect(screen.queryByText(/fases configuradas sem fonte/)).not.toBeInTheDocument();
@@ -148,6 +153,7 @@ it("às 05:18 atribui a leitura das 05:16 àquela dose e identifica quem sustent
  const onSelectTime=vi.fn();
  const props={data,doses:rows,models:[],observations:[],now:time,anchor:time,selectedTime:null,onSelectTime,colorFor:()=>"#087cbf"};
  const {container,rerender}=render(<DailyTimeline {...props}/>);
+   fireEvent.click(screen.getByRole("button",{name:"Efeitos"}));
  const nasalCard=screen.getAllByRole("article").find(node=>node.textContent?.includes("Intranasal"))!;
  const reading=within(nasalCard).getByLabelText("Leitura desta tomada");
  expect(reading).toHaveTextContent("05:16");
@@ -168,4 +174,17 @@ it("às 05:18 atribui a leitura das 05:16 àquela dose e identifica quem sustent
  rerender(<DailyTimeline {...props} selectedTime={time-3*minute}/>);
  expect(reading).toHaveTextContent("Tomada posterior ao horário de leitura");
  expect(within(reading).getByLabelText("Percentual do pico desta tomada")).toHaveTextContent("—");
+});
+
+it("no resumo do dia exclui histórico vencido e separa a tomada intranasal ativa",()=>{
+ const time=Date.parse("2026-12-09T16:21:00-03:00");
+ const rows=[timelineDose("novembro",time-21*24*H),timelineDose("hoje",time-H,{route:"Intranasal",substance_name:"Metilfenidato IR"})];
+ const data=timelineData(rows,proxy);
+ Object.assign(data.substances[0],{name:"Metilfenidato IR",generic:"Metilfenidato"});
+ render(<DailyTimeline data={data} doses={rows} models={[]} observations={[]} now={time} anchor={time} selectedTime={null} onSelectTime={()=>{}} colorFor={()=>"#087cbf"}/>);
+ const card=screen.getByRole("article");
+ expect(card).toHaveTextContent("Intranasal");
+ expect(card).toHaveTextContent("10 mg");
+ expect(card).toHaveTextContent("Pico de referência");
+ expect(card).not.toHaveTextContent("18/11");
 });

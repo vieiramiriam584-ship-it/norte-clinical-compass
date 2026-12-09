@@ -1,3 +1,4 @@
+import {RegulatoryLabel} from "./RegulatoryLabel";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Save } from "lucide-react";
@@ -83,7 +84,7 @@ export function PdProfileFields({ s }: { s: SubstanceRow }) {
   const v=(draft.pd_profile??{}) as Record<string,string>;
   const setV=(value:Record<string,string>)=>setDraft(old=>({...old,pd_profile:value}));
   return (
-    <><QualitativeEffectsEditor s={s}/>
+    <><RegulatoryLabel name={s.generic||s.name}/><QualitativeEffectsEditor s={s}/>
     <Section title="Farmacodinâmica qualitativa" description="Neuroadaptação, tolerância, dependência e reações paradoxais — texto com fonte, sem conversão em números.">
       <fieldset disabled={saving}>
       {stale&&<p role="status" className="mb-3 text-xs">A ficha mudou enquanto você editava. Seu rascunho foi mantido. <Button type="button" variant="outline" size="sm" onClick={reload}>Descartar rascunho e carregar versão atual</Button></p>}

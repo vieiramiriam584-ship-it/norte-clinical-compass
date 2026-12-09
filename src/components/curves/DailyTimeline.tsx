@@ -1,3 +1,5 @@
+import {ActiveEffects} from "./ActiveEffects";
+import {activeEffectGroups} from "@/lib/engine/active-effects";
 import { pkRiseEndMinutes } from "@/lib/pharma/pk-models";
 import { ClonidinePressureStudy } from "./ClonidinePressureStudy";
 import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from "react";
@@ -265,7 +267,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
      </div>}
      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><h3 className="text-sm font-semibold">{Math.abs(cursor-now)<30000?"Agora":"No horário selecionado"} · {stamp(cursor)}</h3>{Math.abs(cursor-now)>=30000&&<button type="button" className="text-xs text-primary underline" onClick={goToNow}>Voltar a agora</button>}</div>
      {observationAction&&cursor<=now&&<div>{observationAction(cursor,inspectedDose&&Date.parse(inspectedDose.at)<=cursor?inspectedDose:undefined)}</div>}
-     <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{visible.map(s=>{
+     {mode==="day"?<ActiveEffects substances={data.substances} groups={activeEffectGroups(visible,cursor)} onInspect={inspectFromCard}/>:<div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{visible.map(s=>{
        const layer=layerForSeries(s,mode);
        const before=compareYesterday&&normalization==="fixed"&&layer!=="observations"?previousCivilDay(cursor):null;
        const yesterday=before===null?undefined:s.doses.some(d=>Date.parse(d.at)<=before)?(layer==="pk"?dailyPkSum(s,before):dailyEffectEnvelope(s,before)):null;
@@ -277,7 +279,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
          color={colorFor(s.substanceId)} cursor={cursor} layer={layer} inspectedId={inspectedId} onInspect={inspectFromCard}
          chartValue={values.length?Math.max(...values):null} windowScale={normalization==="window"} yesterday={yesterday}
          onLayer={next=>{setChosenMode(next);setHover(null);}}/>;
-     })}</div>
+     })}</div>}
 
      <div className="rounded-xl border bg-muted/15 p-3" aria-label="Observações registradas">
        <div className="mb-2 flex items-center justify-between text-xs"><h3 className="font-semibold">Observações no período</h3><span className="text-muted-foreground">{noted.length} registro(s)</span></div>

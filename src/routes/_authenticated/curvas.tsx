@@ -1,7 +1,12 @@
+import {ActiveEffects} from "@/components/curves/ActiveEffects";
+import {buildDailyTimeline} from "@/lib/engine/daily-timeline";
+import {activeEffectGroups} from "@/lib/engine/active-effects";
+import { PersonalResponsePanel } from "@/components/curves/PersonalResponsePanel";
 import { ClinicalTemporalInsights } from "@/components/clinical/ClinicalTemporalInsights";
 import {MoodCheckinDialog} from "@/components/journal/MoodCheckinDialog";
 import { InteractionOverview } from "@/components/interactions/InteractionOverview";
-import {DailyTimeline,type TimelineObservation} from "@/components/curves/DailyTimeline";
+import {JournalTimeline} from "@/components/curves/JournalTimeline";
+import {type TimelineObservation} from "@/components/curves/DailyTimeline";
 import {observedCheckinText} from "@/lib/engine/checkin-narrative";
 import { DoseCurveOverview } from "@/components/curves/DoseCurveOverview";
 import { ProductExposure } from "@/components/curves/ProductExposure";
@@ -39,12 +44,14 @@ import { CoexposurePanel } from "@/components/interactions/CoexposurePanel";
 import { planCurveViewport, type CurveWindowMode } from "@/lib/engine/curve-viewport";
 
 export const Route = createFileRoute("/_authenticated/curvas")({
+  validateSearch:(s:Record<string,unknown>):{at?:string}=>({at:typeof s.at==="string"&&Number.isFinite(Date.parse(s.at))&&Date.parse(s.at)<=Date.now()?s.at:undefined}),
   head: () => ({ meta: [{ title: "Curvas PK/PD — Norte Clinical Sync" }, { name: "description", content: "Exposição relativa modelada e evolução de efeitos ligadas aos registros reais." }] }),
   component: CurvesLanding,
 });
 
 function CurvesLanding() {
-  return <PatientAnalysisGate area="Curvas"><CurvesPage simpleLanding /></PatientAnalysisGate>;
+  const {at}=Route.useSearch();
+  return <PatientAnalysisGate area="Curvas"><CurvesPage key={at??"now"} simpleLanding initialAt={at}/></PatientAnalysisGate>;
 }
 
 const H = 3_600_000;
@@ -52,7 +59,7 @@ const PALETTE = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--ch
 const fmtDateTime = (iso: string | null | undefined) => iso
   ? new Date(iso).toLocaleString("pt-BR", { timeZone: CLINICAL_ZONE, dateStyle: "short", timeStyle: "short" }) : "—";
 
-export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } = {}) {
+export function CurvesPage({ simpleLanding=false,initialAt }: { simpleLanding?:boolean;initialAt?:string } = {}) {
   const { ws, accountWs, patient, data, isLoading } = useApp();
   const [allDoses,setAllDoses]=useState(true);
   const [advanced,setAdvanced]=useState(false);
@@ -64,7 +71,8 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
   const [explored,setExplored]=useState<TimeRange|null>(null);
   const [showProduct,setShowProduct]=useState(false);
   function setWindowMode(mode:CurveWindowMode) { setExplored(null); setWindowModeState(mode); }
-  const [cursorValue, setCursorValue] = useState<number | null>(null);
+  const [historicalAt,setHistoricalAt]=useState(initialAt);
+  const [cursorValue, setCursorValue] = useState<number | null>(()=>initialAt?Date.parse(initialAt):null);
   const [cursorB, setCursorB] = useState<number | null>(null);
   const [endIso, setEndIso] = useState("");
   const [subFilter, setSubFilter] = useState<string[]>([]);
@@ -73,7 +81,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
   const [hiddenSeries, setHiddenSeries] = useState<string[]>([]);
   const [showVitals, setShowVitals] = useState(false);
   const [showAdvancedCharts, setShowAdvancedCharts] = useState(false);
-  const [includeHistory, setIncludeHistory] = useState(false);
+  const [includeHistory, setIncludeHistory] = useState(Boolean(initialAt));
   const [phaseDose, setPhaseDose] = useState("");
 
   const sourceDoses = useMemo(()=>ws.doses.filter(d => !d.archived && !d.demo && !d.hidden_in_timeline),[ws.doses]);
@@ -92,7 +100,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
   }, []);
   // Choose display bounds from visible *recorded* exposures and documented effect durations.
   // In the default view, keep "NOW" as the clinical analysis cursor, independently of the future chart horizon.
-  const referenceMs = includeHistory ? latest : now;
+  const referenceMs = includeHistory ? (historicalAt?Date.parse(historicalAt):latest) : now;
   const latestEligibleMs = Number.isFinite(requestedEnd) && windowMode==="janela" ? Math.min(referenceMs,requestedEnd) : referenceMs;
   const focusDoses = useMemo(()=>sourceDoses.filter(d=>{
     const at=Date.parse(d.at);
@@ -171,7 +179,10 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
   const cursorDoseIds = [...doses,...residualDoses]
     .filter(d=>Date.parse(d.at)<=cursorMs).map(d=>d.id)
     .filter((v,i,a)=>a.indexOf(v)===i);
-  const assessment = useMemo(() => assessCombination(ws, data, { doseIds: cursorDoseIds, referenceTime: cursorMs }), [ws, data, cursorDoseIds.join(","), cursorMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cursorSeries=useMemo(()=>buildDailyTimeline(data,candidates,doseEffects,{now}),[data,candidates,doseEffects,now]);
+  const activeGroups=useMemo(()=>activeEffectGroups(cursorSeries,cursorMs),[cursorSeries,cursorMs]);
+  const activeIds=activeGroups.flatMap(group=>group.rows.map(row=>row.dose.id));
+  const assessment=useMemo(()=>assessCombination(ws,data,{doseIds:activeIds,referenceTime:cursorMs}),[ws,data,activeGroups,cursorMs]);
   const pk = useMemo(() => buildPkSeries(data, ids, latestEligibleMs), [data, ids.join(","), latestEligibleMs]); // eslint-disable-line react-hooks/exhaustive-deps
   const allEffects = useMemo(() => [...new Set(buildPdModels(ws, data, ids).models.map((m) => m.effect))].sort(), [ws, data, ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const pd = useMemo(() => buildPdModels(ws, data, ids, effects.length ? effects : undefined), [ws, data, ids.join(","), effects]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -351,15 +362,15 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
 
       {accountWs?.doses.some(d=>!d.archived && !ws.doses.some(x=>x.id===d.id)) && <p className="mb-3 rounded border p-2 text-xs text-muted-foreground">Há registros da conta fora do perfil selecionado. Verifique os vínculos em <Link to="/pacientes" className="underline">Paciente</Link>; dados de outras pessoas não entram no gráfico.</p>}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-xs">
-        <div><strong>{includeHistory ? "Histórico · última exposição" : "Agora · registros temporalmente relevantes"}</strong><span className="ml-2 text-muted-foreground">{doses.length} exposições exibidas · {residualDoses.length} residuais</span></div>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setWindowMode("evolucao"); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
+        <div><strong>{includeHistory ? "Histórico · última exposição" : "Agora · registros temporalmente relevantes"}</strong><span className="ml-2 text-muted-foreground">{doses.length} exposições exibidas{(!simpleLanding||advanced)&&" · "+residualDoses.length+" residuais"}</span></div>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setHistoricalAt(undefined);setIncludeHistory(e.target.checked); setWindowMode("evolucao"); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>
       {simpleLanding && <>
         {!advanced && <div className="my-3 flex flex-wrap gap-2" aria-label="Visualização das curvas">
           <Button aria-pressed={allDoses} variant={allDoses?"default":"outline"} onClick={()=>setAllDoses(true)}>Linha do tempo conjunta</Button>
           <Button aria-pressed={!allDoses} variant={!allDoses?"default":"outline"} onClick={()=>setAllDoses(false)}>Por tomada</Button>
         </div>}
-        {!advanced && allDoses && <DailyTimeline key={patient?.id??"account"} data={data} doses={sourceDoses} models={dailyModels} observations={timelineObservations}
+        {!advanced && allDoses && <JournalTimeline key={(patient?.id??"account")+String(includeHistory)+String(historicalAt??"")} data={data} doses={sourceDoses} models={dailyModels} observations={timelineObservations}
           observationAction={patient?(time,dose)=><MoodCheckinDialog patientId={patient.id} initialAt={time} initialMode="livre"
             initialPurpose={dose?"Pós-dose":"Rápido"} initialScale="100" relatedDoseIds={dose?[dose.id]:[]}
             trigger={<Button size="sm" variant="outline">Registrar o que senti neste horário</Button>}/>:undefined}
@@ -376,15 +387,16 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
               </details>:record.substance_id?<p className="text-xs">Confira o vínculo da tomada com a apresentação antes de editar seus parâmetros. <Link to="/substancias/$id" params={{id:record.substance_id}} search={{aba:"formulacoes"}} className="underline">Abrir formulações</Link></p>:<p className="text-xs">Vincule a tomada à ficha para revisar o perfil.</p>}
             </div>;
           }}
-          now={now} anchor={referenceMs} selectedTime={cursorValue} onSelectTime={setCursorValue} onGoToNow={()=>{setIncludeHistory(false);setCursorValue(null);}} colorFor={colorBySubstance}/>}
+          now={now} anchor={referenceMs} selectedTime={cursorValue} onSelectTime={setCursorValue} onGoToNow={()=>{setHistoricalAt(undefined);setIncludeHistory(false);setCursorValue(null);}} colorFor={colorBySubstance}/>}
         {!advanced && !allDoses && <DoseCurveOverview onSelectTime={setCursorValue} items={[...doses].reverse().map(d=>{
           const log=data.logs.find(l=>l.id===d.id),sub=data.substances.find(s=>s.id===log?.substanceId);
           return {id:d.id,at:Date.parse(d.at),label:[d.substance_name,d.is_unknown_dose?"":d.amount+" "+d.unit,fmtTick(Date.parse(d.at))].filter(Boolean).join(" · "),
             color:colorBySubstance(keyOf(d)),profile:doseCurves.get(d.id)?.profile??approximations.find(a=>a.id===d.id)?.est.profile??null,
             windows:log&&sub?effectWindows(log,sub,doseEffects.filter(m=>m.doseId===d.id)):[]};
         })}/>}
-        {!advanced && <ClinicalTemporalInsights doses={sourceDoses} referenceTime={cursorMs} observedUntil={now} observations={timelineObservations} lookbackHours={72} compact/>}
-        {!advanced && <InteractionOverview result={assessment} patientId={patient?.id} assessments={ws.assessments} rules={ws.rules}/>}
+        {!advanced && <details className="my-3"><summary className="cursor-pointer text-sm">Observações, resposta pessoal e interações</summary><ClinicalTemporalInsights doses={sourceDoses} referenceTime={cursorMs} observedUntil={now} observations={timelineObservations} lookbackHours={72} compact/>
+        <PersonalResponsePanel ws={ws} patientId={patient?.id??""} referenceTime={Math.min(cursorMs,now)}/>
+        <InteractionOverview result={assessment} patientId={patient?.id} assessments={ws.assessments} rules={ws.rules}/></details>}
         <Button variant="outline" aria-expanded={advanced} onClick={()=>{if(advanced)setMode("pk");setAdvanced(!advanced);}}>{advanced?"Voltar à visão geral":"Abrir análise avançada"}</Button>
       </>}
       {(!simpleLanding||advanced) && <>
@@ -449,10 +461,12 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
       </Section>
       <div className="mt-3"><Button size="sm" variant="outline" aria-expanded={showProduct} onClick={()=>setShowProduct(!showProduct)}>{showProduct?"Recolher concentração por apresentação":"Concentração por apresentação e cálculo"}</Button>
         {showProduct&&<ProductExposure doses={doses} start={startMs} end={endMs} now={now}/>}</div>
-      <PotentialSummary time={cursorMs} items={effectsAt(doseEffects.filter(m=>cursorDoseIds.includes(m.doseId)),ws,cursorMs)}/>
+      <ActiveEffects substances={data.substances} groups={activeGroups}/>
+      <PotentialSummary active={activeGroups.map(g=>({...g.series,substance:data.substances.find(s=>s.id===g.series.substanceId)}))} time={cursorMs} items={effectsAt(doseEffects.filter(m=>activeIds.includes(m.doseId)),ws,cursorMs)}/>
         <Section className="mt-4" title="Interações no instante selecionado" description="As regras farmacológicas documentadas são confrontadas com as administrações, vias, formulações e fases estimadas. Sobreposição temporal não equivale à gravidade clínica.">
-          {cursorDoseIds.length===0?<p className="text-sm text-muted-foreground">Nenhuma administração até este instante na janela selecionada.</p>:<AssessmentView res={assessment} review={patient ? {patientId:patient.id, assessments:ws.assessments} : undefined}/>}
-          <div className="mt-4 border-t border-border pt-4"><CoexposurePanel referenceTime={cursorMs} doseIds={cursorDoseIds} /></div>
+          {activeIds.length===0?<p className="text-sm text-muted-foreground">Nenhuma janela de efeito identificada neste instante.</p>:<AssessmentView activeWindow res={assessment} review={patient ? {patientId:patient.id, assessments:ws.assessments} : undefined}/>}
+          <div className="mt-4 border-t border-border pt-4"><CoexposurePanel referenceTime={cursorMs} doseIds={activeIds} /></div>
+          {cursorDoseIds.some(id=>!activeIds.includes(id))&&<details className="mt-3"><summary>Revisar exposições residuais ou com duração incerta</summary><p className="text-xs">A janela do efeito selecionado pode terminar antes de outros efeitos, inclusive a depressão respiratória por metadona. A revisão inclui o histórico do período.</p><ResidualAssessment ids={cursorDoseIds} cursor={cursorMs}/></details>}
           {pk.unavailable.length>0 && <details className="mt-3 text-xs text-muted-foreground"><summary>Diagnóstico de ligação e PK quantitativa ({pk.unavailable.length} exposições)</summary><p className="mt-1">Um proxy visual pode aparecer acima mesmo quando o modelo quantitativo não é elegível. Isso não libera as mesmas suposições para interações.</p>{pk.unavailable.map(x=><p key={x.doseId}>{x.substanceName} · {fmtTick(Date.parse(x.at))}: {x.reason}</p>)}</details>}
         </Section>
       <Section className="mt-4" title="Exposições e fases no cursor" description="Dose e horário originais; a percentagem é exposição relativa modelada, jamais percentagem de fase clínica.">
@@ -484,6 +498,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
         </div>}
       </Section>
       </div>
+      <PersonalResponsePanel ws={ws} patientId={patient?.id??""} referenceTime={Math.min(cursorMs,now)}/>
       <ClinicalTemporalInsights doses={sourceDoses} referenceTime={cursorMs} observedUntil={now} observations={timelineObservations} lookbackHours={72}/>
       <div className="mt-4"><SubjectiveTimelineAtCursor data={data}
         logs={data.logs.filter(l=>doses.some(d=>d.id===l.id))} cursorMs={cursorMs}/></div>
@@ -661,4 +676,10 @@ function SeriesLegend({ series, hidden, toggle, colorOf }: { series: PkSeries[];
       ))}
     </ul>
   );
+}
+
+function ResidualAssessment({ids,cursor}:{ids:string[];cursor:number}){
+ const {ws,data}=useApp();
+ const result=useMemo(()=>assessCombination(ws,data,{doseIds:ids,referenceTime:cursor}),[ws,data,ids.join(","),cursor]);
+ return <AssessmentView res={result}/>;
 }

@@ -55,6 +55,7 @@ const templates: Record<string, { name: string; source: ClinicalForecastGroup["s
     observations: ["sonolência/nível de alerta", "facilidade para despertar", "respiração, especialmente durante o sono", "náusea, tontura e coordenação", "sensações ao iniciar o sono (relato livre)"],
     effects: [
       effect("Sedação e sonolência", "Pode surgir sensação de sono, relaxamento, lentificação de respostas e redução do estado de alerta.", "Agonismo μ no sistema nervoso central; intensidade variável com tolerância."),
+      effect("Depressão respiratória","A ventilação pode diminuir. O pico desse efeito pode ocorrer depois do pico analgésico e persistir por mais tempo.","Agonismo μ em centros respiratórios."),
       effect("Analgesia e supressão de abstinência", "Pode haver redução da dor e de sintomas de abstinência; alívio de craving depende do contexto e do tratamento longitudinal.", "Agonismo μ-opioide e exposição sustentada."),
       effect("Tontura, náusea e miose", "Possíveis tontura, náusea e constrição pupilar, com expressão individual variável.", "Efeitos opioides centrais e autonômicos."),
       effect("Alteração perceptiva ou sensação dissociativa", "Se relatada: sensação de deslocamento do corpo, afastamento do ambiente ou experiência hipnagógica ao adormecer. O fenômeno deve ser caracterizado e registrado, não presumido.", "O antagonismo NMDA da metadona foi descrito, mas sua participação nessa vivência humana específica não está demonstrada.", "hipotese", "Não existe janela, probabilidade ou intensidade de dissociação validada para previsão por dose de metadona.")
@@ -172,4 +173,17 @@ export function buildClinicalForecast(doses:readonly ClinicalDose[],referenceTim
   if(families.has("metilfenidato")&&families.has("cocaina"))
     contextNotes.push("Metilfenidato e cocaína aparecem no histórico da janela. Ambas podem aumentar atividade catecolaminérgica; avaliar contexto cardiovascular, intervalo e vias. Esta lista não quantifica risco nem confirma sobreposição de efeitos.");
   return {groups,contextNotes,excludedFuture};
+}
+
+export function clinicalEffectReference(name:string,route:string){
+  const family=substanceFamily(name),via=routeFamily(route);
+  if(family==="metilfenidato"&&via==="intranasal")return {
+    names:["Estimulação subjetiva","Euforia possível","Aumento da frequência cardíaca"],
+    effects:["Estimulação e efeitos subjetivos positivos, incluindo euforia possível","Elevação da frequência cardíaca"],
+    source:{label:"Estudo experimental em humanos",url:"https://pubmed.ncbi.nlm.nih.gov/12927656/"}
+  };
+  const template=templates[family];
+  if(!template||via!=="oral"&&family!=="cocaina")return null;
+  return {names:template.effects.filter(e=>e.status==="documentado").map(e=>e.name),effects:template.effects.filter(e=>e.status==="documentado").map(e=>e.experience),
+    source:family==="cocaina"?{label:"NIDA · Cocaine Research Report",url:"https://nida.nih.gov/sites/default/files/1141-cocaine.pdf"}:template.source};
 }

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { EffectTimeline } from "@/components/curves/EffectTimeline";
 import { MedicationLanes } from "@/components/curves/MedicationLanes";
 import { TimeControls } from "@/components/curves/TimeNavigation";
+import { JournalTimeline } from "@/components/curves/JournalTimeline";
 import { DailyTimeline } from "@/components/curves/DailyTimeline";
 import { timelineData,timelineDose,timelineProfile } from "@/test/fixtures/daily-timeline";
 import { effectWindows } from "@/lib/engine/effect-window";
@@ -45,6 +46,6 @@ function Demo() {
  return <main className="mx-auto max-w-[1050px] p-3"><p className="mb-2 text-xs text-muted-foreground">Demonstração visual · dados sintéticos de teste, sem dados de pacientes.</p>
  <DailyTimeline data={dailyData} doses={dailyDoses} models={[]} observations={observations} now={dailyNow} anchor={dailyNow} selectedTime={dailyCursor} onSelectTime={pickDaily} colorFor={dailyColor}/>
  <EffectTimeline doses={doses} anchor={now} now={now} select={pick}/>
- <section aria-label="Farmacocinética" className="mt-4 rounded-xl border bg-card p-3"><h2>Exposição farmacocinética e cauda residual</h2><TimeControls range={range} fit={full} onView={view} now={now}/><MedicationLanes lanes={lanes} rows={points} start={range.start} end={range.end} now={now} cursor={cursor} onSelect={pick} fit={full} onView={view}/></section><output data-testid="selected">{cursor}</output></main>;
+ <section aria-label="Farmacocinética" className="mt-4 rounded-xl border bg-card p-3"><h2>Exposição farmacocinética e cauda residual</h2><TimeControls range={range} fit={full} onView={view} now={now}/><MedicationLanes lanes={lanes} rows={points} start={range.start} end={range.end} now={now} cursor={cursor} onSelect={pick} fit={full} onView={view}/></section><JournalTimeline data={dailyData} doses={dailyDoses} models={[]} observations={[]} now={dailyNow} anchor={dailyNow} selectedTime={dailyCursor} onSelectTime={pickDaily} colorFor={dailyColor}/><output data-testid="selected">{cursor}</output></main>;
 }
 createRoot(document.getElementById("root")!).render(<Demo/>);
