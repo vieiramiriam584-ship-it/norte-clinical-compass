@@ -1,3 +1,4 @@
+import { PersonalResponsePanel } from "@/components/curves/PersonalResponsePanel";
 import { ClinicalTemporalInsights } from "@/components/clinical/ClinicalTemporalInsights";
 import {MoodCheckinDialog} from "@/components/journal/MoodCheckinDialog";
 import { InteractionOverview } from "@/components/interactions/InteractionOverview";
@@ -39,13 +40,14 @@ import { CoexposurePanel } from "@/components/interactions/CoexposurePanel";
 import { planCurveViewport, type CurveWindowMode } from "@/lib/engine/curve-viewport";
 
 export const Route = createFileRoute("/_authenticated/curvas")({
-  validateSearch:(s:Record<string,unknown>)=>({at:typeof s.at==="string"&&Number.isFinite(Date.parse(s.at))&&Date.parse(s.at)<=Date.now()?s.at:undefined}),
+  validateSearch:(s:Record<string,unknown>):{at?:string}=>({at:typeof s.at==="string"&&Number.isFinite(Date.parse(s.at))&&Date.parse(s.at)<=Date.now()?s.at:undefined}),
   head: () => ({ meta: [{ title: "Curvas PK/PD — Norte Clinical Sync" }, { name: "description", content: "Exposição relativa modelada e evolução de efeitos ligadas aos registros reais." }] }),
   component: CurvesLanding,
 });
 
 function CurvesLanding() {
-  return <PatientAnalysisGate area="Curvas"><CurvesPage simpleLanding /></PatientAnalysisGate>;
+  const {at}=Route.useSearch();
+  return <PatientAnalysisGate area="Curvas"><CurvesPage key={at??"now"} simpleLanding initialAt={at}/></PatientAnalysisGate>;
 }
 
 const H = 3_600_000;
@@ -53,7 +55,7 @@ const PALETTE = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--ch
 const fmtDateTime = (iso: string | null | undefined) => iso
   ? new Date(iso).toLocaleString("pt-BR", { timeZone: CLINICAL_ZONE, dateStyle: "short", timeStyle: "short" }) : "—";
 
-export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } = {}) {
+export function CurvesPage({ simpleLanding=false,initialAt }: { simpleLanding?:boolean;initialAt?:string } = {}) {
   const { ws, accountWs, patient, data, isLoading } = useApp();
   const [allDoses,setAllDoses]=useState(true);
   const [advanced,setAdvanced]=useState(false);
@@ -65,8 +67,8 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
   const [explored,setExplored]=useState<TimeRange|null>(null);
   const [showProduct,setShowProduct]=useState(false);
   function setWindowMode(mode:CurveWindowMode) { setExplored(null); setWindowModeState(mode); }
-  const search=Route.useSearch();
-  const [cursorValue, setCursorValue] = useState<number | null>(()=>search.at?Date.parse(search.at):null);
+  const [historicalAt,setHistoricalAt]=useState(initialAt);
+  const [cursorValue, setCursorValue] = useState<number | null>(()=>initialAt?Date.parse(initialAt):null);
   const [cursorB, setCursorB] = useState<number | null>(null);
   const [endIso, setEndIso] = useState("");
   const [subFilter, setSubFilter] = useState<string[]>([]);
@@ -75,7 +77,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
   const [hiddenSeries, setHiddenSeries] = useState<string[]>([]);
   const [showVitals, setShowVitals] = useState(false);
   const [showAdvancedCharts, setShowAdvancedCharts] = useState(false);
-  const [includeHistory, setIncludeHistory] = useState(Boolean(search.at));
+  const [includeHistory, setIncludeHistory] = useState(Boolean(initialAt));
   const [phaseDose, setPhaseDose] = useState("");
 
   const sourceDoses = useMemo(()=>ws.doses.filter(d => !d.archived && !d.demo && !d.hidden_in_timeline),[ws.doses]);
@@ -94,7 +96,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
   }, []);
   // Choose display bounds from visible *recorded* exposures and documented effect durations.
   // In the default view, keep "NOW" as the clinical analysis cursor, independently of the future chart horizon.
-  const referenceMs = includeHistory ? (search.at?Date.parse(search.at):latest) : now;
+  const referenceMs = includeHistory ? (historicalAt?Date.parse(historicalAt):latest) : now;
   const latestEligibleMs = Number.isFinite(requestedEnd) && windowMode==="janela" ? Math.min(referenceMs,requestedEnd) : referenceMs;
   const focusDoses = useMemo(()=>sourceDoses.filter(d=>{
     const at=Date.parse(d.at);
@@ -354,7 +356,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
       {accountWs?.doses.some(d=>!d.archived && !ws.doses.some(x=>x.id===d.id)) && <p className="mb-3 rounded border p-2 text-xs text-muted-foreground">Há registros da conta fora do perfil selecionado. Verifique os vínculos em <Link to="/pacientes" className="underline">Paciente</Link>; dados de outras pessoas não entram no gráfico.</p>}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-xs">
         <div><strong>{includeHistory ? "Histórico · última exposição" : "Agora · registros temporalmente relevantes"}</strong><span className="ml-2 text-muted-foreground">{doses.length} exposições exibidas · {residualDoses.length} residuais</span></div>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked); setWindowMode("evolucao"); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={includeHistory} onChange={e=>{setHistoricalAt(undefined);setIncludeHistory(e.target.checked); setWindowMode("evolucao"); setCursorValue(null); setEndIso("");}}/>Exibir histórico no gráfico</label>
       </div>
       {simpleLanding && <>
         {!advanced && <div className="my-3 flex flex-wrap gap-2" aria-label="Visualização das curvas">
@@ -378,7 +380,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
               </details>:record.substance_id?<p className="text-xs">Confira o vínculo da tomada com a apresentação antes de editar seus parâmetros. <Link to="/substancias/$id" params={{id:record.substance_id}} search={{aba:"formulacoes"}} className="underline">Abrir formulações</Link></p>:<p className="text-xs">Vincule a tomada à ficha para revisar o perfil.</p>}
             </div>;
           }}
-          now={now} anchor={referenceMs} selectedTime={cursorValue} onSelectTime={setCursorValue} onGoToNow={()=>{setIncludeHistory(false);setCursorValue(null);}} colorFor={colorBySubstance}/>}
+          now={now} anchor={referenceMs} selectedTime={cursorValue} onSelectTime={setCursorValue} onGoToNow={()=>{setHistoricalAt(undefined);setIncludeHistory(false);setCursorValue(null);}} colorFor={colorBySubstance}/>}
         {!advanced && !allDoses && <DoseCurveOverview onSelectTime={setCursorValue} items={[...doses].reverse().map(d=>{
           const log=data.logs.find(l=>l.id===d.id),sub=data.substances.find(s=>s.id===log?.substanceId);
           return {id:d.id,at:Date.parse(d.at),label:[d.substance_name,d.is_unknown_dose?"":d.amount+" "+d.unit,fmtTick(Date.parse(d.at))].filter(Boolean).join(" · "),
@@ -386,6 +388,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
             windows:log&&sub?effectWindows(log,sub,doseEffects.filter(m=>m.doseId===d.id)):[]};
         })}/>}
         {!advanced && <ClinicalTemporalInsights doses={sourceDoses} referenceTime={cursorMs} observedUntil={now} observations={timelineObservations} lookbackHours={72} compact/>}
+        {!advanced && <PersonalResponsePanel ws={ws} patientId={patient?.id??""} referenceTime={Math.min(cursorMs,now)}/>}
         {!advanced && <InteractionOverview result={assessment} patientId={patient?.id} assessments={ws.assessments} rules={ws.rules}/>}
         <Button variant="outline" aria-expanded={advanced} onClick={()=>{if(advanced)setMode("pk");setAdvanced(!advanced);}}>{advanced?"Voltar à visão geral":"Abrir análise avançada"}</Button>
       </>}
@@ -486,6 +489,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
         </div>}
       </Section>
       </div>
+      <PersonalResponsePanel ws={ws} patientId={patient?.id??""} referenceTime={Math.min(cursorMs,now)}/>
       <ClinicalTemporalInsights doses={sourceDoses} referenceTime={cursorMs} observedUntil={now} observations={timelineObservations} lookbackHours={72}/>
       <div className="mt-4"><SubjectiveTimelineAtCursor data={data}
         logs={data.logs.filter(l=>doses.some(d=>d.id===l.id))} cursorMs={cursorMs}/></div>

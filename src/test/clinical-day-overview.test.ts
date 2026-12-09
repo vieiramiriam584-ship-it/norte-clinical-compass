@@ -3,7 +3,7 @@ import {clinicalDayOverview} from "@/lib/engine/clinical-day-overview";
 import {EMPTY_WORKSPACE,type Workspace} from "@/lib/db/workspace";
 import {buildTimeline} from "@/lib/engine/timeline";
 const now=Date.parse("2026-12-09T03:15:00Z");
-const check=(id:string,at:string,kind="basal",sleep={})=>({id,at,kind,sleep,scores:{humor:60},notes:"relato"} as Workspace["checkins"][number]);
+const check=(id:string,at:string,kind="basal",sleep={})=>({id,at,kind,sleep,scores:{humor:60},notes:"relato"} as unknown as Workspace["checkins"][number]);
 it("uses Sao Paulo day boundaries and ignores future observations",()=>{
  const ws={...EMPTY_WORKSPACE,checkins:[check("y","2026-12-09T02:59:00Z"),check("t","2026-12-09T03:01:00Z"),check("f","2026-12-09T04:00:00Z")]};
  const d=clinicalDayOverview(ws,now);

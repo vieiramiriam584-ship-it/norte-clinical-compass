@@ -15,7 +15,7 @@ import { clinicalDate,clinicalDateTime as fmtDateTime,CLINICAL_ZONE } from "@/li
 import { normalize, positionLabel } from "@/lib/domain";
 
 export const Route = createFileRoute("/_authenticated/linha-do-tempo")({
-  validateSearch:(s:Record<string,unknown>)=>({day:typeof s.day==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s.day)?s.day:undefined}),
+  validateSearch:(s:Record<string,unknown>):{day?:string}=>({day:typeof s.day==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s.day)?s.day:undefined}),
   head: () => ({ meta: [{ title: "Linha do tempo — Norte Clinical Sync" }, { name: "description", content: "Doses, sinais vitais, sintomas, efeitos, diário e interações em uma só linha do tempo." }] }),
   component: ()=><PatientAnalysisGate area="Linha do tempo"><TimelinePage/></PatientAnalysisGate>,
 });

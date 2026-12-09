@@ -28,7 +28,7 @@ import { summarizeClinicalTrends, clinicianMedicationObservations } from "@/lib/
 import { observedCheckinText } from "@/lib/engine/checkin-narrative";
 
 export const Route = createFileRoute("/_authenticated/interpretacao-clinica")({
-  validateSearch:(s:Record<string,unknown>)=>({at:typeof s.at==="string"&&Number.isFinite(Date.parse(s.at))&&Date.parse(s.at)<=Date.now()?s.at:undefined}),
+  validateSearch:(s:Record<string,unknown>):{at?:string}=>({at:typeof s.at==="string"&&Number.isFinite(Date.parse(s.at))&&Date.parse(s.at)<=Date.now()?s.at:undefined}),
   head:()=>({meta:[{title:"Inteligência Clínica — Norte Clinical Sync"}]}),
   component: () => <PatientAnalysisGate area="Inteligência Clínica"><ClinicalIntelligence /></PatientAnalysisGate>,
 });

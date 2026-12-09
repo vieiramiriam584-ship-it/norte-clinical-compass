@@ -1,5 +1,6 @@
 import { PotentialSummary } from "@/components/curves/EffectAtlas";
 import { effectsAt } from "@/lib/engine/effect-atlas";
+import { PersonalResponsePanel } from "@/components/curves/PersonalResponsePanel";
 import { buildPdModels } from "@/lib/engine/curves";
 import { CurvesPage } from "./curvas";
 import { PatientAnalysisGate } from "@/components/patients/PatientAnalysisGate";
@@ -147,6 +148,7 @@ function Assess({ ws }: { ws: Workspace }) {
         <span className="text-xs text-muted-foreground">O modo padrão lista apenas recentes/residuais, sem descartar riscos farmacológicos por ausência de curva. O histórico é opcional.</span>
       </div>
       {res && <><PotentialSummary time={res.referenceTime} items={effectsAt(buildPdModels(ws,data,res.participants.filter(p=>!p.hypothetical).map(p=>p.log.id)).models,ws,res.referenceTime)}/><AssessmentView res={res} /></>}
+      {res && patient && <PersonalResponsePanel ws={ws} patientId={patient.id} referenceTime={Math.min(res.referenceTime,Date.now())} doseIds={res.participants.filter(p=>!p.hypothetical).map(p=>p.log.id)}/>}
       {res && patient && <ToleranceAlertsPanel patientId={patient.id} reference={res.referenceTime}
         exposures={res.participants.map(p=>({id:p.log.id,at:p.log.at,substanceId:p.substance.id,name:p.substance.name,amount:p.log.amount,unit:p.log.unit,route:p.log.route}))}/> }
     </div>
