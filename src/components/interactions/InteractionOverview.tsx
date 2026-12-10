@@ -12,31 +12,43 @@ import {ConfirmedInterpretation,PairReview} from "./PairReview";
 function atInstant(value:boolean|null){
   return value===true?"Sobreposição estimada":value===false?"Fora das janelas de sobreposição estimáveis":"Indeterminada neste horário";
 }
+type Pair = AssessmentResult["pairs"][number];
+
+function timingGroup(pair: Pair) {
+  if (pair.effectTemporal.activeAtReference === true) return "Efeitos com sobreposição estimada";
+  if (pair.temporal.activeAtReference === true) return "Exposição PK sobreposta";
+  if (pair.residualTemporal.activeAtReference === true) return "Sobreposição residual estimada";
+  if ([pair.effectTemporal, pair.temporal, pair.residualTemporal].some(window => window.activeAtReference === null)) return "Cronologia indeterminada";
+  return "Fora das janelas estimadas";
+}
+
 export function InteractionOverview({result,patientId,assessments,rules=[],currentOnly=false}:{result:AssessmentResult;patientId?:string;assessments:AssessmentRow[];rules?:RuleRow[];currentOnly?:boolean}) {
   const [editingPair,setEditingPair]=useState("");
   const rank=(p:AssessmentResult["pairs"][number])=>Math.max(0,...p.rules.map(r=>severityRank(r.severity)));
-  const visiblePairs=currentOnly?result.pairs.filter(pair=>pair.effectTemporal.activeAtReference===true):result.pairs;
-  const ordered=[...visiblePairs].sort((a,b)=>rank(b)-rank(a)||b.rules.length-a.rules.length);
+  const visiblePairs=currentOnly?result.pairs.filter(pair=>timingGroup(pair)!=="Fora das janelas estimadas"):result.pairs;
+  const timingOrder = ["Efeitos com sobreposição estimada", "Exposição PK sobreposta", "Sobreposição residual estimada", "Cronologia indeterminada", "Fora das janelas estimadas"];
+  const ordered=[...visiblePairs].sort((a,b)=>timingOrder.indexOf(timingGroup(a))-timingOrder.indexOf(timingGroup(b))||rank(b)-rank(a)||b.rules.length-a.rules.length);
   const history=assessments.filter(a=>{const snap=a.snapshot;return !!patientId && snap && typeof snap==="object" && !Array.isArray(snap) && snap.patient_id===patientId && typeof snap.review_pair==="string";})
     .sort((a,b)=>b.created_at.localeCompare(a.created_at));
   return <section className="my-4 space-y-3 rounded-xl border bg-card p-4 sm:p-6">
     <h2 className="text-xl font-semibold">Interações identificadas</h2>
     <p className="text-xs text-muted-foreground">Análise automática das tomadas registradas até {fmtDateTime(new Date(result.referenceTime).toISOString())}.</p>
     {result.emergency.map(message=><p key={message} className="rounded border border-destructive p-2">{message}</p>)}
-    {!ordered.length&&<p className="text-sm">{currentOnly?"Nenhum par com janelas de efeito sobrepostas neste instante. Pares encerrados permanecem no histórico e na análise avançada.":"Ainda não há duas substâncias identificadas para comparar neste horário."}</p>}
-    {currentOnly&&result.pairs.length>ordered.length&&<p className="text-xs text-muted-foreground">{result.pairs.length-ordered.length} par(es) sem sobreposição de efeito neste instante foram retirados do quadro atual.</p>}
+    {!ordered.length&&<p className="text-sm">{currentOnly?"Nenhum par atual ou de cronologia indeterminada entre as tomadas consideradas.":"Ainda não há duas substâncias identificadas para comparar neste horário."}</p>}
+    {currentOnly&&result.pairs.length>ordered.length&&<p className="text-xs text-muted-foreground">{result.pairs.length-ordered.length} par(es) fora das três janelas estimadas neste instante.</p>}
     {ordered.map(pair=><article key={pair.canonicalKey} className="rounded-lg border p-3 text-sm">
-      <strong>{pair.labelA} + {pair.labelB}</strong>{patientId && <ConfirmedInterpretation patientId={patientId} assessments={assessments} findingKey={pair.canonicalKey} exposures={[...pair.exposuresA,...pair.exposuresB]}/>}<PairStudy a={pair.labelA} b={pair.labelB}/>
+      <strong>{pair.labelA} + {pair.labelB}</strong><p className="text-sm font-medium text-primary">{timingGroup(pair)}</p>{patientId && <ConfirmedInterpretation patientId={patientId} assessments={assessments} findingKey={pair.canonicalKey} exposures={[...pair.exposuresA,...pair.exposuresB]}/>}<PairStudy a={pair.labelA} b={pair.labelB}/>
       {pair.rules.map(rule=>{
         const local=rules.find(r=>r.id===rule.id&&!r.archived);
         return <div key={rule.id} className="mt-2 space-y-1">
           <p className="text-xs text-muted-foreground">{local?"Regra da sua base":"Regra de referência"} · {rule.type}</p>
           <strong>{rule.severity==="evidencia_insuficiente"?"Gravidade sem classificação na sua base":"Gravidade potencial · "+rule.severityLabel}</strong>
           <p>{rule.possibleHarms||rule.mechanism}</p>
+          {rule.possibleBenefits&&<p>Benefício possível descrito na regra · {rule.possibleBenefits}</p>}
           <details className="text-xs"><summary>Fonte, evidência e aplicabilidade</summary><dl className="mt-2 space-y-2">
             {[
               ["Base da evidência",rule.evidenceSummary||rule.evidenceQuality||rule.evidence],
-              ["Via e formulação",rule.routeFormulationRelation],["Relação com o tempo",rule.timeRelation],
+              ["Mecanismo",rule.mechanism],["Relação com a dose",rule.doseRelation],["Via e formulação",rule.routeFormulationRelation],["Relação com o tempo",rule.timeRelation],
               ["Limitações",rule.limitations],["Fonte",rule.source||"Sem fonte registrada"]
             ].filter(([,v])=>v).map(([label,value])=><div key={label}><dt className="font-medium">{label}</dt><dd className="break-words">{label==="Fonte"&&/^https?:\/\/\S+$/.test(value!)?<a className="underline" target="_blank" rel="noreferrer" href={value}>Consultar fonte da regra</a>:value}</dd></div>)}
           </dl>{local&&<RowDialog table="interaction_rules" title="Editar regra da sua base" specs={RULE_SPECS} row={local as never} reasonField trigger={<button type="button" className="mt-2 text-primary underline">Editar regra e fonte</button>}/>}</details>
@@ -49,10 +61,12 @@ export function InteractionOverview({result,patientId,assessments,rules=[],curre
       <div className="my-2 rounded-lg bg-muted/35 p-2 text-xs" aria-label="Sobreposição no horário de leitura">
         <strong>Sobreposição às {new Date(result.referenceTime).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"})}</strong>
         <p>Exposição PK · {atInstant(pair.temporal.activeAtReference)}</p><p>Janelas de efeito · {atInstant(pair.effectTemporal.activeAtReference)}</p>
-        <details><summary>Como o horário foi avaliado</summary>
+        <p>Componente residual · {atInstant(pair.residualTemporal.activeAtReference)}</p>
+        <details><summary>Intervalos e limites do cálculo</summary>
+          {([["PK",pair.temporal],["Efeito",pair.effectTemporal],["Residual",pair.residualTemporal]] as const).map(([label,window])=><div key={label}>{window.intervals.map((i,index)=><p key={index}>{label} · {fmtDateTime(new Date(i.startMs).toISOString())} até {fmtDateTime(new Date(i.endMs).toISOString())}{i.uncertain?" · intervalo incerto":""}</p>)}</div>)}
           <p>As janelas acompanham os desfechos documentados de cada tomada. A gravidade potencial vem da regra do par.</p>
           <p>Menor intervalo entre administrações registradas · {pair.temporal.intervalMin} min.</p>
-          {[...new Set([...pair.temporal.limitations,...pair.effectTemporal.limitations])].map(reason=><p key={reason}>{reason}</p>)}
+          {[...new Set([...pair.temporal.limitations,...pair.effectTemporal.limitations,...pair.residualTemporal.limitations])].map(reason=><p key={reason}>{reason}</p>)}
         </details>
       </div>
       {patientId&&<details className="mt-2"><summary>Conferir ou revisar este par</summary><PairReview findingKey={pair.canonicalKey} title={pair.labelA+" + "+pair.labelB} exposures={[...pair.exposuresA,...pair.exposuresB]} original={pair} context={[pair.evidence,pair.temporal.status,"menor intervalo "+pair.temporal.intervalMin+" min",...pair.rules.map(r=>r.type+" · "+r.evidenceQuality),...pair.mechanisms,...pair.opposing].join(" · ")} patientId={patientId} assessments={assessments} time={result.referenceTime} version={result.engineVersion}/></details>}

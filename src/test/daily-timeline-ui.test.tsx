@@ -31,12 +31,14 @@ describe("leitura da linha do tempo diária",()=>{
  });
  it("quantidade desconhecida mantém as contribuições separadas e identifica a ausência de escala",()=>{
    const {container}=mount([timelineDose("known",now-6*H),timelineDose("unknown",now-H,{is_unknown_dose:true,amount:""})]);
+   fireEvent.click(screen.getByRole("button",{name:"Exposição PK"}));
    expect(within(screen.getByRole("article")).getByText("Maior contribuição individual · sem soma")).toBeInTheDocument();
    expect(container.querySelectorAll("g[data-series]")).toHaveLength(2);
    expect(screen.getByText(/Quantidade desconhecida, estimada ou unidade incompatível/)).toBeInTheDocument();
  });
  it("preserva as camadas e retira comparabilidade entre dias ao escolher perfil da janela",()=>{
    const {container}=mount([timelineDose("first",now-26*H),timelineDose("second",now-1.25*H)]);
+   fireEvent.click(screen.getByRole("button",{name:"Exposição PK"}));
    fireEvent.click(screen.getByRole("checkbox",{name:"Comparar com ontem no mesmo horário",hidden:true}));
    expect(container.querySelectorAll('path[data-timeline-part="yesterday"]')).toHaveLength(1);
    fireEvent.change(screen.getByRole("combobox",{name:"Escala PK",hidden:true}),{target:{value:"window"}});
@@ -148,6 +150,7 @@ it("às 05:18 atribui a leitura das 05:16 àquela dose e identifica quem sustent
  const onSelectTime=vi.fn();
  const props={data,doses:rows,models:[],observations:[],now:time,anchor:time,selectedTime:null,onSelectTime,colorFor:()=>"#087cbf"};
  const {container,rerender}=render(<DailyTimeline {...props}/>);
+ fireEvent.click(screen.getByRole("button",{name:"Efeitos"}));
  const nasalCard=screen.getAllByRole("article").find(node=>node.textContent?.includes("Intranasal"))!;
  const reading=within(nasalCard).getByLabelText("Leitura desta tomada");
  expect(reading).toHaveTextContent("05:16");
@@ -168,4 +171,17 @@ it("às 05:18 atribui a leitura das 05:16 àquela dose e identifica quem sustent
  rerender(<DailyTimeline {...props} selectedTime={time-3*minute}/>);
  expect(reading).toHaveTextContent("Tomada posterior ao horário de leitura");
  expect(within(reading).getByLabelText("Percentual do pico desta tomada")).toHaveTextContent("—");
+});
+
+it("mostra as redoses em linhas próprias abaixo do gráfico compacto",()=>{
+ const rows=[timelineDose("primeira",now-2*H),timelineDose("segunda",now-H)];
+ const data=timelineData(rows,proxy);
+ data.logs.find(log=>log.id==="segunda")!.toleranceContext="8/10";
+ render(<DailyTimeline compact data={data} doses={rows} models={[]} observations={[]} now={now} anchor={now} selectedTime={null} onSelectTime={()=>{}} colorFor={()=>"#087cbf"}/>);
+ const list=within(screen.getByRole("region",{name:"Tomadas ativas"}));
+ expect(list.getAllByText(/Tolerância ·/)).toHaveLength(2);
+ expect(list.getByText("Tolerância · 8/10")).toBeVisible();
+ expect(list.getByText("Tolerância · não registrada")).toBeVisible();
+ expect(list.getAllByText(/^\d+%$/)).toHaveLength(2);
+ expect(screen.queryByText("Comparação, referências e modelos")).toBeNull();
 });

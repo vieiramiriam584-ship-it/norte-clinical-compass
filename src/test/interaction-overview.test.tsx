@@ -24,3 +24,24 @@ it("mantém a gravidade de uma regra com a cronologia em aberto e qualifica cada
   expect(stimulant).toHaveTextContent("IR oral ou intranasal permanece indeterminada");
   expect(within(stimulant).getByRole("button",{name:"Revisar regra geral deste par"})).toBeInTheDocument();
 });
+
+it("preserva pares com exposição residual ou cronologia incerta no quadro atual",()=>{
+  const ws=referenceWorkspace(), at="2026-12-03T08:00:00-03:00";
+  const doseIds=["metadona","clonazepam"].map(name=>dose(ws,name,at));
+  const result=assessCombination(ws,toAppData(ws),{doseIds,referenceTime:Date.parse(at)});
+  const pair=result.pairs[0]!;
+  function show(pk:boolean|null,effect:boolean|null,residual:boolean|null) {
+    const adjusted={...pair,temporal:{...pair.temporal,activeAtReference:pk},
+      effectTemporal:{...pair.effectTemporal,activeAtReference:effect},
+      residualTemporal:{...pair.residualTemporal,activeAtReference:residual}};
+    return <QueryClientProvider client={new QueryClient()}><InteractionOverview currentOnly result={{...result,pairs:[adjusted]}} assessments={[]}/></QueryClientProvider>;
+  }
+  const view=render(show(false,false,true));
+  expect(screen.getByRole("article")).toHaveTextContent("Sobreposição residual estimada");
+  view.rerender(show(true,false,null));
+  expect(screen.getByRole("article")).toHaveTextContent("Exposição PK sobreposta");
+  view.rerender(show(false,null,false));
+  expect(screen.getByRole("article")).toHaveTextContent("Cronologia indeterminada");
+  view.rerender(show(false,false,false));
+  expect(screen.queryByRole("article")).toBeNull();
+});

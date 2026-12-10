@@ -43,7 +43,7 @@ function Demo() {
  const pickDaily=(time:number|null)=>{setDailyCursor(time);if(time!==null)pick(time);};
  const points=Array.from({length:380},(_,i)=>{const t=range.start+(range.end-range.start)*i/379;const x=Math.max(0,(t-base)/hour);return {t,v0:(1-Math.exp(-x))*Math.exp(-x/30),v1:(1-Math.exp(-x))*Math.exp(-x/20),v2:(1-Math.exp(-x))*Math.exp(-x/5)};});
  return <main className="mx-auto max-w-[1050px] p-3"><p className="mb-2 text-xs text-muted-foreground">Demonstração visual · dados sintéticos de teste, sem dados de pacientes.</p>
- <DailyTimeline data={dailyData} doses={dailyDoses} models={[]} observations={observations} now={dailyNow} anchor={dailyNow} selectedTime={dailyCursor} onSelectTime={pickDaily} colorFor={dailyColor}/>
+ <DailyTimeline compact data={dailyData} doses={dailyDoses} models={[]} observations={observations} now={dailyNow} anchor={dailyNow} selectedTime={dailyCursor} onSelectTime={pickDaily} colorFor={dailyColor}/>
  <EffectTimeline doses={doses} anchor={now} now={now} select={pick}/>
  <section aria-label="Farmacocinética" className="mt-4 rounded-xl border bg-card p-3"><h2>Exposição farmacocinética e cauda residual</h2><TimeControls range={range} fit={full} onView={view} now={now}/><MedicationLanes lanes={lanes} rows={points} start={range.start} end={range.end} now={now} cursor={cursor} onSelect={pick} fit={full} onView={view}/></section><output data-testid="selected">{cursor}</output></main>;
 }

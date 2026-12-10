@@ -4,18 +4,19 @@ import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from "react";
 import {Activity,CalendarDays,Layers,SlidersHorizontal} from "lucide-react";
 import type {AppData} from "@/lib/pharma/types";
 import type {PdModel} from "@/lib/engine/curves";
-import {DailyDoseCard,quantity} from "./DailyDoseCard";
+import {relativeCurveAt} from "@/lib/pharma/curve-engine";
+import {DailyDoseCard,percent,quantity} from "./DailyDoseCard";
 import {lastEffectMinute} from "@/lib/engine/effect-window";
 import {fitTimes,type TimeRange} from "@/lib/engine/chart-navigation";
-import {activeDailyDoseIds,buildDailyTimeline,dailyEffectEnvelope,dailyEffectShape,dailyEffectValue,dailyPkShape,dailyPkSum,dailyPkValue,dailyRange,documentedEffectMarkers,hasEffectCurve,isCommunityEffectWindow,previousCivilDay,shiftCivilDay,timelineSamples,windowProfileValue,type DailyDose,type DailyTimelineSeries,type FixedTimelineReference} from "@/lib/engine/daily-timeline";
+import {buildDailyTimeline,dailyEffectEnvelope,dailyEffectShape,dailyEffectValue,dailyPkShape,dailyPkSum,dailyPkValue,dailyRange,documentedEffectMarkers,hasEffectCurve,isCommunityEffectWindow,previousCivilDay,shiftCivilDay,timelineSamples,windowProfileValue,type DailyDose,type DailyTimelineSeries,type FixedTimelineReference} from "@/lib/engine/daily-timeline";
 import {CLINICAL_ZONE,clinicalInput,parseClinicalInput} from "@/lib/engine/clinical-workbench";
 import {Button} from "@/components/ui/button";
 import {PlotSurface,TimeAxis,TimeControls,TimeMarker,clock,stamp} from "./TimeNavigation";
 
 export type TimelineObservation={id:string;at:number;label:string;detail:string;kind:string};
 type Mode="day"|"effects"|"pk"|"observations";
-type Props={observationAction?:(time:number,dose?:DailyDose)=>ReactNode;doseActions?:(dose:DailyDose)=>ReactNode;data:AppData;doses:DailyDose[];models:PdModel[];observations:TimelineObservation[];now:number;anchor:number;selectedTime:number|null;onSelectTime:(time:number|null)=>void;onGoToNow?:()=>void;colorFor:(id:string)=>string};
-type TimelineTrace={key:string;series:DailyTimelineSeries;color:string;label:string;kind:"effects"|"pk";minor:boolean;value:(time:number)=>number|null};
+type Props={treatmentTolerance?:(dose:DailyDose,cursor:number)=>string|undefined;compact?:boolean;observationAction?:(time:number,dose?:DailyDose)=>ReactNode;doseActions?:(dose:DailyDose)=>ReactNode;data:AppData;doses:DailyDose[];models:PdModel[];observations:TimelineObservation[];now:number;anchor:number;selectedTime:number|null;onSelectTime:(time:number|null)=>void;onGoToNow?:()=>void;colorFor:(id:string)=>string};
+type TimelineTrace={dose?:DailyDose;key:string;series:DailyTimelineSeries;color:string;label:string;kind:"effects"|"pk";minor:boolean;value:(time:number)=>number|null};
 const MIN=60000,H=60*MIN;
 const spanLabel=(span:number)=>Number((span/H).toFixed(1)).toLocaleString("pt-BR")+" h";
 function layerForSeries(series:DailyTimelineSeries,mode:Mode):Exclude<Mode,"day">{
@@ -45,7 +46,9 @@ function segments(times:number[],values:Array<number|null>,range:TimeRange,top:n
 }
 /** Shared daily view. Curve style distinguishes past trajectory from future projection,
  * while scientific provenance is always stated separately. Nothing here calibrates risk. */
-export function DailyTimeline({data,doses,models,observations,now,anchor,selectedTime,onSelectTime,onGoToNow,colorFor,doseActions,observationAction}:Props){
+export function DailyTimeline({treatmentTolerance,compact=false,data,doses,models,observations,now,anchor,selectedTime,onSelectTime,onGoToNow,colorFor,doseActions,observationAction}:Props){
+ const [showDetails,setShowDetails]=useState(false);
+ const summary=compact&&!showDetails;
  const id=useId().replace(/[^a-zA-Z0-9_-]/g,"");
  const [inspectedId,setInspectedId]=useState("");
  const inspectPanel=useRef<HTMLElement>(null);
@@ -65,7 +68,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
    if(fresh.length)setReferences(prior=>({...prior,...Object.fromEntries(fresh.map(s=>[s.key,{...s.reference!,label:s.reference!.amount+" "+s.reference!.unit+" · referência gráfica fixada nesta consulta"}]))}));
  },[series,references]);
  const hasEffects=series.some(s=>s.effects.some(e=>hasEffectCurve(e.window)));
- const mode=chosenMode??"day";
+ const mode=summary?"day":chosenMode??"day";
  const visible=useMemo(()=>series.filter(s=>!hidden.includes(s.key)),[series,hidden]);
  const cursor=hover??selectedTime??anchor;
  const inRange=(at:number)=>at>=range.start&&at<=range.end;
@@ -96,6 +99,22 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
  const traces=useMemo(()=>visible.flatMap<TimelineTrace>(s=>{
    const color=colorFor(s.substanceId);
    const layer=layerForSeries(s,mode),label=[s.name,s.formulation,s.route].filter(Boolean).join(" · ");
+   if(summary){
+     return s.doses.flatMap<TimelineTrace>(dose=>{
+       const effect=s.effects.find(e=>e.dose.id===dose.id);
+       const pk=s.pk.find(p=>p.dose.id===dose.id);
+       const base={dose,key:s.key+":"+dose.id,series:s,color,label:label+" · "+clock(Date.parse(dose.at)),minor:false};
+       if(effect&&hasEffectCurve(effect.window))return [{...base,kind:"effects",value:t=>dailyEffectShape(effect,t)}];
+       if(!pk)return [];
+       return [{...base,kind:"pk",value:t=>{
+         const minutes=(t-pk.at)/MIN;
+         if(minutes<0)return null;
+         const value=relativeCurveAt(pk.profile,minutes,1);
+         // Render the terminal tail until it rounds to zero on the daily percent scale.
+         return minutes>pkRiseEndMinutes(pk.profile)&&value<0.005?0:value;
+       }}];
+     });
+   }
    if(mode==="day"){
      if(layer==="effects")return s.effects.filter(e=>hasEffectCurve(e.window)).map(e=>({key:s.key+":"+e.dose.id,series:s,color,label:label+" · "+clock(e.at),kind:"effects" as const,minor:false,value:(t:number)=>dailyEffectShape(e,t)}));
      return s.pk.map(p=>({key:s.key+":"+p.dose.id,series:s,color,label:label+" · PK · "+clock(p.at),kind:"pk" as const,minor:false,value:(t:number)=>dailyPkShape(p,t)}));
@@ -109,14 +128,14 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
    if(layer!=="pk")return [];
    const aggregate=s.summed?[{key:s.key,series:s,color,label:label+" · PK",kind:"pk" as const,minor:false,value:(t:number)=>dailyPkSum(s,t)}]:[];
    return aggregate.concat(s.pk.filter(p=>!s.summed||individual||p.dose.id===inspectedId).map(p=>({key:s.key+":"+p.dose.id,series:s,color,label:label+" · PK · "+clock(p.at),kind:"pk" as const,minor:s.summed,value:(t:number)=>dailyPkValue(p,t)})));
- }),[visible,mode,individual,colorFor,inspectedId]);
- const previousTimes=useMemo(()=>compareYesterday&&normalization==="fixed"?times.map(previousCivilDay):[],[times,compareYesterday,normalization]);
+ }),[visible,mode,individual,colorFor,inspectedId,summary]);
+ const previousTimes=useMemo(()=>!summary&&compareYesterday&&normalization==="fixed"?times.map(previousCivilDay):[],[times,compareYesterday,normalization,summary]);
  const plotted=useMemo(()=>traces.map(trace=>{
    const values=times.map(trace.value);
    const maximum=Math.max(0,...values.filter((v):v is number=>v!==null));
    const firstRecorded=Date.parse(trace.series.doses[0].at);
    const previous=!trace.minor?previousTimes.map(at=>at===null||at<firstRecorded?null:trace.value(at)):[];
-   return {...trace,maximum,previous,values:trace.kind==="pk"&&normalization==="window"?values.map(v=>windowProfileValue(v,maximum)):values};
+   return {...trace,maximum,previous,values:mode!=="day"&&trace.kind==="pk"&&normalization==="window"?values.map(v=>windowProfileValue(v,maximum)):values};
  }),[traces,times,mode,normalization,previousTimes]);
  const gradientId=(key:string)=>id+"g"+plotted.findIndex(p=>p.key===key);
  const ymax=mode==="day"?1:Math.ceil(plotted.reduce((largest,p)=>[...p.values,...p.previous].reduce<number>((peak,value)=>value===null?peak:Math.max(peak,value),largest),1)*4)/4;
@@ -147,7 +166,27 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
  const goToNow=()=>{setInspectedId("");setHours(24);setHover(null);if(onGoToNow){setManual(null);onGoToNow();}else{setManual(dailyRange(now,24));onSelectTime(now);}};
  const revealLatest=()=>{if(!latestRecorded)return;setHidden(prior=>prior.filter(key=>key!==latestRecorded.series.key));setInspectedId(latestRecorded.dose.id);setManual(dailyRange(latestRecorded.at,hours));setHover(null);onSelectTime(latestRecorded.at);};
  const selectHours=(next:number)=>{setHours(next);setManual(mode==="day"?dailyRange(anchor,next):null);setRangeError("");setCustom(false);setHover(null);};
- const activeSeries=useMemo(()=>mode==="observations"?visible:visible.filter(s=>activeDailyDoseIds(s,cursor).length>0),[visible,mode,cursor]);
+ const activeSeries=visible;
+ const activeReadings=summary?traces.flatMap(trace=>{
+   const dose=trace.dose,value=trace.value(cursor);
+   if(!dose||Date.parse(dose.at)>cursor||value===null||value<=0)return [];
+   const next=trace.value(cursor+MIN/60);
+   const direction=value>=1?"Pico":next===null?"":next>value?"Subindo":next<value?"Descendo":"Platô";
+   return [{trace,dose,value,direction}];
+ }).sort((a,b)=>Date.parse(b.dose.at)-Date.parse(a.dose.at)):[];
+ function toleranceAt(series:DailyTimelineSeries,dose:DailyDose){
+   const context=data.logs.find(log=>log.id===dose.id)?.toleranceContext?.trim();
+   if(context)return context;
+   const latest=new Map<string,string>();
+   const records=(data.clinicalContext?.tolerances??[]).filter(r=>r.participant.kind==="substance"&&
+     (r.participant.value===series.substanceId||r.participant.value.toLowerCase()===series.name.toLowerCase())&&Date.parse(r.recordedAt)<=cursor)
+     .sort((a,b)=>Date.parse(b.recordedAt)-Date.parse(a.recordedAt));
+   for(const r of records){
+     const domain=r.effect||r.type;
+     if(!latest.has(domain))latest.set(domain,[domain,r.status].filter(Boolean).join(" · "));
+   }
+   return [treatmentTolerance?.(dose,cursor),...latest.values()].filter(Boolean).join(" / ")||"não registrada";
+ }
  const customApply=()=>{
    const startValue=parseClinicalInput(customStart),endValue=parseClinicalInput(customEnd),start=startValue===null?NaN:Date.parse(startValue),end=endValue===null?NaN:Date.parse(endValue);
    if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end-start<15*MIN){setRangeError("Informe início e fim válidos, com pelo menos 15 minutos.");return;}
@@ -162,11 +201,11 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
        </div>
        <div className="flex flex-wrap justify-end gap-1.5"><Button size="sm" variant="outline" onClick={()=>{setManual(null);setHours(24);setHover(null);onSelectTime(anchor);}}>Enquadrar dia</Button><Button size="sm" variant="outline" onClick={goToNow}>Agora {clock(now)}</Button></div>
      </div>
-     <div className="grid grid-cols-4 gap-1 rounded-xl bg-muted/60 p-1" aria-label="Camada da linha do tempo">
+     {!summary&&<div className="grid grid-cols-4 gap-1 rounded-xl bg-muted/60 p-1" aria-label="Camada da linha do tempo">
        {([["day","Dia"],["effects","Efeitos"],["pk","Exposição PK"],["observations","Observações"]] as const).map(([value,label])=><button type="button" key={value} aria-pressed={mode===value}
          className={"min-h-10 rounded-lg px-1 text-xs font-semibold transition sm:text-sm "+(mode===value?"bg-background text-foreground shadow-sm":"text-muted-foreground hover:text-foreground")}
          onClick={()=>{setChosenMode(value);setHover(null);}}>{label}</button>)}
-     </div>
+     </div>}
      <div className="flex flex-wrap items-center gap-1.5" aria-label="Janela diária">
        {[6,12,24,48,72].map(value=><button type="button" key={value} aria-pressed={!manual&&hours===value} onClick={()=>selectHours(value)}
          className={"min-h-8 rounded-lg border px-2.5 text-xs font-medium "+(hours===value?"border-primary/40 bg-primary/10 text-primary":"border-transparent text-muted-foreground hover:bg-muted")}>{value} h</button>)}
@@ -184,10 +223,12 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
        title={[s.name,s.formulation,s.route].filter(Boolean).join(" · ")}><span className="size-2.5 shrink-0 rounded-full" style={{background:colorFor(s.substanceId)}}/><span className="truncate">{s.name}</span><span className="rounded bg-muted px-1.5 text-[10px] text-muted-foreground">{s.route||"via não informada"} · {availabilityLabel(s,mode)}</span><span className="text-muted-foreground">{s.doses.filter(d=>inRange(Date.parse(d.at))).length}</span></button>)}</div>
      {hiddenCount>0&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-2.5 py-2 text-xs"><span>{hiddenCount} série(s) oculta(s) pela seleção.</span><button type="button" className="font-medium text-primary underline" onClick={()=>setHidden([])}>Mostrar todas as séries</button></div>}
      {latestRecorded&&!inRange(latestRecorded.at)&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs"><span>A última tomada está fora desta janela: {latestRecorded.series.name} · {stamp(latestRecorded.at)}.</span><button type="button" className="font-medium text-primary underline" onClick={revealLatest}>Ir à última tomada</button></div>}
+     {!summary&&<>
      {mode==="pk"&&!hasEffects&&<p className="text-xs text-muted-foreground">Mostrando PK estimada: as fases completas de efeitos ainda não estão disponíveis. As janelas clínicas documentadas estão na aba Efeitos.</p>}
      <p className="text-xs leading-relaxed text-muted-foreground">{mode==="day"?"Cada tomada tem seu próprio traçado de 0 a 100% do próprio pico de referência, sem soma de porcentagens. A legenda identifica apresentação, via e origem; a intensidade sentida vem dos check-ins.":mode==="effects"?"100% é o pico do traçado de uma tomada. A linha conjunta acompanha a maior altura entre as tomadas da série. A intensidade percebida exige um relato.":mode==="pk"?normalization==="fixed"?"Trajetórias PK estimadas. Referências fixas, hipóteses e tomadas permanecem identificadas; a escala pode ultrapassar 100%.":"Perfil de cada traço nesta janela: máximo = 100%, sem subtrair o mínimo. Amplitudes não são comparáveis entre dias.":"Observações no horário em que ocorreram. Relatos e medidas não ajustam automaticamente uma curva farmacológica."}</p>
      {(mode==="effects"||mode==="day")&&visible.some(s=>s.effects.some(e=>e.illustrative))&&<p className="rounded-lg border border-chart-2/40 bg-chart-2/5 p-2 text-xs">Inclui fases configuradas sem fonte ou desenhos ilustrativos. Confira a origem de cada série: a forma visual não estabelece duração ou intensidade clínica individual.</p>}
      {(mode==="effects"||mode==="day")&&visible.some(s=>s.effects.some(e=>isCommunityEffectWindow(e.window)))&&<p className="rounded-lg border bg-muted/25 p-2 text-xs">Referência comunitária: tempos editoriais, sem estimativa PK ou intensidade clínica. Confira a origem no cartão; fases pessoais completas têm prioridade.</p>}
+     </>}
    </header>
 
    {mode!=="observations"&&!studyReplacesEmpty&&<>
@@ -223,7 +264,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
      <div className="pointer-events-none absolute inset-y-0 left-12 right-5 sm:left-14 sm:right-7">
        {events.map(({dose,series:s,index})=><button key={dose.id} type="button" data-dose-marker={dose.id}
          aria-label={"Inspecionar "+s.name+" · "+stamp(Date.parse(dose.at))+" · "+quantity(dose)} aria-pressed={inspectedId===dose.id}
-         onClick={()=>inspect(dose)} className="pointer-events-auto absolute grid size-6 -translate-x-1/2 place-items-center rounded-full focus-visible:ring-2"
+         onClick={()=>{if(summary)setShowDetails(true);inspect(dose);}} className="pointer-events-auto absolute grid size-6 -translate-x-1/2 place-items-center rounded-full focus-visible:ring-2"
          style={{left:100*(Date.parse(dose.at)-range.start)/(range.end-range.start)+"%",bottom:13+(index%3)*6}}>
          <span className={"size-3 rounded-full border-2 border-background "+(inspectedId===dose.id?"ring-2 ring-foreground":"")} style={{background:colorFor(s.substanceId)}}/>
        </button>)}
@@ -232,7 +273,20 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
      <div className="flex flex-wrap justify-between gap-1 px-3 pb-2 pt-1 text-[10px] text-muted-foreground sm:px-5"><span>Curvas conjuntas · ● tomada registrada · linha contínua até agora</span><span>– – Projeção a partir das tomadas registradas</span></div>
    </>}
 
-   <div className="space-y-3 px-3 pb-4 sm:px-5">
+   {summary&&<section className="space-y-2 px-3 pb-3 sm:px-5" aria-label="Tomadas ativas">
+     <h3 className="text-sm font-semibold">Tomadas ativas · {stamp(cursor)}</h3>
+     <p className="text-xs text-muted-foreground">100% corresponde ao pico estimado de cada tomada.</p>
+     {activeReadings.length===0&&<p className="text-sm text-muted-foreground">Sem tomada com curva ativa neste horário.</p>}
+     {activeReadings.map(({trace,dose,value,direction})=><div key={dose.id} className="flex items-center justify-between gap-3 border-t py-2">
+       <div className="min-w-0"><strong className="text-sm" style={{color:trace.color}}>{trace.series.name}</strong> · {dose.is_dose_estimate?"≈ ":""}{quantity(dose)}
+         <p className="text-xs text-muted-foreground">{[stamp(Date.parse(dose.at)),dose.route,dose.formulation,trace.kind==="pk"?"PK":"Fases de efeito"].filter(Boolean).join(" · ")}</p>
+         <p className="text-xs">Tolerância · {toleranceAt(trace.series,dose)}</p>
+       </div>
+       <div className="shrink-0 text-right"><strong className="tabular-nums">{percent(value)}</strong><p className="text-xs">{direction}</p></div>
+     </div>)}
+   </section>}
+   {compact&&<Button className="mx-3 mb-3" size="sm" variant="outline" aria-expanded={showDetails} onClick={()=>setShowDetails(!showDetails)}>{showDetails?"Voltar ao resumo":"Detalhes do gráfico"}</Button>}
+   {!summary&&<div className="space-y-3 px-3 pb-4 sm:px-5">
      {mode!=="observations"&&(events.length>0||inspected)&&<label className="flex flex-wrap items-center gap-2 text-sm">Inspecionar tomada
        <select aria-label="Inspecionar tomada" value={inspected?.dose.id??""} onChange={e=>{const hit=events.find(x=>x.dose.id===e.target.value);if(hit)inspect(hit.dose);else setInspectedId("");}} className="max-w-full rounded border bg-background p-2">
          <option value="">Última tomada de cada série</option>{inspected&&!inRange(Date.parse(inspected.dose.at))&&<option value={inspectedId}>{stamp(Date.parse(inspected.dose.at))} · {inspected.series.name} · fora da janela</option>}{events.map(({dose,series:s})=><option key={dose.id} value={dose.id}>{stamp(Date.parse(dose.at))} · {s.name} · {quantity(dose)} · {dose.route} · {dose.formulation}</option>)}
@@ -335,6 +389,6 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
 
      {!!events.length&&<details className="rounded-xl border p-3 text-xs"><summary className="cursor-pointer font-medium">Tomadas na janela · {events.length}</summary><div className="mt-2 grid gap-1 sm:grid-cols-2">{[...events].sort((a,b)=>Date.parse(b.dose.at)-Date.parse(a.dose.at)).map(({dose,series:s})=><button type="button" key={dose.id} className="flex items-start gap-2 rounded-lg p-2 text-left hover:bg-muted" onClick={()=>inspect(dose)}><span className="mt-1 size-2 shrink-0 rounded-full" style={{background:colorFor(s.substanceId)}}/><span><strong>{clock(Date.parse(dose.at))} · {s.name}</strong><span className="block text-muted-foreground">{quantity(dose)} · {dose.route} · {dose.formulation}</span></span></button>)}</div></details>}
      <p className="text-[11px] leading-relaxed text-muted-foreground">Curvas são estimativas ou desenhos identificados, não medições plasmáticas. 100% não é limiar de segurança, eficácia ou saturação. Linhas futuras projetam apenas as tomadas já registradas; doses planejadas não são adicionadas aos registros reais.</p>
-   </div>
+   </div>}
  </section>;
 }

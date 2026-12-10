@@ -1,3 +1,5 @@
+import {useMedicationInventory} from "@/lib/db/medication-inventory";
+import {matchTreatmentExposure} from "@/lib/engine/treatment-exposure";
 import { ClinicalTemporalInsights } from "@/components/clinical/ClinicalTemporalInsights";
 import {MoodCheckinDialog} from "@/components/journal/MoodCheckinDialog";
 import { InteractionOverview } from "@/components/interactions/InteractionOverview";
@@ -54,6 +56,7 @@ const fmtDateTime = (iso: string | null | undefined) => iso
 
 export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } = {}) {
   const { ws, accountWs, patient, data, isLoading } = useApp();
+  const inventory=useMedicationInventory(patient?.id??"");
   const [allDoses,setAllDoses]=useState(true);
   const [advanced,setAdvanced]=useState(false);
   const [overlay,setOverlay]=useState(false);
@@ -345,7 +348,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
   );
   return (
     <div>
-      <PageHeader eyebrow="Tempo, exposição e resposta" title="Curvas do dia" description="Efeitos, exposição PK e observações em uma linha do tempo. Escolha as séries e explore qualquer horário." />
+      <h1 className="mb-3 text-xl font-semibold">Curvas do dia</h1>
       {(!simpleLanding || advanced) && <Disclaimer>Curvas PK são exposições relativas modeladas, não concentrações plasmáticas individuais. Efeitos clínicos (PD) têm cronologia própria. Doses repetidas são mostradas individualmente; soma PK somente se modelo, proporcionalidade e superposição estiverem documentados. Continuidade PD não equivale a soma de respostas nem permite inferir segurança.</Disclaimer>}
 
 
@@ -359,7 +362,16 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
           <Button aria-pressed={allDoses} variant={allDoses?"default":"outline"} onClick={()=>setAllDoses(true)}>Linha do tempo conjunta</Button>
           <Button aria-pressed={!allDoses} variant={!allDoses?"default":"outline"} onClick={()=>setAllDoses(false)}>Por tomada</Button>
         </div>}
-        {!advanced && allDoses && <DailyTimeline key={patient?.id??"account"} data={data} doses={sourceDoses} models={dailyModels} observations={timelineObservations}
+        {!advanced && allDoses && <DailyTimeline compact treatmentTolerance={(dose,cursor)=>{
+          if(!patient||!inventory.data)return;
+          const medications=inventory.data.medications;
+          const match=matchTreatmentExposure(dose,medications,{patientId:patient.id,formulations:ws.formulations});
+          const med=medications.find(row=>row.id===match.medicationId);
+          if(!med||match.status!=="matched")return;
+          const review=med.regimen?.reviews?.filter(r=>Date.parse(r.at)<=cursor)
+            .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))[0];
+          return review?.level??(Date.parse(med.updated_at)<=cursor?med.regimen?.tolerance:undefined);
+        }} key={patient?.id??"account"} data={data} doses={sourceDoses} models={dailyModels} observations={timelineObservations}
           observationAction={patient?(time,dose)=><MoodCheckinDialog patientId={patient.id} initialAt={time} initialMode="livre"
             initialPurpose={dose?"Pós-dose":"Rápido"} initialScale="100" relatedDoseIds={dose?[dose.id]:[]}
             trigger={<Button size="sm" variant="outline">Registrar o que senti neste horário</Button>}/>:undefined}
@@ -383,8 +395,7 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
             color:colorBySubstance(keyOf(d)),profile:doseCurves.get(d.id)?.profile??approximations.find(a=>a.id===d.id)?.est.profile??null,
             windows:log&&sub?effectWindows(log,sub,doseEffects.filter(m=>m.doseId===d.id)):[]};
         })}/>}
-        {!advanced && <ClinicalTemporalInsights doses={sourceDoses} referenceTime={cursorMs} observedUntil={now} observations={timelineObservations} lookbackHours={72} compact/>}
-        {!advanced && <InteractionOverview result={assessment} patientId={patient?.id} assessments={ws.assessments} rules={ws.rules}/>}
+        {!advanced && <details className="mb-3 rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Interações no horário selecionado</summary><InteractionOverview result={assessment} patientId={patient?.id} assessments={ws.assessments} rules={ws.rules} currentOnly/></details>}
         <Button variant="outline" aria-expanded={advanced} onClick={()=>{if(advanced)setMode("pk");setAdvanced(!advanced);}}>{advanced?"Voltar à visão geral":"Abrir análise avançada"}</Button>
       </>}
       {(!simpleLanding||advanced) && <>
