@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConfirmButton, Disclaimer, EmptyState, LoadingBlock, PageHeader, Section, SeverityBadge } from "@/components/kit";
 import { RowDialog } from "@/components/forms";
 import { RULE_SPECS } from "@/components/interactions/rule-specs";
+import { InteractionOverview } from "@/components/interactions/InteractionOverview";
 import { AssessmentView } from "@/components/interactions/AssessmentView";
 import { ToleranceAlertsPanel } from "@/components/patients/ToleranceAlertsPanel";
 import { useApp } from "@/lib/db/use-app";
@@ -38,8 +39,9 @@ function InteractionsPage() {
     <div>
       <PageHeader eyebrow="Motor contextual" title="Interações" description="Avalie combinações reais ou hipotéticas considerando horários, exposição residual, efeitos 0–100, tolerância, perfil clínico, sinais vitais e sintomas." />
       <Disclaimer>Ferramenta informativa de documentação e pesquisa — não prescreve nem substitui avaliação profissional. A gravidade só é atribuída a partir de regras com evidência cadastrada.</Disclaimer>
-      <Tabs defaultValue="regras" className="mt-4">
-        <TabsList className="mb-4 flex h-auto flex-wrap"><TabsTrigger value="curvas">Gráfico de doses</TabsTrigger><TabsTrigger value="avaliar">Avaliar combinação</TabsTrigger><TabsTrigger value="regras">Catálogo ({ws.rules.filter(r=>!r.archived).length})</TabsTrigger><TabsTrigger value="salvas">Avaliações salvas ({ws.assessments.length})</TabsTrigger></TabsList>
+      <Tabs defaultValue="momento" className="mt-4">
+        <TabsList className="mb-4 flex h-auto flex-wrap"><TabsTrigger value="momento">Interações no momento</TabsTrigger><TabsTrigger value="curvas">Gráfico de doses</TabsTrigger><TabsTrigger value="avaliar">Avaliar combinação</TabsTrigger><TabsTrigger value="regras">Catálogo ({ws.rules.filter(r=>!r.archived).length})</TabsTrigger><TabsTrigger value="salvas">Avaliações salvas ({ws.assessments.length})</TabsTrigger></TabsList>
+        <TabsContent value="momento"><PatientAnalysisGate area="Interações no momento"><MomentInteractions /></PatientAnalysisGate></TabsContent>
         <TabsContent value="curvas"><PatientAnalysisGate area="Gráficos"><CurvesPage/></PatientAnalysisGate></TabsContent>
         <TabsContent value="avaliar"><PatientAnalysisGate area="Avaliar combinação"><Assess ws={ws} /></PatientAnalysisGate></TabsContent>
         <TabsContent value="regras"><Rules ws={ws} /></TabsContent>
@@ -47,6 +49,47 @@ function InteractionsPage() {
       </Tabs>
     </div>
   );
+}
+
+function MomentInteractions() {
+  const { ws, data, patient } = useApp();
+  const [liveTime, setLiveTime] = useState(() => Date.now());
+  const [fixedTime, setFixedTime] = useState<number | null>(null);
+  const [hours, setHours] = useState(24);
+  useEffect(() => {
+    if (fixedTime !== null) return;
+    setLiveTime(Date.now());
+    const timer = window.setInterval(() => setLiveTime(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, [fixedTime]);
+  const instant = fixedTime ?? liveTime;
+  const result = useMemo(() => {
+    const substances = new Map(data.substances.map(s => [s.id, s]));
+    const doseIds = data.logs.filter(log => {
+      const at = Date.parse(log.at);
+      if (log.demo || !Number.isFinite(at) || at > instant) return false;
+      if (at >= instant - hours * 3600000) return true;
+      const state = exposureVisibility(log, substances.get(log.substanceId ?? ""), instant).state;
+      return state === "current" || state === "residual";
+    }).map(log => log.id);
+    return assessCombination(ws, data, { doseIds, referenceTime: instant });
+  }, [ws, data, instant, hours]);
+  return <>
+    <div className="flex flex-wrap items-end gap-2">
+      <label className="text-xs">Instante de leitura<Input type="datetime-local" value={toLocalInput(new Date(instant).toISOString())} onChange={e => {
+        if (e.target.value) {
+          const value = Date.parse(fromLocalInput(e.target.value));
+          if (Number.isFinite(value)) setFixedTime(value);
+        }
+      }}/></label>
+      <Button variant="outline" onClick={() => setFixedTime(instant - 30 * 60000)}>−30 min</Button>
+      <Button variant="outline" onClick={() => setFixedTime(instant + 30 * 60000)}>+30 min</Button>
+      <Button variant={fixedTime === null ? "default" : "outline"} onClick={() => {setLiveTime(Date.now()); setFixedTime(null);}}>Agora</Button>
+      <label className="text-xs">Histórico de tomadas<select className="block h-9 rounded border bg-card px-2" value={hours} onChange={e => setHours(Number(e.target.value))}>{[6,12,24,48,72].map(h => <option key={h} value={h}>{h} h</option>)}</select></label>
+    </div>
+    <p className="mt-2 text-xs text-muted-foreground">{result.participants.length} tomadas consideradas. Inclui tomadas anteriores ao período quando o modelo ainda indica exposição atual ou residual.</p>
+    <InteractionOverview result={result} patientId={patient?.id} assessments={ws.assessments} rules={ws.rules}/>
+  </>;
 }
 
 function Assess({ ws }: { ws: Workspace }) {
