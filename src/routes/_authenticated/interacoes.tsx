@@ -32,14 +32,14 @@ export const Route = createFileRoute("/_authenticated/interacoes")({
 
 
 function InteractionsPage() {
-  const { ws, isLoading, error, refetch } = useApp();
+  const { ws, patient, isLoading, error, refetch } = useApp();
   if (error) return <div role="alert">{error.message} <Button onClick={()=>void refetch()}>Tentar novamente</Button></div>;
   if (isLoading) return <LoadingBlock />;
   return (
     <div>
       <PageHeader eyebrow="Motor contextual" title="Interações" description="Avalie combinações reais ou hipotéticas considerando horários, exposição residual, efeitos 0–100, tolerância, perfil clínico, sinais vitais e sintomas." />
       <Disclaimer>Ferramenta informativa de documentação e pesquisa — não prescreve nem substitui avaliação profissional. A gravidade só é atribuída a partir de regras com evidência cadastrada.</Disclaimer>
-      <Tabs defaultValue="momento" className="mt-4">
+      <Tabs defaultValue={patient ? "momento" : "regras"} className="mt-4">
         <TabsList className="mb-4 flex h-auto flex-wrap"><TabsTrigger value="momento">Interações no momento</TabsTrigger><TabsTrigger value="curvas">Gráfico de doses</TabsTrigger><TabsTrigger value="avaliar">Avaliar combinação</TabsTrigger><TabsTrigger value="regras">Catálogo ({ws.rules.filter(r=>!r.archived).length})</TabsTrigger><TabsTrigger value="salvas">Avaliações salvas ({ws.assessments.length})</TabsTrigger></TabsList>
         <TabsContent value="momento"><PatientAnalysisGate area="Interações no momento"><MomentInteractions /></PatientAnalysisGate></TabsContent>
         <TabsContent value="curvas"><PatientAnalysisGate area="Gráficos"><CurvesPage/></PatientAnalysisGate></TabsContent>
