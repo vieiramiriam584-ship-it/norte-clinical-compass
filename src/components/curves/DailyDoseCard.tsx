@@ -26,8 +26,8 @@ export function DailyDoseCard({series:s,substance,layer,color,cursor,inspectedId
   const rows=useMemo(()=>layer==="observations"?[]:readDailyDoses(s,cursor,layer),[s,cursor,layer]);
   const started=rows.filter(row=>row.minutes>=0);
   const contributing=started.filter(row=>layer!=="observations"&&dailyDoseActive(s,row.dose.id,cursor,layer));
-  const selected=contributing.find(row=>row.dose.id===inspectedId);
-  const row=selected??contributing[0];
+  const selected=rows.find(row=>row.dose.id===inspectedId);
+  const row=selected??started[0];
   const effect=row?.window;
   const community=isCommunityEffectWindow(effect);
   const partialEffect=!!effect&&!hasEffectCurve(effect);
@@ -70,7 +70,7 @@ export function DailyDoseCard({series:s,substance,layer,color,cursor,inspectedId
         {layer==="pk"&&effect&&<button type="button" className="text-primary underline" onClick={()=>onLayer("effects")}>{partialEffect?"Ver tempos documentados":"Ver curva de efeitos"}</button>}
         {layer==="effects"&&hasPk&&<button type="button" className="text-primary underline" onClick={()=>onLayer("pk")}>Ver exposição PK</button>}
       </div>}
-      {!simple&&known.length>0&&(contributing.length>1||layer==="pk")&&<div className="border-l-2 border-muted-foreground/30 pl-2 text-xs" aria-label="Leitura conjunta do gráfico">
+      {!simple&&known.length>0&&(started.length>1||layer==="pk")&&<div className="border-l-2 border-muted-foreground/30 pl-2 text-xs" aria-label="Leitura conjunta do gráfico">
         <span className="font-medium">{seriesLabel}</span>
         <p><strong className="tabular-nums">{percent(chartValue)}</strong> · {layer==="effects"&&strongest?"tomada de "+stamp(strongest.at):
           windowScale?"% do máximo nesta janela":s.reference?"referência gráfica de "+s.reference.amount+" "+s.reference.unit:"pico próprio de cada traçado"}</p>
