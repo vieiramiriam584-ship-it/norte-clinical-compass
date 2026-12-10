@@ -76,7 +76,7 @@ export function buildClinicalKnowledgePlan(ws: KnowledgeWorkspace): ClinicalKnow
   return { version: CLINICAL_KNOWLEDGE_VERSION, substances, rules };
 }
 
-const asJson = (value: unknown): Json => value as Json;
+const asJson = (value: object): NonNullable<Json> => value as NonNullable<Json>;
 export function qualitativeProfilePatch(row: SubstanceRow, monograph: CuratedMonograph, appliedAt: string): Update<"substances"> {
   if (hasQualitativeEffects(row.pd_profile)) return {};
   return {
