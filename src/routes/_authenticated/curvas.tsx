@@ -1,3 +1,5 @@
+import {useMedicationInventory} from "@/lib/db/medication-inventory";
+import {matchTreatmentExposure} from "@/lib/engine/treatment-exposure";
 import { ClinicalTemporalInsights } from "@/components/clinical/ClinicalTemporalInsights";
 import {MoodCheckinDialog} from "@/components/journal/MoodCheckinDialog";
 import { InteractionOverview } from "@/components/interactions/InteractionOverview";
@@ -54,6 +56,7 @@ const fmtDateTime = (iso: string | null | undefined) => iso
 
 export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } = {}) {
   const { ws, accountWs, patient, data, isLoading } = useApp();
+  const inventory=useMedicationInventory(patient?.id??"");
   const [allDoses,setAllDoses]=useState(true);
   const [advanced,setAdvanced]=useState(false);
   const [overlay,setOverlay]=useState(false);
@@ -359,7 +362,16 @@ export function CurvesPage({ simpleLanding=false }: { simpleLanding?:boolean } =
           <Button aria-pressed={allDoses} variant={allDoses?"default":"outline"} onClick={()=>setAllDoses(true)}>Linha do tempo conjunta</Button>
           <Button aria-pressed={!allDoses} variant={!allDoses?"default":"outline"} onClick={()=>setAllDoses(false)}>Por tomada</Button>
         </div>}
-        {!advanced && allDoses && <DailyTimeline compact key={patient?.id??"account"} data={data} doses={sourceDoses} models={dailyModels} observations={timelineObservations}
+        {!advanced && allDoses && <DailyTimeline compact treatmentTolerance={(dose,cursor)=>{
+          if(!patient||!inventory.data)return;
+          const medications=inventory.data.medications;
+          const match=matchTreatmentExposure(dose,medications,{patientId:patient.id,formulations:ws.formulations});
+          const med=medications.find(row=>row.id===match.medicationId);
+          if(!med||match.status!=="matched")return;
+          const review=med.regimen?.reviews?.filter(r=>Date.parse(r.at)<=cursor)
+            .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))[0];
+          return review?.level??(Date.parse(med.updated_at)<=cursor?med.regimen?.tolerance:undefined);
+        }} key={patient?.id??"account"} data={data} doses={sourceDoses} models={dailyModels} observations={timelineObservations}
           observationAction={patient?(time,dose)=><MoodCheckinDialog patientId={patient.id} initialAt={time} initialMode="livre"
             initialPurpose={dose?"Pós-dose":"Rápido"} initialScale="100" relatedDoseIds={dose?[dose.id]:[]}
             trigger={<Button size="sm" variant="outline">Registrar o que senti neste horário</Button>}/>:undefined}
