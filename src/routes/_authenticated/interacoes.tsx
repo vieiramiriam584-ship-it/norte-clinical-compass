@@ -37,12 +37,11 @@ function InteractionsPage() {
   if (isLoading) return <LoadingBlock />;
   return (
     <div>
-      <PageHeader eyebrow="Motor contextual" title="Interações" description="Avalie combinações reais ou hipotéticas considerando horários, exposição residual, efeitos 0–100, tolerância, perfil clínico, sinais vitais e sintomas." />
-      <Disclaimer>Ferramenta informativa de documentação e pesquisa — não prescreve nem substitui avaliação profissional. A gravidade só é atribuída a partir de regras com evidência cadastrada.</Disclaimer>
-      <Tabs defaultValue={patient ? "momento" : "regras"} className="mt-4">
-        <TabsList className="mb-4 flex h-auto flex-wrap"><TabsTrigger value="momento">Interações no momento</TabsTrigger><TabsTrigger value="curvas">Gráfico de doses</TabsTrigger><TabsTrigger value="avaliar">Avaliar combinação</TabsTrigger><TabsTrigger value="regras">Catálogo ({ws.rules.filter(r=>!r.archived).length})</TabsTrigger><TabsTrigger value="salvas">Avaliações salvas ({ws.assessments.length})</TabsTrigger></TabsList>
+      <h1 className="text-xl font-semibold">Curvas e interações</h1>
+      <Tabs defaultValue={patient ? "curvas" : "regras"} className="mt-4">
+        <TabsList className="mb-4 flex h-auto flex-wrap"><TabsTrigger value="curvas">Gráfico</TabsTrigger><TabsTrigger value="momento">Interações no momento</TabsTrigger><TabsTrigger value="avaliar">Avaliar combinação</TabsTrigger><TabsTrigger value="regras">Catálogo ({ws.rules.filter(r=>!r.archived).length})</TabsTrigger><TabsTrigger value="salvas">Avaliações salvas ({ws.assessments.length})</TabsTrigger></TabsList>
         <TabsContent value="momento"><PatientAnalysisGate area="Interações no momento"><MomentInteractions /></PatientAnalysisGate></TabsContent>
-        <TabsContent value="curvas"><PatientAnalysisGate area="Gráficos"><CurvesPage/></PatientAnalysisGate></TabsContent>
+        <TabsContent value="curvas"><PatientAnalysisGate area="Gráficos"><CurvesPage simpleLanding/></PatientAnalysisGate></TabsContent>
         <TabsContent value="avaliar"><PatientAnalysisGate area="Avaliar combinação"><Assess ws={ws} /></PatientAnalysisGate></TabsContent>
         <TabsContent value="regras"><Rules ws={ws} /></TabsContent>
         <TabsContent value="salvas"><Saved ws={ws} /></TabsContent>
