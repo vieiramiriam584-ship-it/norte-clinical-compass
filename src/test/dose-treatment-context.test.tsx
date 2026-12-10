@@ -178,7 +178,8 @@ describe("contexto de tratamento na exposição",()=>{
   it("corrige a via real preservando apresentação e identidade do snapshot histórico",async()=>{
     const snapshot={id:"form",label:"Comprimido XR",route:"Oral",version_at:revision,product_spec:null};
     const original={...preset,id:"existing",updated_at:revision,formulation_id:"form",formulation:"Comprimido XR",product_snapshot:snapshot} as DoseRow;
-    const workspace={...ws,formulations:[{id:"form",substance_id:"s",label:"Comprimido XR",route:"Oral",release_type:"XR",product_spec:null}]} as Workspace;
+    const formulation=methylWorkspace("XR").formulations[0]!;
+    const workspace: Workspace={...ws,formulations:[{...formulation,id:"form",substance_id:"s",label:"Comprimido XR"}]};
     render(<DoseDialog ws={workspace} dose={original} trigger={<button>Editar exposição</button>}/>);
     fireEvent.click(screen.getByRole("button",{name:"Editar exposição"}));
     expect(screen.getByLabelText("Substância da exposição")).toBeDisabled();
