@@ -15,7 +15,7 @@ import {PlotSurface,TimeAxis,TimeControls,TimeMarker,clock,stamp} from "./TimeNa
 
 export type TimelineObservation={id:string;at:number;label:string;detail:string;kind:string};
 type Mode="day"|"effects"|"pk"|"observations";
-type Props={compact?:boolean;observationAction?:(time:number,dose?:DailyDose)=>ReactNode;doseActions?:(dose:DailyDose)=>ReactNode;data:AppData;doses:DailyDose[];models:PdModel[];observations:TimelineObservation[];now:number;anchor:number;selectedTime:number|null;onSelectTime:(time:number|null)=>void;onGoToNow?:()=>void;colorFor:(id:string)=>string};
+type Props={treatmentTolerance?:(dose:DailyDose,cursor:number)=>string|undefined;compact?:boolean;observationAction?:(time:number,dose?:DailyDose)=>ReactNode;doseActions?:(dose:DailyDose)=>ReactNode;data:AppData;doses:DailyDose[];models:PdModel[];observations:TimelineObservation[];now:number;anchor:number;selectedTime:number|null;onSelectTime:(time:number|null)=>void;onGoToNow?:()=>void;colorFor:(id:string)=>string};
 type TimelineTrace={dose?:DailyDose;key:string;series:DailyTimelineSeries;color:string;label:string;kind:"effects"|"pk";minor:boolean;value:(time:number)=>number|null};
 const MIN=60000,H=60*MIN;
 const spanLabel=(span:number)=>Number((span/H).toFixed(1)).toLocaleString("pt-BR")+" h";
@@ -46,7 +46,7 @@ function segments(times:number[],values:Array<number|null>,range:TimeRange,top:n
 }
 /** Shared daily view. Curve style distinguishes past trajectory from future projection,
  * while scientific provenance is always stated separately. Nothing here calibrates risk. */
-export function DailyTimeline({compact=false,data,doses,models,observations,now,anchor,selectedTime,onSelectTime,onGoToNow,colorFor,doseActions,observationAction}:Props){
+export function DailyTimeline({treatmentTolerance,compact=false,data,doses,models,observations,now,anchor,selectedTime,onSelectTime,onGoToNow,colorFor,doseActions,observationAction}:Props){
  const [showDetails,setShowDetails]=useState(false);
  const summary=compact&&!showDetails;
  const id=useId().replace(/[^a-zA-Z0-9_-]/g,"");
@@ -185,7 +185,7 @@ export function DailyTimeline({compact=false,data,doses,models,observations,now,
      const domain=r.effect||r.type;
      if(!latest.has(domain))latest.set(domain,[domain,r.status].filter(Boolean).join(" · "));
    }
-   return [...latest.values()].join(" / ")||"não registrada";
+   return [treatmentTolerance?.(dose,cursor),...latest.values()].filter(Boolean).join(" / ")||"não registrada";
  }
  const customApply=()=>{
    const startValue=parseClinicalInput(customStart),endValue=parseClinicalInput(customEnd),start=startValue===null?NaN:Date.parse(startValue),end=endValue===null?NaN:Date.parse(endValue);
