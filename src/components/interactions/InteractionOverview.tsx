@@ -12,17 +12,19 @@ import {ConfirmedInterpretation,PairReview} from "./PairReview";
 function atInstant(value:boolean|null){
   return value===true?"Sobreposição estimada":value===false?"Fora das janelas de sobreposição estimáveis":"Indeterminada neste horário";
 }
-export function InteractionOverview({result,patientId,assessments,rules=[]}:{result:AssessmentResult;patientId?:string;assessments:AssessmentRow[];rules?:RuleRow[]}) {
+export function InteractionOverview({result,patientId,assessments,rules=[],currentOnly=false}:{result:AssessmentResult;patientId?:string;assessments:AssessmentRow[];rules?:RuleRow[];currentOnly?:boolean}) {
   const [editingPair,setEditingPair]=useState("");
   const rank=(p:AssessmentResult["pairs"][number])=>Math.max(0,...p.rules.map(r=>severityRank(r.severity)));
-  const ordered=[...result.pairs].sort((a,b)=>rank(b)-rank(a)||b.rules.length-a.rules.length);
+  const visiblePairs=currentOnly?result.pairs.filter(pair=>pair.effectTemporal.activeAtReference===true):result.pairs;
+  const ordered=[...visiblePairs].sort((a,b)=>rank(b)-rank(a)||b.rules.length-a.rules.length);
   const history=assessments.filter(a=>{const snap=a.snapshot;return !!patientId && snap && typeof snap==="object" && !Array.isArray(snap) && snap.patient_id===patientId && typeof snap.review_pair==="string";})
     .sort((a,b)=>b.created_at.localeCompare(a.created_at));
   return <section className="my-4 space-y-3 rounded-xl border bg-card p-4 sm:p-6">
     <h2 className="text-xl font-semibold">Interações identificadas</h2>
     <p className="text-xs text-muted-foreground">Análise automática das tomadas registradas até {fmtDateTime(new Date(result.referenceTime).toISOString())}.</p>
     {result.emergency.map(message=><p key={message} className="rounded border border-destructive p-2">{message}</p>)}
-    {!ordered.length&&<p className="text-sm">Ainda não há duas substâncias identificadas para comparar neste horário.</p>}
+    {!ordered.length&&<p className="text-sm">{currentOnly?"Nenhum par com janelas de efeito sobrepostas neste instante. Pares encerrados permanecem no histórico e na análise avançada.":"Ainda não há duas substâncias identificadas para comparar neste horário."}</p>}
+    {currentOnly&&result.pairs.length>ordered.length&&<p className="text-xs text-muted-foreground">{result.pairs.length-ordered.length} par(es) sem sobreposição de efeito neste instante foram retirados do quadro atual.</p>}
     {ordered.map(pair=><article key={pair.canonicalKey} className="rounded-lg border p-3 text-sm">
       <strong>{pair.labelA} + {pair.labelB}</strong>{patientId && <ConfirmedInterpretation patientId={patientId} assessments={assessments} findingKey={pair.canonicalKey} exposures={[...pair.exposuresA,...pair.exposuresB]}/>}<PairStudy a={pair.labelA} b={pair.labelB}/>
       {pair.rules.map(rule=>{
@@ -41,6 +43,9 @@ export function InteractionOverview({result,patientId,assessments,rules=[]}:{res
         </div>;
       })}
       {!pair.rules.length&&<p className="my-2">{[...pair.mechanisms,...pair.additive,...pair.opposing].join(" · ")||"A base ainda não contém uma regra aplicável a estas duas fichas."}</p>}
+      <details className="my-2 text-xs"><summary className="cursor-pointer font-medium">Tomadas consideradas ({pair.exposuresA.length+pair.exposuresB.length})</summary>
+        <ul className="mt-2 space-y-1">{result.participants.filter(part=>pair.exposuresA.includes(part.key)||pair.exposuresB.includes(part.key)).map(part=><li key={part.key}>{fmtDateTime(part.log.at)} · {part.substance.name} · {part.doseText} · {part.log.route||"via não informada"} · {part.log.formulation||"formulação não informada"}</li>)}</ul>
+      </details>
       <div className="my-2 rounded-lg bg-muted/35 p-2 text-xs" aria-label="Sobreposição no horário de leitura">
         <strong>Sobreposição às {new Date(result.referenceTime).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"})}</strong>
         <p>Exposição PK · {atInstant(pair.temporal.activeAtReference)}</p><p>Janelas de efeito · {atInstant(pair.effectTemporal.activeAtReference)}</p>
@@ -54,8 +59,8 @@ export function InteractionOverview({result,patientId,assessments,rules=[]}:{res
       <button className="mt-2 text-xs font-medium text-primary underline" type="button" aria-expanded={editingPair===pair.canonicalKey} onClick={()=>setEditingPair(editingPair===pair.canonicalKey?"":pair.canonicalKey)}>Revisar regra geral deste par</button>
       {editingPair===pair.canonicalKey&&<ClinicalWorkspaceEditor key={pair.canonicalKey} pair={pair}/>}
     </article>)}
-    {result.groups.map(group=><p key={group.label} className="text-sm"><strong>{group.label}</strong> · {group.statement}</p>)}
-    {result.repeated.length>0&&<details><summary>Sobreposição de tomadas do mesmo medicamento ({result.repeated.length})</summary>{result.repeated.map(r=><p key={r.substanceId} className="my-1 text-sm">{r.statement}</p>)}</details>}
+    {!currentOnly&&result.groups.map(group=><p key={group.label} className="text-sm"><strong>{group.label}</strong> · {group.statement}</p>)}
+    {!currentOnly&&result.repeated.length>0&&<details><summary>Sobreposição de tomadas do mesmo medicamento ({result.repeated.length})</summary>{result.repeated.map(r=><p key={r.substanceId} className="my-1 text-sm">{r.statement}</p>)}</details>}
     <details className="border-t pt-2"><summary>Minhas revisões no prontuário ({history.length})</summary>
       {history.map(a=><p key={a.id} className="my-2 text-sm"><strong>{a.title}</strong> · {fmtDateTime(a.reference_time??a.created_at)}<br/>{a.note}</p>)}
       {!history.length&&<p className="text-sm">Nenhuma revisão salva.</p>}</details>

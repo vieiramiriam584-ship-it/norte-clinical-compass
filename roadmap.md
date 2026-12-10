@@ -1,5 +1,13 @@
 # Norte Clinical Sync — reconstrução
 
+## Coerência do registro diário — 10/12/2026
+- [x] Auditar branch, commits, PR #59 e módulos existentes; PR não encontrada no repositório informado.
+- [ ] Reutilizar o gráfico diário: uma curva normalizada por tomada, enquadramento do dia, marcadores selecionáveis e cartões apenas na janela ativa.
+- [ ] Sincronizar instante, cartões e pares; separar redoses, vias, formulações e análise residual avançada.
+- [ ] Revisar Dashboard, reconciliação de prescrições, sequência/selos e atualização imediata pela mesma identidade.
+- [ ] Acrescentar regressões fictícias, executar tipos/testes/build e validar no navegador em celular/desktop e temas.
+- [ ] Publicar somente após validação; conferir URL e versão entregue, sem migração nem escrita em registros reais.
+
 ## Formulações, doses e PK/PD — 20/11/2026
 - [x] Auditoria de catálogo, esquema real, defaults e consumidores (registro em docs).
 - [ ] Editor de produtos e doses documentais com proveniência, concorrência e legado preservado.

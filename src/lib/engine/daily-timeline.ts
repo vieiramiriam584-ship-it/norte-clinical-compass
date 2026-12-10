@@ -4,7 +4,7 @@ import type {DoseRow} from "@/lib/db/workspace";
 import {canonicalExposureRoute} from "@/lib/pharma/dose-selection";
 import {estimateCurve,matchVisualCurveProfile,parseDoseNumber,relativeCurveAt} from "@/lib/pharma/curve-engine";
 import {convertProductDose,productSpecOf} from "@/lib/pharma/product-spec";
-import {modeledPeakMinutes} from "@/lib/pharma/pk-models";
+import {modeledPeakMinutes,pkRiseEndMinutes} from "@/lib/pharma/pk-models";
 import {curveUnavailableReason,sampleTimes,type PdModel} from "./curves";
 import {effectHeight,effectPhase,effectWindows,lastEffectMinute,type EffectWindow} from "./effect-window";
 import {schematicHeight} from "./effect-schematic";
@@ -167,6 +167,13 @@ export function buildDailyTimeline(data:AppData,rows:readonly DailyDose[],pd:rea
 }
 
 export function dailyPkValue(trace:DailyPkTrace,t:number){return relativeCurveAt(trace.profile,(t-trace.at)/MIN,trace.amplitude);}
+/** Visão diária simples: cada administração usa exclusivamente o próprio pico (100%).
+ * A cauda farmacocinética longa e qualquer soma permanecem na análise avançada. */
+export function dailyPkShape(trace:DailyPkTrace,t:number):number|null{
+ const minutes=(t-trace.at)/MIN;
+ if(minutes<0||minutes>pkRiseEndMinutes(trace.profile))return null;
+ return relativeCurveAt(trace.profile,minutes,1);
+}
 export function dailyPkSum(series:DailyTimelineSeries,t:number):number|null{
  if(!series.pk.length||(!series.summed&&series.pk.length!==1))return null;
  return series.pk.reduce((sum,p)=>sum+dailyPkValue(p,t),0);
@@ -187,6 +194,34 @@ export function dailyEffectValue(trace:DailyEffectTrace,t:number):number|null{
 export function dailyEffectEnvelope(series:DailyTimelineSeries,t:number):number|null{
  const values=series.effects.map(e=>dailyEffectValue(e,t)).filter((v):v is number=>v!==null);
  return values.length?Math.max(...values):null;
+}
+export function dailyEffectShape(trace:DailyEffectTrace,t:number):number|null{
+ const value=dailyEffectValue(trace,t),window=trace.window;
+ if(value===null||!window)return null;
+ const peak=window.schematic?Math.max(0,...window.schematic.points.map(point=>point[1])):1;
+ return peak>0?value/peak:null;
+}
+/** Um evento sem cronologia continua no histórico, mas não é apresentado como ativo. */
+export function dailyDoseActive(series:DailyTimelineSeries,doseId:string,time:number,layer:"effects"|"pk"):boolean{
+ if(layer==="pk"){
+   const trace=series.pk.find(item=>item.dose.id===doseId);
+   return Boolean(trace&&(dailyPkShape(trace,time)??0)>0);
+ }
+ const trace=series.effects.find(item=>item.dose.id===doseId),window=trace?.window;
+ if(!trace||!window)return false;
+ const minutes=(time-trace.at)/MIN;
+ if(hasEffectCurve(window)){
+   const start=window.schematic?.points[0]?.[0]??window.onset;
+   return minutes>=start&&minutes<=lastEffectMinute(window)&&(dailyEffectShape(trace,time)??0)>0;
+ }
+ // Faixas documentais parciais podem contextualizar o instante, sem criar amplitude.
+ if(window.observedAt?.length)return false;
+ const start=window.onsetRange?.[0]??window.onset,end=window.endRange?.[1]??window.end;
+ return start!==null&&end!==null&&minutes>=start&&minutes<=end;
+}
+export function activeDailyDoseIds(series:DailyTimelineSeries,time:number):string[]{
+ const layer=series.effects.some(e=>hasEffectCurve(e.window))?"effects":"pk";
+ return series.doses.filter(dose=>dailyDoseActive(series,dose.id,time,layer)).map(dose=>dose.id);
 }
 
 /** All fields in a row refer to one administration at one instant. A null value

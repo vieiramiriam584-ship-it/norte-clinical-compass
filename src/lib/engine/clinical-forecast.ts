@@ -4,7 +4,7 @@
  */
 export type ClinicalDose = {
   id: string; substance_name: string; at: string; amount: number | string | null;
-  unit: string | null; route: string | null; archived?: boolean | null; demo?: boolean | null;
+  unit: string | null; route: string | null; formulation?: string | null; archived?: boolean | null; demo?: boolean | null;
   is_unknown_dose?: boolean | null; is_dose_estimate?: boolean | null;
 };
 export type ClinicalEffect = {
@@ -12,7 +12,7 @@ export type ClinicalEffect = {
   status: "documentado" | "hipotese"; qualification: string;
 };
 export type ClinicalForecastGroup = {
-  id: string; name: string; route: string; doseCount: number; totalMg: number | null;
+  id: string; name: string; route: string; formulation: string; doseCount: number; totalMg: number | null;
   recentDoseCount:number; recentTotalMg:number|null;
   entries: { id: string; at: string; amount: string; hoursSince: number; intervalHours:number|null; timing: string }[];
   observations: string[]; effects: ClinicalEffect[]; interpretation: string;
@@ -140,11 +140,12 @@ export function buildClinicalForecast(doses:readonly ClinicalDose[],referenceTim
     .sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
   const grouped=new Map<string,ClinicalDose[]>();
   for(const d of included) {
-    const key=substanceFamily(d.substance_name)+"::"+routeFamily(d.route);
+    const key=substanceFamily(d.substance_name)+"::"+routeFamily(d.route)+"::"+normalize(d.formulation??"");
     grouped.set(key,[...(grouped.get(key)??[]),d]);
   }
   const groups=[...grouped.entries()].map(([key,entries]):ClinicalForecastGroup=>{
     const [family,route]=key.split("::");
+    const formulation=entries[0].formulation?.trim()||"Formulação não informada";
     const template=templates[family];
     const knownAmounts=entries.map(amountOf);
     const totalMg=knownAmounts.every(v=>v!==null)?knownAmounts.reduce<number>((sum,v)=>sum+(v??0),0):null;
@@ -156,7 +157,7 @@ export function buildClinicalForecast(doses:readonly ClinicalDose[],referenceTim
     const recentAmounts=recentEntries.map(amountOf);
     const recentTotalMg=recentAmounts.every(v=>v!==null)?recentAmounts.reduce<number>((sum,v)=>sum+(v??0),0):null;
     const repeatedDay=recentEntries.length>1;
-    return {id:key,name,route,doseCount:entries.length,totalMg,recentDoseCount:recentEntries.length,recentTotalMg,
+    return {id:key,name,route,formulation,doseCount:entries.length,totalMg,recentDoseCount:recentEntries.length,recentTotalMg,
       entries:periodEntries,observations:template?.observations??["efeitos percebidos e sua cronologia","sinais vitais quando pertinentes"],
       effects:template?.effects??[],
       interpretation:(template?.interpretation??"Não há monografia qualitativa versionada para esta substância. Registros de exposição não equivalem à presença ou intensidade de efeitos.")+

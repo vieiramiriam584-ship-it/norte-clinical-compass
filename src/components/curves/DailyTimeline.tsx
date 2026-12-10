@@ -7,7 +7,7 @@ import type {PdModel} from "@/lib/engine/curves";
 import {DailyDoseCard,quantity} from "./DailyDoseCard";
 import {lastEffectMinute} from "@/lib/engine/effect-window";
 import {fitTimes,type TimeRange} from "@/lib/engine/chart-navigation";
-import {buildDailyTimeline,dailyEffectEnvelope,dailyEffectValue,dailyPkSum,dailyPkValue,dailyRange,documentedEffectMarkers,hasEffectCurve,isCommunityEffectWindow,previousCivilDay,timelineSamples,windowProfileValue,type DailyDose,type DailyTimelineSeries,type FixedTimelineReference} from "@/lib/engine/daily-timeline";
+import {activeDailyDoseIds,buildDailyTimeline,dailyEffectEnvelope,dailyEffectShape,dailyEffectValue,dailyPkShape,dailyPkSum,dailyPkValue,dailyRange,documentedEffectMarkers,hasEffectCurve,isCommunityEffectWindow,previousCivilDay,shiftCivilDay,timelineSamples,windowProfileValue,type DailyDose,type DailyTimelineSeries,type FixedTimelineReference} from "@/lib/engine/daily-timeline";
 import {CLINICAL_ZONE,clinicalInput,parseClinicalInput} from "@/lib/engine/clinical-workbench";
 import {Button} from "@/components/ui/button";
 import {PlotSurface,TimeAxis,TimeControls,TimeMarker,clock,stamp} from "./TimeNavigation";
@@ -66,23 +66,40 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
  },[series,references]);
  const hasEffects=series.some(s=>s.effects.some(e=>hasEffectCurve(e.window)));
  const mode=chosenMode??"day";
- const range=manual??dailyRange(anchor,hours),cursor=hover??selectedTime??anchor;
  const visible=useMemo(()=>series.filter(s=>!hidden.includes(s.key)),[series,hidden]);
+ const cursor=hover??selectedTime??anchor;
  const inRange=(at:number)=>at>=range.start&&at<=range.end;
  const hiddenCount=series.length-visible.length;
  const latestRecorded=useMemo(()=>series.reduce<{series:DailyTimelineSeries;dose:DailyDose;at:number}|null>((latest,s)=>{
    const dose=s.doses.at(-1);if(!dose)return latest;
    const at=Date.parse(dose.at);return !latest||at>latest.at?{series:s,dose,at}:latest;
  },null),[series]);
- const fit=useMemo(()=>fitTimes(visible.flatMap(s=>{
+ const explorationFit=useMemo(()=>fitTimes(visible.flatMap(s=>{
    const recent=s.doses.filter(d=>Date.parse(d.at)>=anchor-72*H);
    return recent.map(d=>Date.parse(d.at)).concat(layerForSeries(s,mode)==="pk"?s.pk.filter(p=>p.at>=anchor-72*H||dailyPkValue(p,anchor)>.001).map(p=>p.at+((p.profile.tmaxMax??0)+4*(p.profile.halfLifeMax??0))*MIN):
      s.effects.filter(e=>e.window&&e.at>=anchor-72*H).map(e=>e.at+lastEffectMinute(e.window!)*MIN));
  }),anchor),[visible,mode,anchor]);
+ const dayFit=useMemo(()=>{
+   const localDay=clinicalInput(anchor).slice(0,10),startText=parseClinicalInput(localDay+"T00:00");
+   const dayStart=startText?Date.parse(startText):anchor-12*H,dayEnd=shiftCivilDay(dayStart,1)??dayStart+24*H;
+   const bounds:number[]=[dayStart,dayEnd,anchor];
+   for(const s of visible)for(const dose of s.doses){
+     const at=Date.parse(dose.at),effect=s.effects.find(e=>e.dose.id===dose.id),pk=s.pk.find(p=>p.dose.id===dose.id);
+     const end=effect?.window?at+lastEffectMinute(effect.window)*MIN:pk?at+pkRiseEndMinutes(pk.profile)*MIN:at+60*MIN;
+     if((at>=dayStart&&at<dayEnd)||(at<dayStart&&end>=dayStart))bounds.push(at,end);
+   }
+   return fitTimes(bounds,anchor);
+ },[visible,anchor]);
+ const fit=mode==="day"?dayFit:explorationFit;
+ const range=manual??(mode==="day"?dayFit:dailyRange(anchor,hours));
  const times=useMemo(()=>timelineSamples(range,now,visible,compareYesterday&&normalization==="fixed"),[range.start,range.end,now,visible,compareYesterday,normalization]);
  const traces=useMemo(()=>visible.flatMap<TimelineTrace>(s=>{
    const color=colorFor(s.substanceId);
-   const layer=layerForSeries(s,mode),label=[s.name,s.route].filter(Boolean).join(" · ");
+   const layer=layerForSeries(s,mode),label=[s.name,s.formulation,s.route].filter(Boolean).join(" · ");
+   if(mode==="day"){
+     if(layer==="effects")return s.effects.filter(e=>hasEffectCurve(e.window)).map(e=>({key:s.key+":"+e.dose.id,series:s,color,label:label+" · "+clock(e.at),kind:"effects" as const,minor:false,value:(t:number)=>dailyEffectShape(e,t)}));
+     return s.pk.map(p=>({key:s.key+":"+p.dose.id,series:s,color,label:label+" · PK · "+clock(p.at),kind:"pk" as const,minor:false,value:(t:number)=>dailyPkShape(p,t)}));
+   }
    if(layer==="effects"){
      if(!s.effects.some(e=>hasEffectCurve(e.window)))return [];
      const community=s.effects.some(e=>isCommunityEffectWindow(e.window));
@@ -102,7 +119,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
    return {...trace,maximum,previous,values:trace.kind==="pk"&&normalization==="window"?values.map(v=>windowProfileValue(v,maximum)):values};
  }),[traces,times,mode,normalization,previousTimes]);
  const gradientId=(key:string)=>id+"g"+plotted.findIndex(p=>p.key===key);
- const ymax=Math.ceil(plotted.reduce((largest,p)=>[...p.values,...p.previous].reduce<number>((peak,value)=>value===null?peak:Math.max(peak,value),largest),1)*4)/4;
+ const ymax=mode==="day"?1:Math.ceil(plotted.reduce((largest,p)=>[...p.values,...p.previous].reduce<number>((peak,value)=>value===null?peak:Math.max(peak,value),largest),1)*4)/4;
  const yTicks=ymax>1?[0,1,ymax]:[0,.5,1];
  const chartHeight=292,top=18,base=258;
  const nowX=Math.max(0,Math.min(1000,1000*(now-range.start)/(range.end-range.start)));
@@ -129,7 +146,8 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
  const pick=(time:number)=>{setHover(null);onSelectTime(time);};
  const goToNow=()=>{setInspectedId("");setHours(24);setHover(null);if(onGoToNow){setManual(null);onGoToNow();}else{setManual(dailyRange(now,24));onSelectTime(now);}};
  const revealLatest=()=>{if(!latestRecorded)return;setHidden(prior=>prior.filter(key=>key!==latestRecorded.series.key));setInspectedId(latestRecorded.dose.id);setManual(dailyRange(latestRecorded.at,hours));setHover(null);onSelectTime(latestRecorded.at);};
- const selectHours=(next:number)=>{setHours(next);setManual(null);setRangeError("");setCustom(false);setHover(null);};
+ const selectHours=(next:number)=>{setHours(next);setManual(mode==="day"?dailyRange(anchor,next):null);setRangeError("");setCustom(false);setHover(null);};
+ const activeSeries=useMemo(()=>mode==="observations"?visible:visible.filter(s=>activeDailyDoseIds(s,cursor).length>0),[visible,mode,cursor]);
  const customApply=()=>{
    const startValue=parseClinicalInput(customStart),endValue=parseClinicalInput(customEnd),start=startValue===null?NaN:Date.parse(startValue),end=endValue===null?NaN:Date.parse(endValue);
    if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end-start<15*MIN){setRangeError("Informe início e fim válidos, com pelo menos 15 minutos.");return;}
@@ -142,7 +160,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
        <div><p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"><Activity size={13}/>Seu dia em curvas</p>
          <h2 className="text-lg font-semibold sm:text-xl">{new Date(anchor).toLocaleDateString("pt-BR",{timeZone:CLINICAL_ZONE,day:"numeric",month:"long"})}</h2>
        </div>
-       <Button size="sm" variant="outline" onClick={goToNow}>Agora {clock(now)}</Button>
+       <div className="flex flex-wrap justify-end gap-1.5"><Button size="sm" variant="outline" onClick={()=>{setManual(null);setHours(24);setHover(null);onSelectTime(anchor);}}>Enquadrar dia</Button><Button size="sm" variant="outline" onClick={goToNow}>Agora {clock(now)}</Button></div>
      </div>
      <div className="grid grid-cols-4 gap-1 rounded-xl bg-muted/60 p-1" aria-label="Camada da linha do tempo">
        {([["day","Dia"],["effects","Efeitos"],["pk","Exposição PK"],["observations","Observações"]] as const).map(([value,label])=><button type="button" key={value} aria-pressed={mode===value}
@@ -151,7 +169,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
      </div>
      <div className="flex flex-wrap items-center gap-1.5" aria-label="Janela diária">
        {[6,12,24,48,72].map(value=><button type="button" key={value} aria-pressed={!manual&&hours===value} onClick={()=>selectHours(value)}
-         className={"min-h-8 rounded-lg border px-2.5 text-xs font-medium "+(!manual&&hours===value?"border-primary/40 bg-primary/10 text-primary":"border-transparent text-muted-foreground hover:bg-muted")}>{value} h</button>)}
+         className={"min-h-8 rounded-lg border px-2.5 text-xs font-medium "+(hours===value?"border-primary/40 bg-primary/10 text-primary":"border-transparent text-muted-foreground hover:bg-muted")}>{value} h</button>)}
        <button type="button" aria-expanded={custom} className="ml-auto flex min-h-8 items-center gap-1 rounded-lg border px-2 text-xs" onClick={()=>{setCustom(!custom);setCustomStart(clinicalInput(range.start));setCustomEnd(clinicalInput(range.end));}}><CalendarDays size={13}/>Personalizar</button>
      </div>
      {custom&&<div className="grid gap-2 rounded-xl border bg-muted/20 p-3 sm:grid-cols-2">
@@ -167,7 +185,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
      {hiddenCount>0&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-2.5 py-2 text-xs"><span>{hiddenCount} série(s) oculta(s) pela seleção.</span><button type="button" className="font-medium text-primary underline" onClick={()=>setHidden([])}>Mostrar todas as séries</button></div>}
      {latestRecorded&&!inRange(latestRecorded.at)&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs"><span>A última tomada está fora desta janela: {latestRecorded.series.name} · {stamp(latestRecorded.at)}.</span><button type="button" className="font-medium text-primary underline" onClick={revealLatest}>Ir à última tomada</button></div>}
      {mode==="pk"&&!hasEffects&&<p className="text-xs text-muted-foreground">Mostrando PK estimada: as fases completas de efeitos ainda não estão disponíveis. As janelas clínicas documentadas estão na aba Efeitos.</p>}
-     <p className="text-xs leading-relaxed text-muted-foreground">{mode==="day"?"Cada série mostra suas fases de efeito ou, quando indisponíveis, uma trajetória PK compatível. A legenda identifica o tipo. Índices de substâncias ou camadas diferentes não são somados nem comparados como potência.":mode==="effects"?"100% é o pico do traçado de uma tomada. A linha conjunta acompanha a maior altura entre as tomadas da série. A intensidade percebida exige um relato.":mode==="pk"?normalization==="fixed"?"Trajetórias PK estimadas. Referências fixas, hipóteses e tomadas permanecem identificadas; a escala pode ultrapassar 100%.":"Perfil de cada traço nesta janela: máximo = 100%, sem subtrair o mínimo. Amplitudes não são comparáveis entre dias.":"Observações no horário em que ocorreram. Relatos e medidas não ajustam automaticamente uma curva farmacológica."}</p>
+     <p className="text-xs leading-relaxed text-muted-foreground">{mode==="day"?"Cada tomada tem seu próprio traçado de 0 a 100% do próprio pico de referência, sem soma de porcentagens. A legenda identifica apresentação, via e origem; a intensidade sentida vem dos check-ins.":mode==="effects"?"100% é o pico do traçado de uma tomada. A linha conjunta acompanha a maior altura entre as tomadas da série. A intensidade percebida exige um relato.":mode==="pk"?normalization==="fixed"?"Trajetórias PK estimadas. Referências fixas, hipóteses e tomadas permanecem identificadas; a escala pode ultrapassar 100%.":"Perfil de cada traço nesta janela: máximo = 100%, sem subtrair o mínimo. Amplitudes não são comparáveis entre dias.":"Observações no horário em que ocorreram. Relatos e medidas não ajustam automaticamente uma curva farmacológica."}</p>
      {(mode==="effects"||mode==="day")&&visible.some(s=>s.effects.some(e=>e.illustrative))&&<p className="rounded-lg border border-chart-2/40 bg-chart-2/5 p-2 text-xs">Inclui fases configuradas sem fonte ou desenhos ilustrativos. Confira a origem de cada série: a forma visual não estabelece duração ou intensidade clínica individual.</p>}
      {(mode==="effects"||mode==="day")&&visible.some(s=>s.effects.some(e=>isCommunityEffectWindow(e.window)))&&<p className="rounded-lg border bg-muted/25 p-2 text-xs">Referência comunitária: tempos editoriais, sem estimativa PK ou intensidade clínica. Confira a origem no cartão; fases pessoais completas têm prioridade.</p>}
    </header>
@@ -177,7 +195,7 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
        className="mx-2 overflow-hidden rounded-xl border bg-background sm:mx-4">
        <div data-timeline-content className="relative ml-10 mr-3" style={{height:chartHeight}}>
          {projection&&<div aria-hidden="true" className="pointer-events-none absolute inset-y-0 bg-muted/40" style={{left:nowX/10+"%",right:0}}/>}
-         <svg width="100%" height={chartHeight} viewBox={`0 0 1000 ${chartHeight}`} preserveAspectRatio="none" role="img" aria-label={mode==="day"?"Perfis temporais do dia · índice relativo por série":mode==="effects"?"Curvas conjuntas de fases dos efeitos":"Curvas conjuntas de exposição relativa PK"}>
+         <svg width="100%" height={chartHeight} viewBox={`0 0 1000 ${chartHeight}`} preserveAspectRatio="none" role="img" aria-label={mode==="day"?"Perfis temporais do dia · cada tomada de 0 a 100% do próprio pico":mode==="effects"?"Curvas conjuntas de fases dos efeitos":"Curvas conjuntas de exposição relativa PK"}>
            <defs><clipPath id={id+"past"}><rect x="0" y="0" width={nowX} height={chartHeight}/></clipPath><clipPath id={id+"future"}><rect x={nowX} y="0" width={1000-nowX} height={chartHeight}/></clipPath>
              {plotted.map(p=><linearGradient key={p.key} id={gradientId(p.key)} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={p.color} stopOpacity={p.minor ? .12 : .30}/><stop offset="100%" stopColor={p.color} stopOpacity={p.minor ? .02 : .05}/></linearGradient>)}
            </defs>
@@ -265,7 +283,8 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
      </div>}
      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><h3 className="text-sm font-semibold">{Math.abs(cursor-now)<30000?"Agora":"No horário selecionado"} · {stamp(cursor)}</h3>{Math.abs(cursor-now)>=30000&&<button type="button" className="text-xs text-primary underline" onClick={goToNow}>Voltar a agora</button>}</div>
      {observationAction&&cursor<=now&&<div>{observationAction(cursor,inspectedDose&&Date.parse(inspectedDose.at)<=cursor?inspectedDose:undefined)}</div>}
-     <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{visible.map(s=>{
+     {!activeSeries.length&&mode!=="observations"&&<p className="rounded-xl border bg-background p-3 text-sm text-muted-foreground">Nenhum perfil com janela modelada ativa neste instante. Registros anteriores permanecem no histórico; resíduos e caudas longas estão na análise avançada.</p>}
+     <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{activeSeries.map(s=>{
        const layer=layerForSeries(s,mode);
        const before=compareYesterday&&normalization==="fixed"&&layer!=="observations"?previousCivilDay(cursor):null;
        const yesterday=before===null?undefined:s.doses.some(d=>Date.parse(d.at)<=before)?(layer==="pk"?dailyPkSum(s,before):dailyEffectEnvelope(s,before)):null;
@@ -274,8 +293,8 @@ export function DailyTimeline({data,doses,models,observations,now,anchor,selecte
          return p.kind==="pk"&&normalization==="window"?windowProfileValue(value,p.maximum):value;
        }).filter((value):value is number=>value!==null);
        return <DailyDoseCard key={s.key} series={s} substance={data.substances.find(sub=>sub.id===s.substanceId)}
-         color={colorFor(s.substanceId)} cursor={cursor} layer={layer} inspectedId={inspectedId} onInspect={inspectFromCard}
-         chartValue={values.length?Math.max(...values):null} windowScale={normalization==="window"} yesterday={yesterday}
+         color={colorFor(s.substanceId)} cursor={cursor} layer={layer} inspectedId={inspectedId} onInspect={inspectFromCard} simple={mode==="day"}
+         chartValue={mode==="day"?null:values.length?Math.max(...values):null} windowScale={normalization==="window"} yesterday={mode==="day"?undefined:yesterday}
          onLayer={next=>{setChosenMode(next);setHover(null);}}/>;
      })}</div>
 

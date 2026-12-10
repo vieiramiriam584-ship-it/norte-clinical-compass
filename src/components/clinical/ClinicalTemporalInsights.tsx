@@ -12,16 +12,17 @@ const elapsed = (hours: number) => hours < 1 ? Math.round(hours * 60) + " min" :
 const mg = (amount: number) => amount.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + " mg";
 
 /** Read-only qualitative pharmacology. Separate from validated PK and adjudicated interactions. */
-export function ClinicalTemporalInsights({ doses, referenceTime, lookbackHours = 72, compact = false, observedUntil, observations = [] }: {
+export function ClinicalTemporalInsights({ doses, referenceTime, lookbackHours = 72, compact = false, observedUntil, observations = [], activeDoseIds }: {
   doses: readonly ClinicalDose[]; referenceTime: number; lookbackHours?: number; compact?: boolean;
-  observedUntil?:number; observations?:readonly {id:string;at:number;kind:string;label:string;detail?:string}[];
+  observedUntil?:number; observations?:readonly {id:string;at:number;kind:string;label:string;detail?:string}[]; activeDoseIds?:readonly string[];
 }) {
   const cutoff=observedUntil??referenceTime;
   const analysisTime=Math.min(referenceTime,cutoff);
-  const report = useMemo(() => buildClinicalForecast(doses, analysisTime, lookbackHours), [doses, analysisTime, lookbackHours]);
+  const eligibleDoses=useMemo(()=>activeDoseIds?doses.filter(dose=>activeDoseIds.includes(dose.id)):doses,[doses,activeDoseIds]);
+  const report = useMemo(() => buildClinicalForecast(eligibleDoses, analysisTime, lookbackHours), [eligibleDoses, analysisTime, lookbackHours]);
   const recorded=observations.filter(o=>Number.isFinite(o.at)&&o.at<=analysisTime&&o.at>=analysisTime-lookbackHours*3600000).sort((a,b)=>b.at-a.at);
   if(referenceTime>cutoff)return <Section title="Projeção gráfica" description="O cursor está no futuro. A interpretação clínica de observações fica restrita a registros já ocorridos."><span/></Section>;
-  if (!report.groups.length) return <Section title="Interpretação temporal dos efeitos possíveis" description="Nenhuma administração elegível no período selecionado. Isso não exclui exposição anterior ou outros efeitos."><span/></Section>;
+  if (!report.groups.length) return <Section title="Interpretação temporal dos efeitos possíveis" description={activeDoseIds?"Nenhuma administração com janela modelada ativa neste instante. O histórico foi preservado; resíduos são consultados na análise avançada.":"Nenhuma administração elegível no período selecionado. Isso não exclui exposição anterior ou outros efeitos."}><span/></Section>;
   return <Section title="Interpretação temporal dos efeitos possíveis"
     description={"Análise qualitativa · " + new Date(referenceTime).toLocaleString("pt-BR", {timeZone:CLINICAL_ZONE, dateStyle:"short", timeStyle:"short"}) +
       " · dados registrados, não previsão individual de intensidade ou probabilidade."}>
@@ -31,7 +32,7 @@ export function ClinicalTemporalInsights({ doses, referenceTime, lookbackHours =
         <p className="mt-2 text-xs text-muted-foreground">São registros observados, não efeitos atribuídos automaticamente a uma substância.</p></details>}
       {report.groups.map(group => <article key={group.id} className="rounded-xl border border-border bg-card p-3 sm:p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="font-semibold">{group.name} · {group.route}</h3>
+          <h3 className="font-semibold">{group.name} · {group.formulation} · {group.route}</h3>
           <span className="text-xs text-muted-foreground">{group.doseCount} tomada(s) · {group.totalMg == null ? "total indeterminado" : mg(group.totalMg)}</span>
         </div>
         <p className="mt-1 text-xs text-muted-foreground">{group.recentDoseCount} tomada(s) nas últimas 24 h dentro da janela selecionada · {group.recentTotalMg==null?"quantidade indeterminada":mg(group.recentTotalMg)}</p>
