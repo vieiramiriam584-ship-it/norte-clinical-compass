@@ -39,12 +39,19 @@ with sync_playwright() as pw:
         assert len(ys)==3 and ys[0]<ys[2]<ys[1]
         assert page.get_by_role("figure",name="Pressão arterial média no estudo da clonidina").is_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        summary=page.get_by_role("region",name="Tomadas ativas")
+        assert summary.is_visible()
+        assert summary.get_by_text("Tolerância · não registrada",exact=True).count()>0
+        page.screenshot(path=str(output / ("summary-mobile.png" if mobile else "summary-desktop.png")))
+        page.get_by_role("button",name="Detalhes do gráfico").click()
         assert page.get_by_role("button",name="Dia",exact=True).get_attribute("aria-pressed")=="true"
-        assert page.locator("g[data-series]").count()==7
-        assert page.locator('g[data-curve-layer="pk"]').count()==1
-        assert page.locator('g[data-curve-layer="effects"]').count()==6
-        assert page.locator('path[data-timeline-part="past"]').count()==7
-        assert page.locator('path[data-timeline-part="projection"]').count()==7
+        # Six substances, 12 regular doses, one oral redose and two nasal doses.
+        assert page.locator("g[data-series]").count()==15
+        assert page.locator('g[data-curve-layer="pk"]').count()==3
+        assert page.locator('g[data-curve-layer="effects"]').count()==12
+        for layer in ["effects","pk"]:
+            for segment in ["past","projection"]:
+                assert page.locator(f'g[data-curve-layer="{layer}"] path[data-timeline-part="{segment}"]').count()>0
         assert page.locator('[data-dose-marker="daily-2-nasal"]').count()==1
         assert page.get_by_role("button",name="Metilfenidato IR Intranasal · Ref. comunitária 2",exact=True).count()==1
         assert page.get_by_role("link",name="Fonte: PsychonautWiki/Journal",exact=True).count()==1
