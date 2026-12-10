@@ -25,7 +25,7 @@ export function DailyDoseCard({series:s,substance,layer,color,cursor,inspectedId
   const [expanded,setExpanded]=useState(false);
   const rows=useMemo(()=>layer==="observations"?[]:readDailyDoses(s,cursor,layer),[s,cursor,layer]);
   const started=rows.filter(row=>row.minutes>=0);
-  const contributing=started.filter(row=>dailyDoseActive(s,row.dose.id,cursor,layer));
+  const contributing=started.filter(row=>layer!=="observations"&&dailyDoseActive(s,row.dose.id,cursor,layer));
   const selected=contributing.find(row=>row.dose.id===inspectedId);
   const row=selected??contributing[0];
   const effect=row?.window;
